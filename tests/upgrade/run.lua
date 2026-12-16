@@ -69,6 +69,8 @@ local function boot(dir,adapters)
     return h
 end
 
+-- Offline instrumentation can build its own isolated reference runtime.
+if ...=='get_test_host' then return boot end
 local folder=assert(debug.getinfo(1,'S').source:match('^@(.+[/\\])'))
 local baseline=assert(os.getenv('AW_BASELINE_DIR'),'missing AW_BASELINE_DIR')
 local target=assert(os.getenv('AW_TARGET_DIR'),'missing AW_TARGET_DIR')

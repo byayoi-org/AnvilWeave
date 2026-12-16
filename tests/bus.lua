@@ -226,6 +226,19 @@ for _, action in ipairs({'stop','start'}) do
 end
 local _, profiled = runtime.profile('stop')
 assert(#profiled==2 and #messages==0)
+-- Identical listener keys and service names in separate clients are
+-- independent. Removing one binding twice cannot remove the other.
+local local_hits=0
+p:listen('provider','done','notify',function() local_hits=local_hits+1 end)
+q:provide('toggle',function() return 'consumer' end)
+assert(p:emit('done',false)==2 and local_hits==1)
+assert(p:unlisten('provider','done','notify'))
+assert(not p:unlisten('provider','done','notify'))
+assert(p:emit('done',false)==1 and local_hits==1)
+assert(q:withdraw('toggle') and not q:withdraw('toggle'))
+assert(not p:call('consumer','toggle'))
+local answered,reply=q:call('provider','toggle',true)
+assert(answered and reply==true)
 aw.register('rival',{version='1.0.0',conflicts={provider='*'}})
 assert(not q:call('provider','toggle'))
 rejects(p.emit,p,'done',false)
@@ -237,4 +250,51 @@ dfhack.onStateChange.anvilweave(SC_MAP_UNLOADED)
 rejects(q.listen,q,'provider','done','notify',fail)
 assert(aw.mod('provider'):emit('done',false)==0)
 assert(not aw.mod('consumer'):call('provider','toggle'))
+
+-- A suspended sender may never resume. Independent callers can use the
+-- same addresses immediately. A synchronous child still belongs to the
+-- current call tree and cannot bypass the recursion guard.
+local function suspend_routes()
+    local producer,consumer=aw.mod('provider'),aw.mod('consumer')
+    local function suspend()
+        coroutine.yield('pending')
+    end
+    producer:provide('query',suspend)
+    consumer:listen('provider','news','listener',suspend)
+    local send=coroutine.create(function() producer:emit('news') end)
+    local ask=coroutine.create(function() consumer:call('provider','query') end)
+    for _,co in ipairs{send,ask} do
+        local started,marker=coroutine.resume(co)
+        assert(started and marker=='pending')
+    end
+    return send,ask
+end
+local old_send,old_ask=suspend_routes()
+p,q=aw.mod('provider'),aw.mod('consumer')
+local function bind_current()
+    q:listen('provider','news','listener',function() end)
+    p:provide('query',function()
+        local child=coroutine.create(function() return q:call('provider','query') end)
+        local ran,success,why=coroutine.resume(child)
+        assert(ran and not success and why:find('recursive'))
+        return 42
+    end)
+    assert(p:emit('news')==1)
+    local answered,answer=q:call('provider','query')
+    assert(answered and answer==42)
+end
+bind_current()
+local prior_p,prior_q=p,q
+dfhack.onStateChange.anvilweave(SC_MAP_UNLOADED)
+dfhack.onStateChange.anvilweave(SC_WORLD_UNLOADED)
+p,q=aw.mod('provider'),aw.mod('consumer')
+bind_current()
+rejects(prior_p.withdraw,prior_p,'query')
+rejects(prior_q.unlisten,prior_q,'provider','news','listener')
+assert(p:emit('news')==1 and q:call('provider','query'))
+local new_send,new_ask=suspend_routes()
+for _,co in ipairs{old_ask,new_send,old_send,new_ask} do
+    assert(coroutine.resume(co) and coroutine.status(co)=='dead')
+    bind_current()
+end
 print('AnvilWeave bus tests passed')

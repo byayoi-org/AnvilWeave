@@ -57,9 +57,15 @@ local function clone(value)
     return t
 end
 
+function Bus:shutdown()
+    self.events, self.services = {}, {}
+    self.chains = setmetatable({}, {__mode='k'})
+end
+
 function new(name, invoke, journal)
-    return setmetatable({name=name, invoke=invoke, journal=journal, events={}, services={},
-        active={}, depth=0, calls=0}, Bus)
+    local bus=setmetatable({name=name, invoke=invoke, journal=journal}, Bus)
+    bus:shutdown()
+    return bus
 end
 
 -- Names cannot contain slashes. A publisher can emit only under its own ID.
@@ -67,17 +73,38 @@ local function channel(self, source, topic)
     return self.name(source)..'/'..self.name(topic)
 end
 
--- Bound branching relays as well as direct event/service feedback loops.
+-- A suspended listener cannot block unrelated senders or carry a recursion
+-- budget across saves. A synchronously resumed child still shares its
+-- caller's budget and cannot re-enter the caller's active routes.
 local function enter(self, route)
-    if self.active[route] then return 'recursive delivery: '..route end
-    if self.depth >= MAX_NESTING then return 'message nesting limit reached' end
-    if self.calls >= MAX_CALLS then return 'message callback limit reached' end
-    self.active[route], self.depth = true, self.depth + 1
+    local thread=coroutine.running()
+    local chain=self.chains[thread]
+    if not chain then
+        local parent
+        for other, active in pairs(self.chains) do
+            if coroutine.status(other)=='normal' and (not parent or active.depth>parent.depth) then
+                parent=active
+            end
+        end
+        chain={active={},depth=parent and parent.depth or 0,parent=parent,
+            budget=parent and parent.budget or {calls=0}}
+    end
+    local ancestor=chain
+    while ancestor do
+        if ancestor.active[route] then return nil,'recursive delivery: '..route end
+        ancestor=ancestor.parent
+    end
+    if chain.depth >= MAX_NESTING then return nil,'message nesting limit reached' end
+    if chain.budget.calls >= MAX_CALLS then return nil,'message callback limit reached' end
+    self.chains[thread]=chain
+    chain.active[route],chain.depth=true,chain.depth+1
+    return chain
 end
 
-local function leave(self, route)
-    self.active[route], self.depth = nil, self.depth - 1
-    if self.depth == 0 then self.calls = 0 end
+local function leave(self, chain, route)
+    chain.active[route],chain.depth=nil,chain.depth-1
+    local thread=coroutine.running()
+    if self.chains[thread]==chain and not next(chain.active) then self.chains[thread]=nil end
 end
 
 function Bus:listen(client, source, topic, key, fn)
@@ -115,7 +142,7 @@ function Bus:emit(client, topic, payload)
         return 0, 0
     end
     local address = 'event/'..route
-    local reason = enter(self, address)
+    local chain, reason = enter(self, address)
     if reason then
         if self.journal and self.journal.tracing then self.journal:event(sender,'emit/'..topic,'blocked',true,reason) end
         return 0, 1, reason
@@ -129,12 +156,13 @@ function Bus:emit(client, topic, payload)
     end
     local delivered, failed = 0, 0
     for i, entry in ipairs(batch) do
+        if self.events[route]~=bucket then break end
         if bucket.entries[entry.id] == entry then
-            if self.calls >= MAX_CALLS then
+            if chain.budget.calls >= MAX_CALLS then
                 failed, reason = failed + 1, 'message callback limit reached'
                 break
             end
-            self.calls = self.calls + 1
+            chain.budget.calls = chain.budget.calls + 1
             -- The last recipient can take the original private snapshot.
             local data = message
             if i < #batch then data = clone(message) end
@@ -142,11 +170,13 @@ function Bus:emit(client, topic, payload)
                 delivered = delivered + 1
             else
                 failed = failed + 1
-                if bucket.entries[entry.id] == entry then remove(self, route, bucket, entry.id) end
+                if self.events[route]==bucket and bucket.entries[entry.id]==entry then
+                    remove(self, route, bucket, entry.id)
+                end
             end
         end
     end
-    leave(self, address)
+    leave(self, chain, address)
     if reason then
         if self.journal and self.journal.tracing then self.journal:event(sender,'emit/'..topic,'partial',true,reason) end
         return delivered, failed, reason
@@ -180,14 +210,14 @@ function Bus:call(client, provider, service, request)
         return false, 'service unavailable: '..route
     end
     local address = 'service/'..route
-    local reason = enter(self, address)
+    local chain, reason = enter(self, address)
     if reason then
         if self.journal and self.journal.tracing then self.journal:event(client.id,'call/'..route,'blocked',true,reason) end
         return false, reason
     end
-    self.calls = self.calls + 1
+    chain.budget.calls = chain.budget.calls + 1
     local ok, reply = self.invoke(entry, data, client.id)
-    leave(self, address)
+    leave(self, chain, address)
     if ok then return true, reply end
     if self.services[route] == entry then self.services[route] = nil end
     return false, 'service failed: '..route

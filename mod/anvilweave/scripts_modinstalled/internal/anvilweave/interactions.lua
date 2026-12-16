@@ -77,7 +77,7 @@ function new(ready,name,dispatch,invoke)
         stop()
         active,by_unit,rest,recent,notifications={},{},{},{},{}
         totals={}
-        last=nil
+        last,notifying=nil,false
     end
 
     local function log(r)
@@ -101,10 +101,14 @@ function new(ready,name,dispatch,invoke)
     local function drain()
         if notifying then return end
         notifying=true
+        local queue=notifications
         local i=1
-        while notifications[i] do
-            local e=notifications[i]
+        while queue[i] do
+            local e=queue[i]
             dispatch(e.event,e)
+            -- A suspended callback may resume after another map has
+            -- started its own drain. Never consume or unlock that queue.
+            if queue~=notifications then return end
             i=i+1
         end
         notifications,notifying={},false
@@ -133,6 +137,7 @@ function new(ready,name,dispatch,invoke)
             last=tick
             for _,r in pairs(old) do close(r,tick,'rewind') end
             drain()
+            assert(old==active,'AnvilWeave: inactive fortress session')
         end
         last=tick
         return tick
@@ -163,7 +168,9 @@ function new(ready,name,dispatch,invoke)
             if ticket~=token then return end
             ticket=nil
             if not ready() then api:shutdown();return end
+            local session=active
             local success=invoke(poll)
+            if session~=active then return end
             if not success or not arm(host_time.tick()) then
                 for _,r in pairs(active) do close(r,host_time.tick(),
                     success and 'timer_error' or 'check_error') end

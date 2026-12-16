@@ -47,7 +47,7 @@
 
 ```powershell
 ./tools/test-ci.ps1 -Lua $lua53 -OutputDirectory ./dist/ci-local
-./tools/test-release-baseline.ps1 -CandidateDirectory $packages -RelayDirectory $relay
+./tools/test-release-baseline.ps1 -CandidateDirectory $packages -RelayDirectory $relay -BaselineVersion 1.48.1
 ./tools/build-author-trial.ps1 -CandidateDirectory $packages -OutputDirectory ./dist/author-trial
 python -B -m unittest discover -s relay -v
 ```

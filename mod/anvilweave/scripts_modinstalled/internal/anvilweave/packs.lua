@@ -283,9 +283,19 @@ local function mount_file(self,owner,row,slot)
     return ok,why
 end
 
-local function snapshot(row)
+-- Keep the mounted preset, including any preference change, while a
+-- manual track owns its key. A stop or natural finish frees it immediately.
+local function status(self,owner,row)
+    if row.opts and self.renderer.timeline:occupied(owner,row.key,row.target) then
+        return 'failed','occupied'
+    end
+    return row.state,row.reason
+end
+
+local function snapshot(self,owner,row)
+    local state,reason=status(self,owner,row)
     return {owner=row.owner,target=row.target,source=row.source,key=row.key,kind=row.kind,
-        state=row.state,reason=row.reason,fallback=row.fallback,attempted=row.attempted,retained=row.retained}
+        state=state,reason=reason,fallback=row.fallback,attempted=row.attempted,retained=row.retained}
 end
 
 local function mount(self,owner,target,slot,key,prefix,id,mounted,state)
@@ -333,7 +343,7 @@ function Session:refresh(before,after)
                         local row=mount(self,owner,target,slot,key,prefix,id,items,state)
                         items[id]=row
                         changed=changed+1
-                        if row.state=='failed' or row.attempted and row.fallback then failed=failed+1 end
+                        if status(self,owner,row)=='failed' or row.attempted and row.fallback then failed=failed+1 end
                     end
                 end
             end
@@ -354,10 +364,11 @@ function Session:use(owner,target,plan)
         local key=prefix..slot.key
         local id=slot.kind..'/'..key
         local row=mount(self,owner,target,slot,key,prefix,id,mounted,state)
-        local ok=row.state~='failed'
+        local entry=snapshot(self,owner,row)
+        local ok=entry.state~='failed'
         if ok then report.ready=report.ready+1 else report.failed=report.failed+1 end
         if row.fallback then report.fallbacks=report.fallbacks+1 end
-        report.entries[#report.entries+1]=snapshot(row)
+        report.entries[#report.entries+1]=entry
         mounted[id]=row
     end
     for id,old in pairs(previous) do
@@ -389,7 +400,7 @@ function Session:bindings(scope)
         for target,items in pairs(state) do
             for _,r in pairs(items) do
                 if not scope or scope==owner.id or scope==target or scope==r.source or scope==r.attempted then
-                    local row=snapshot(r)
+                    local row=snapshot(self,owner,r)
                     if r.kind~='animations' then
                         local active=binding(self,owner,r)
                         if active and active.pack~=target then row.state,row.reason='failed','occupied'

@@ -118,6 +118,7 @@ local local_witness={available=function() return true end,
         d.legacy=d.legacy..line
         return true
     end}
+local public=('a'):rep(64)
 local host={clock=function() return now end,active=function() return false end}
 function host.connect(id,fortress)
     local d=disk()
@@ -134,8 +135,8 @@ function host.connect(id,fortress)
     end
     local v1=journal('remote')
     return {base=map.name,endpoint=map.name,service='test.local',kid='fixture',mode='test',delivery=true,
-        public=('a'):rep(64),fortress=fortress,stamp=id..'/'..fortress,online=online,random=random,
-        verify=function(_,text,sig) return signed[sig]==text end,
+        public=public,fortress=fortress,stamp=id..'/'..fortress,online=online,random=random,
+        verify=function(key,text,sig) return signed[sig]==key..text end,
         read=v1.read,append=v1.append,cargo=function() return journal('batch') end}
 end
 function reqscript(key)
@@ -180,9 +181,9 @@ local function issue(m,kind,opt)
     local o=opt or {}
     local text=table.concat({o.legacy and 'AWX1' or 'AWX2',kind,'test.local','fixture',o.mod or 'depot',
         o.id or delivery,'forward','A',source,'B',o.target or target,o.digest or digest,states[kind],now,
-        now+(kind=='permit' and 15 or 300),m:relayStatus().session,o.nonce or random()},'|')
+        now+(o.ttl or (kind=='permit' and 15 or 300)),m:relayStatus().session,o.nonce or random()},'|')
     local sig=random()..random()
-    signed[sig]=text
+    signed[sig]=public..text
     return text..'|'..sig
 end
 local function proof(m,kind,id)
@@ -260,10 +261,64 @@ assert(m:cargoStock().available==5 and disk().attempts==0)
 inventory(A,3,2)
 print('PASS AWX2 T03 shortage, duplicate, local/AWX1/AWX2 holds, late movement and batch release')
 
+do
+    local owner,first=reserved()
+    local other=aw.mod('quest')
+    local unrelated=issue(other,'order',{mod='quest'})
+    local initial=disk().batch
+    reject('operation_conflict',other:bindRemoteCargo(unrelated,body,ids))
+    reject('operation_conflict',owner:bindRemoteCargo(unrelated,body,ids))
+    assert(disk().batch==initial and not owner:remoteStatus(delivery).conflict)
+    -- A different destination on the same local binding is a real conflict.
+    reject('operation_conflict',owner:bindRemoteCargo(issue(owner,'order',{target=random()}),body,ids))
+    assert(owner:remoteStatus(delivery).conflict=='operation_conflict' and disk().attempts==0)
+
+    owner,first=reserved()
+    now=now+290
+    assert(owner:bindRemoteCargo(issue(owner,'order'),body,ids).state=='reserved')
+    now=now+7
+    assert(owner:bindRemoteCargo(first,body,ids).state=='reserved')
+    now=now+4
+    assert(owner:dispatchRemote(delivery).state=='debited' and disk().attempts==5)
+
+    for _,change in ipairs{'session','trust'} do
+        owner,first=reserved()
+        local key=public
+        -- Vary just one input to the authorization, even if a real adapter
+        -- would also rotate the session when changing the trust key.
+        if change=='session' then owner=restart(A) else public=('b'):rep(64) end
+        reject('wrong_binding',owner:dispatchRemote(delivery))
+        reject(change=='session' and 'wrong_binding' or 'invalid_signature',owner:bindRemoteCargo(first,body,ids))
+        assert(owner:bindRemoteCargo(issue(owner,'order',{ttl=5}),body,ids).state=='reserved')
+        now=now+5
+        reject('expired',owner:dispatchRemote(delivery))
+        assert(disk().attempts==0)
+        public=key
+    end
+end
+print('PASS AWX2 collision isolation, renewed orders and session/trust deadlines')
+
 -- T04. RAW equality is tested against the host in host-cargo.lua.
 -- Here each possible failed material resolution must stop the entire offer.
 fresh()
 local b=restart(B)
+do
+    online=false
+    local check=assert(b:checkCargo(body,tiles))
+    assert(check.ok and check.manifest.digest==digest and #check.positions==5)
+    assert(#check.lines==2 and check.lines[1].ok and check.lines[2].ok)
+    check.positions[5].x=0
+    assert(tiles[5].x==15)
+    local duplicate=clone(tiles)
+    duplicate[5]=duplicate[1]
+    local bad=reject('invalid_destination',b:checkCargo(body,duplicate))
+    assert(bad.line==2 and bad.index==5 and bad.missing==1)
+    reject('invalid_manifest',b:checkCargo('',tiles))
+    assert(not next(B.records) and not next(B.stock) and disk().attempts==0)
+    assert(disk().legacy=='' and disk().remote=='' and disk().batch=='')
+    online=true
+end
+print('PASS AWX2 offline checkCargo, invalid manifest and duplicate tile without writes')
 local offer=issue(b,'offer')
 for i,token in ipairs{copper,iron} do
     B.missing=token

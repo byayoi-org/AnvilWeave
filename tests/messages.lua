@@ -270,3 +270,76 @@ local q0=slot(alice,'q0')
 storage[q0]=storage[q0]:sub(1,-2)
 reject('mailbox_corrupt',start():messageStatus(alice,ids[1]))
 print('PASS durable AWM1 queues, restart, duplicate/reordered ACKs, isolation, expiry, callbacks and quotas')
+
+-- Exercise the registered public client and the real lifecycle. Reuse only
+-- the in-memory mailbox and frame timer, with no external relay or item API.
+SC_MAP_LOADED,SC_MAP_UNLOADED,SC_WORLD_UNLOADED,SC_PAUSED,SC_UNPAUSED=1,2,3,4,5
+local world,online='first',false
+local function ready() return world~=nil end
+df={global={world={frame_counter=0}}}
+dfhack.onStateChange={}
+dfhack.isMapLoaded,dfhack.isSiteLoaded=ready,ready
+dfhack.world={isFortressMode=ready}
+dfhack.persistent={getSiteData=function() end}
+dfhack.printerr=error
+storage,timers={},{}
+modules={
+    ['internal/anvilweave/host-mailbox']=spool,
+    ['internal/anvilweave/host-ledger']={available=function() return false end},
+    ['internal/anvilweave/host-delivery']={
+        identity=function() return {world=world,site=7} end,
+        supported=function() return false end},
+    ['internal/anvilweave/host-relay']={
+        active=function() return false end,
+        connect=function(mod,fortress)
+            if mod~='mail_test' then return nil,'permission_denied' end
+            return {base='installation',service='test.qa',endpoint='alice',fortress=fortress,
+                stamp=fortress,random=random,online=online,delivery=false}
+        end},
+}
+local aw=reqscript('anvilweave')
+assert(aw.MESSAGE_API==1)
+aw.register('mail_test',{version='1.0.0'})
+aw.register('blocked',{version='1.0.0'})
+local m=aw.mod('mail_test')
+local denied=aw.mod('blocked')
+reject('permission_denied',denied:onMessage('events',watch))
+reject('permission_denied',denied:offMessage('events'))
+reject('permission_denied',denied:messagePump())
+reject('permission_denied',denied:messageStatus(id))
+reject('permission_denied',denied:cancelMessage(id))
+assert(not next(storage) and not next(timers))
+
+local changes={}
+local function record(event) changes[#changes+1]=event end
+assert(m:onMessage('events',record))
+assert(m:offMessage('events') and m:offMessage('events')==false)
+assert(m:onMessage('events',record))
+local queued=assert(m:sendMessage('bob','one'))
+local idle=assert(m:messagePump())
+assert(not idle.online and not idle.sent and not idle.received)
+assert(m:messageStatus(queued.id).state=='queued')
+assert(m:cancelMessage(queued.id).state=='cancelled')
+local sent=assert(m:sendMessage('bob','two'))
+online=true
+assert(m:messagePump().sent)
+assert(#changes==1 and changes[1].kind=='status' and changes[1].id==sent.id and changes[1].state=='awaiting')
+reject('message_committed',m:cancelMessage(sent.id))
+
+local function switch(name)
+    dfhack.onStateChange.anvilweave(SC_MAP_UNLOADED)
+    world=name
+    dfhack.onStateChange.anvilweave(SC_MAP_LOADED)
+    return aw.mod('mail_test')
+end
+local _,delayed=next(timers)
+m=switch('second')
+delayed()
+reject('message_missing',m:messageStatus(sent.id))
+assert(m:offMessage('events')==false and not m:messagePump().sent)
+assert(m:sendMessage('bob','different world',{id=sent.id}))
+assert(m:messagePump().sent and #changes==1)
+m=switch('first')
+assert(m:offMessage('events')==false and m:messageStatus(queued.id).state=='cancelled')
+assert(m:messageStatus(sent.id).state=='awaiting' and #changes==1)
+print('PASS public AWM1 client, permission denial, offline cancellation, callbacks and map isolation')

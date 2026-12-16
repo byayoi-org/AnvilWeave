@@ -11,21 +11,35 @@ local b={id=8,stamp=301,kind=1,centerx=1,centery=2,z=3,jobs={},
     getMaxBuildStage=function() return 3 end}
 local j={id=8,stamp=401,job_type=1,flags={},items={},completion_timer=7,reaction_name=''}
 local head={next={next={item=j}}}
-df={global={world={frame_counter=10,jobs={list=head}}},
+df={global={world={frame_counter=10,jobs={list=head},buildings={all={b}},items={other={IN_PLAY={i}}}}},
+    job={is_instance=function(_,obj) return obj==j end},
     unit={find=function(id) if id==8 then return u end end},
     item={find=function(id) if id==8 then return i end end},
     building={find=function(id) if id==8 then return b end end},
     item_type={[0]='FOOD'},building_type={[1]='Workshop'},workshop_type={[2]='Kitchen'},
     job_type={[1]='Eat',attrs={}},sizeof=function(obj) return 12,obj.stamp end}
 local function pos() return 1,2,3 end
+local selectedItem,selectedBuilding
 dfhack={onStateChange={},isMapLoaded=ready,isSiteLoaded=ready,world={isFortressMode=ready},
+    gui={getSelectedItem=function(quiet) assert(quiet) return selectedItem end,
+        getSelectedBuilding=function(quiet) assert(quiet) return selectedBuilding end},
     printerr=function(message)
         assert(message:find('stopped keeper:',1,true),message)
     end,persistent={getSiteData=function() end},
     units={getPosition=pos,getReadableName=function() return 'Test' end,isAlive=ready,isActive=ready},
     items={isCasteMaterial=function() return true end,getPosition=pos},
-    buildings={getName=function() return 'Kitchen' end},
-    job={getWorker=function() end,getHolder=function() end}}
+    maps={isValidTilePos=function(x,y,z) return x==1 and y==2 and z==3 end},
+    matinfo={find=function(token)
+        if token=='INORGANIC:IRON' then
+            return {getToken=function() return token end,toString=function() return 'iron' end,
+                type=0,index=7,mode='inorganic'}
+        end
+    end},
+    buildings={getName=function() return 'Kitchen' end,findAtTile=function(x,y,z)
+        assert(x==1 and y==2 and z==3)
+        return b
+    end},
+    job={getWorker=function() end,getHolder=function(obj) if obj==j then return b end end}}
 function reqscript(key)
     if not modules[key] then
         local env=setmetatable({dfhack_flags={module=true}},{__index=_G})
@@ -42,6 +56,20 @@ local function change(code)
 end
 change(SC_MAP_LOADED)
 local m,other=aw.mod('keeper'),aw.mod('observer')
+-- Exercise the public forwarding layer as well as the underlying adapters.
+assert(m:selectedItem()==nil and m:selectedBuilding()==nil)
+selectedItem,selectedBuilding=i,b
+assert(m:selectedItem()==i and m:selectedBuilding()==b and m:item(8)==i and m:building(8)==b)
+assert(m:buildingAt{x=1,y=2,z=3}==b and not m:buildingAt{x=65537,y=2,z=3})
+assert(m:buildings{complete=true}[1]==b and #m:buildings{complete=false}==0)
+assert(m:jobBuilding(j)==b and not m:jobBuilding(nil) and not pcall(m.jobBuilding,m,i))
+local mat=assert(m:material('INORGANIC:IRON'))
+assert(mat.index==7 and mat.name=='iron' and not m:material('INORGANIC:MISSING'))
+assert(m:items{limit=1}[1]==i)
+i.flags.removed=true
+assert(other:selectedItem()==nil and other:selectedBuilding()==b and #other:items()==0)
+i.flags.removed=false
+selectedItem,selectedBuilding=nil,nil
 local function reject(expected,value,reason)
     assert(value==nil and reason==expected,tostring(reason))
 end
@@ -109,6 +137,7 @@ reject('invalid_ref',m:resolveRef(record))
 local old=m:objectRef('unit',8)
 change(SC_MAP_UNLOADED)
 change(SC_MAP_LOADED)
+assert(not pcall(m.selectedItem,m) and not pcall(m.selectedBuilding,m))
 assert(not pcall(m.resolveRef,m,old))
 m=aw.mod('keeper')
 reject('invalid_ref',m:resolveRef(old))

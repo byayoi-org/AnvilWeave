@@ -65,6 +65,7 @@ local careers=skills.new()
 local memories=reqscript('internal/anvilweave/memory').new()
 local snapshots = {}
 local clients = {}
+local clearing = {}
 local lifecycle
 local Client = {}
 Client.__index = Client
@@ -79,8 +80,9 @@ function ready()
     return host_api.in_fortress()
 end
 
-local function current(client)
-    assert(ready() and clients[client.id] == client, 'AnvilWeave: inactive fortress session')
+local function current(client,read_only)
+    assert(ready() and clients[client.id] == client and (read_only or not clearing[client]),
+        'AnvilWeave: inactive fortress session')
 end
 
 -- Observe an already-open legacy handle without opening a new client.
@@ -93,6 +95,7 @@ function open(id)
     assert(ready(), 'AnvilWeave: load a fortress first')
     assert(registry.allowed(id))
     lifecycle:allow(id)
+    assert(not clearing[clients[id]], 'AnvilWeave: client is being cleared')
     if not clients[id] then
         clients[id] = setmetatable({id=id, timers={}, tabs={}, buttons={}, features={}, options={},
             controls={},control_order=0}, Client)
@@ -790,8 +793,8 @@ function fortress_identity() return transfers:identity() end
 function delivery_lines(owner,op) return transfers:lines(owner,op) end
 local delivery = reqscript('internal/anvilweave/dispatch')
 local events = delivery.new(ready,bus,name,journal)
-local resources = reqscript('internal/anvilweave/claims').new(name, dfhack.printerr,
-    reqscript('internal/anvilweave/synchronous').call)
+local synchronous = reqscript('internal/anvilweave/synchronous')
+local resources = reqscript('internal/anvilweave/claims').new(name, dfhack.printerr,synchronous.call)
 local renderer=reqscript('internal/anvilweave/render').new(ready,name,invoke,resources)
 
 function Client:viewport()
@@ -1358,10 +1361,12 @@ local function relay_caller(id)
         level=level+1
     end
 end
+-- interaction.end listeners may inspect the closing owner's public state.
+local cleanup_reads={isInteracting=true,interactionFor=true,holder=true,owns=true,ownsMany=true}
 local function bind(target, methods)
     for _, method in ipairs(methods) do
         Client[method] = function(self, ...)
-            current(self)
+            current(self,cleanup_reads[method])
             if (target==remote or target==messages) and not relay_caller(self.id) then
                 return nil,'permission_denied','Use your own registered client.'
             end
@@ -1468,6 +1473,13 @@ local function dispatch(event, value, batch, state, detail)
             elseif workshops.events[event] or jobflow.events[event] or agriculture.events[event]
                     or event=='tile.change' or event=='plant.change' then
                 ok=invoke(entry,copy_snapshot(value))
+            elseif (event=='interaction.start' or event=='interaction.end')
+                    and (lifecycle.busy or value.reason=='cleared') then
+                -- A third-party listener must not suspend a lifecycle
+                -- transition or leave an explicit clear half-finished.
+                ok=invoke({owner=entry.owner,label=entry.label,fn=function(e)
+                    return synchronous.call(entry.fn,e)
+                end},messaging.copy_message(value))
             elseif inventory.events[event] or world.events[event] or event=='interaction.start' or event=='interaction.end' then
                 ok = invoke(entry,messaging.copy_message(value))
             elseif behavior.events[event] then
@@ -1841,8 +1853,12 @@ function clear(id)
     end
     local client = clients[id]
     if not client then return false end
+    assert(not clearing[client], 'AnvilWeave: client is being cleared')
     resources:clear(client)
-    clear_callbacks(client)
+    clearing[client]=true
+    local ok,err=pcall(clear_callbacks,client)
+    clearing[client]=nil
+    if not ok then error(err,0) end
     interop:flush()
     return true
 end
@@ -1864,9 +1880,14 @@ local function release_clients(retiring,removed)
     end
     if not next(invalid) then return end
     resources:clear_clients(invalid)
+    -- The stop and ownership callbacks have finished. Retire the entire
+    -- batch before interaction.end can reattach a listener, service or
+    -- claim through a captured handle, including one from a sibling mod.
+    for client in pairs(invalid) do clearing[client]=true end
     for client, reason in pairs(invalid) do
         clear_callbacks(client)
-        clients[client.id] = nil
+        if clients[client.id]==client then clients[client.id]=nil end
+        clearing[client]=nil
         if not retiring[client.id] then dfhack.printerr('[AnvilWeave] stopped '..client.id..': '..reason) end
     end
 end
@@ -1961,6 +1982,7 @@ function shutdown(reason)
     effects.stop()
     profiler:shutdown()
     for _, client in pairs(clients) do clear_callbacks(client) end
+    bus:shutdown()
     sounds:shutdown()
     observer:shutdown()
     calendar:shutdown()
@@ -1970,7 +1992,7 @@ function shutdown(reason)
     land:shutdown()
     farms:shutdown()
     journal:reset()
-    clients = {}
+    clients,clearing = {},{}
 end
 
 host_events.on_state(tag,function(event)

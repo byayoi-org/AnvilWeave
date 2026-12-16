@@ -27,6 +27,9 @@ local function binding(cfg,r)
     return (r.source==cfg.fortress and r.sender==cfg.endpoint and 'source')
         or (r.target==cfg.fortress and r.recipient==cfg.endpoint and 'target')
 end
+local function owns(x,r)
+    return r.service==x.cfg.service and r.mod==x.client.id and binding(x.cfg,r)==r.role
+end
 local function trust(c) return hash(c.mode..'|'..c.kid..'|'..c.public) end
 local function clear_session(self,client)
     self.sessions[client]=nil
@@ -190,7 +193,7 @@ end
 local function current(x,id,allow_frozen)
     need(wire.hex(id),'invalid_operation')
     local r=need(ledger.get(x.log,id),x.log.cargo_error or 'not_found')
-    need(r.service==x.cfg.service and r.mod==x.client.id and binding(x.cfg,r)==r.role,'wrong_binding')
+    need(owns(x,r),'wrong_binding')
     audit(x,r)
     if not allow_frozen then need(r.state~='frozen','frozen') end
     return r
@@ -215,25 +218,36 @@ local function envelope(x,bytes,record,second,body)
         m.body=body
     end
     local r=ledger.get(x.log,m.delivery)
-    if r and (r.cargo~=m.cargo or wire.route(m)~=wire.route(r)) then
-        if record then refuse(x,r,'operation_conflict') end
+    local conflict=r and (r.cargo~=m.cargo or wire.route(m)~=wire.route(r))
+    -- Keep the public collision error, but never append a diagnostic to
+    -- another client's, endpoint's or fortress's installation record.
+    local unbound=conflict and 'operation_conflict' or 'wrong_binding'
+    m.role=binding(x.cfg,m)
+    need(m.mod==x.client.id and m.role,unbound)
+    if m.kind=='order' then
+        need(m.role=='source' and m.session==x.cfg.session,unbound)
+    elseif m.kind=='grant' or m.kind=='permit' or m.kind=='offer' then
+        need(m.role=='target',unbound)
+        if m.kind=='permit' then
+            need(m.session==x.cfg.session,conflict and 'operation_conflict' or 'claim_required')
+        end
+    elseif m.kind=='confirmed' then need(m.role=='source',unbound) end
+    if conflict then
+        if record and owns(x,r) and r.role==m.role then refuse(x,r,'operation_conflict') end
         fail('operation_conflict')
     end
-    m.role=binding(x.cfg,m)
-    need(m.mod==x.client.id and m.role,'wrong_binding')
-    if m.kind=='order' then
-        need(m.role=='source' and m.session==x.cfg.session,'wrong_binding')
-    elseif m.kind=='grant' or m.kind=='permit' or m.kind=='offer' then
-        need(m.role=='target','wrong_binding')
-        if m.kind=='permit' then need(m.session==x.cfg.session,'claim_required') end
-    elseif m.kind=='confirmed' then need(m.role=='source','wrong_binding') end
     return m,r
 end
-local function init(x,m)
+local function init(x,m,prior_order)
     need(ledger.room(x.log,not x.log.rows[m.delivery],m.cargo))
     if m.cargo then m.done,m.pending,m.failed,m.items=0,0,0,{} end
     m.ack='no'
     m.reason,m.denied,m.trust,m.mark='none','none',trust(x.cfg),hash(wire.route(m))
+    -- A delayed copy must not shorten a renewed order. Still recheck the
+    -- selection and recover missing site holds in both bind paths.
+    if prior_order and prior_order.session==m.session and prior_order.trust==m.trust then
+        m.expires=math.max(m.expires,prior_order.expires)
+    end
     m.sig,m.message,m.kind,m.issued,m.version=nil,nil,nil,nil,nil
     return m
 end
@@ -248,7 +262,7 @@ function methods.remoteStatus(x,id)
     need(not x.log.cargo_error,x.log.cargo_error)
     local out={}
     for key,r in pairs(x.log.rows) do
-        if r.mod==x.client.id and r.service==x.cfg.service and binding(x.cfg,r)==r.role then
+        if owns(x,r) then
             out[#out+1]=result(current(x,key,true))
         end
     end
@@ -281,7 +295,7 @@ function methods.bindRemoteCargo(x,bytes,body,selection)
         if r.state~='reserved' then return result(r) end
     end
     before_effect(x,true)
-    local r=init(x,m)
+    local r=init(x,m,old)
     r.items=effects.prepare(x,r,selection)
     if old and batch.encode(old)~=batch.encode(r) then refuse(x,old,'operation_conflict') end
     need(batch.stamped(r)==false,'rollback')
@@ -304,13 +318,8 @@ function methods.bindRemote(x,bytes,item)
         if prior.state~='reserved' then return result(prior) end
     end
     before_effect(x)
-    local r=init(x,m)
+    local r=init(x,m,old)
     r.mark=mark
-    -- AWX1 can renew an order while the old copy is still valid. Preserve
-    -- the newer deadline without skipping recovery of a missing site hold.
-    if old and old.session==r.session and old.trust==r.trust then
-        r.expires=math.max(r.expires,old.expires)
-    end
     if not old then need(x.self.local_tx:inspectDelivery(x.client,item,true)) end
     -- Persist the mapping before reserving inventory. If the site write fails
     -- the same order can resume or cancel; no unaddressable hold is left.

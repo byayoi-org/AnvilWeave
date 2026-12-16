@@ -133,10 +133,15 @@ function Timeline:stop_pack(owner,key,provider)
     if e and e.pack==provider then self:control(owner,key,'stop') end
 end
 
+function Timeline:occupied(owner,key,provider)
+    local e=self.renderer.entries[identity(self,owner,key)]
+    return e~=nil and e.pack~=provider
+end
+
 function Timeline:play(owner,key,opts,provider)
+    if provider and self:occupied(owner,key,provider) then return false,'occupied' end
     local r=self.renderer
     local id=identity(self,owner,key)
-    if provider and r.entries[id] and r.entries[id].pack~=provider then return false,'occupied' end
     local t,layer=validate(r.name,key,opts)
     local e={owner=owner,id=id,key='@animation/'..key,label='animation/'..key,
         animation=t,pack=provider,layer=layer,resource=opts.resource,

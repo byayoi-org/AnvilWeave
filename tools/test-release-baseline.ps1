@@ -6,11 +6,15 @@ param(
     [Parameter(Mandatory)][string]$CandidateDirectory,
     [string]$RelayDirectory,
     [switch]$StandardOnly,
-    [ValidateSet('1.48.1')][string]$BaselineVersion='1.48.1'
+    [switch]$Published,
+    [ValidateSet('1.48.1','1.49.0')][string]$BaselineVersion='1.49.0'
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 . "$root/sdk/Archive.ps1"
+if ($Published -and ($StandardOnly -or $BaselineVersion -eq '1.48.1')) {
+    throw 'Published requires the full 1.49.0 download set'
+}
 $record=Get-Content -Raw -LiteralPath "$root/tests/fixtures/releases/$BaselineVersion.json" |
     ConvertFrom-Json -AsHashtable
 if ($record.version -cne $BaselineVersion -or $record.candidate.Count -ne 7 -or
@@ -22,7 +26,8 @@ function Test-AnvilPinnedArchives([string]$directory, $pins, [string[]]$names) {
     $directory=(Get-Item -LiteralPath $directory -Force).FullName
     Assert-AnvilPath $directory $true
     foreach ($name in $names) {
-        if ($name -cnotmatch '^[a-z0-9][a-z0-9.-]+\.zip$' -or $pins[$name] -cnotmatch '^[0-9a-f]{64}$') {
+        if (($name -cne 'SHA256SUMS.txt' -and $name -cnotmatch '^[A-Za-z0-9][A-Za-z0-9.-]+\.zip$') -or
+                $pins[$name] -cnotmatch '^[0-9a-f]{64}$') {
             throw "Invalid package pin for $name"
         }
         $path=Join-Path $directory $name
@@ -30,11 +35,18 @@ function Test-AnvilPinnedArchives([string]$directory, $pins, [string[]]$names) {
         $digest=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
         if ($digest -ne $pins[$name]) { throw "Baseline $BaselineVersion SHA-256 mismatch for $name" }
     }
-    "PASS $($names.Count) original archives for AW $BaselineVersion ($($record.sourceCommit))"
+    "PASS $($names.Count) pinned files for AW $BaselineVersion ($($record.sourceCommit))"
 }
 
 $names=if ($StandardOnly) {
     foreach ($package in 'anvilweave','anvilweave-demo','anvilweave-demo-fr') { "$package-$BaselineVersion.zip" }
 } else { $record.candidate.Keys }
-Test-AnvilPinnedArchives $CandidateDirectory $record.candidate $names
+if ($Published) {
+    $extras=@("AnvilWeave-$BaselineVersion-author-trial.zip",
+              "anvilweave-relay-test-kit-$BaselineVersion.zip",'SHA256SUMS.txt')
+    if ($record.extras.Count -ne $extras.Count) { throw 'Incomplete public release record' }
+    Test-AnvilPinnedArchives $CandidateDirectory ($record.candidate + $record.extras) (@($names) + $extras)
+} else {
+    Test-AnvilPinnedArchives $CandidateDirectory $record.candidate $names
+}
 if ($RelayDirectory) { Test-AnvilPinnedArchives $RelayDirectory $record.relay $record.relay.Keys }

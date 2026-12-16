@@ -2,7 +2,7 @@
 --@ module=true
 local host_api=reqscript('internal/anvilweave/hosts')
 
-VERSION = '1.49.0'
+VERSION = '1.49.1'
 API = 1
 BUFF_API = 1
 REGISTRY_API = 1

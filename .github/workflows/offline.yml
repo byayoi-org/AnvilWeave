@@ -37,6 +37,8 @@ jobs:
           ./lua.exe -v
       - name: Check scripts, run offline suites and test the extracted packages
         run: ./tools/test-ci.ps1 -Lua "$env:RUNNER_TEMP/lua.exe" -OutputDirectory "$env:RUNNER_TEMP/aw-checks"
+      - name: Exercise every public Lua entry point under the simulated host
+        run: ./tools/test-api-coverage.ps1 -Lua "$env:RUNNER_TEMP/lua.exe" -OutputDirectory "$env:RUNNER_TEMP/aw-entries"
 
   authority:
     name: AWX1 and AWX2 test authority

@@ -145,4 +145,66 @@ dfhack.onStateChange.anvilweave(SC_MAP_LOADED)
 stale()
 assert(#aw.interactions().active==0 and #aw.interactions().recent==0 and not next(timers))
 assert(aw.interactions().counts.started==0)
+
+-- A listener in another mod can retain a handle. During forced cleanup
+-- allow inspection but never let it revive the retiring owner's bindings.
+local managed,ended,ghost,stopped=nil,0,0,0
+b=aw.mod('beta')
+aw.register('managed',{version='1.0.0',lifecycle={
+    start=function(m)
+        managed=m
+        assert(m:interact('greeting',{0,1}))
+    end,
+    stop=function()
+        assert(managed:isInteracting(0))
+        assert(managed:claim('final',1))
+        stopped=stopped+1
+    end}})
+b:on('interaction.end','cleanup',function(e)
+    if e.owner~='managed' then return end
+    assert(e.reason=='cleared' and not managed:isInteracting(0))
+    assert(not pcall(managed.claim,managed,'exclusive',99))
+    assert(not pcall(managed.on,managed,'map.paused','ghost',function() ghost=ghost+1 end))
+    assert(not pcall(managed.provide,managed,'ghost',function() return true end))
+    ended=ended+1
+end)
+b:on('interaction.end','suspend_cleanup',function() coroutine.yield('blocked') end)
+local stopping=coroutine.create(function() return aw.stop('managed').status end)
+local ok,stage=coroutine.resume(stopping)
+assert(ok and stage=='stopped' and ended==1 and stopped==1)
+assert(not b:isListening('interaction.end','suspend_cleanup'))
+assert(errors[#errors]:find('synchronously'))
+assert(not pcall(managed.claim,managed,'exclusive',99))
+assert(not b:call('managed','ghost') and b:claim('exclusive',1) and b:claim('final',1))
+dfhack.onStateChange.anvilweave(SC_PAUSED)
+assert(ghost==0 and aw.unregister('managed'))
+
+-- Suspend both old and new interaction queues. Resuming the old listener
+-- cannot steal the new queue's pending end or unlock a nested interaction.
+local function suspended_start()
+    local owner,reader=aw.mod('alpha'),aw.mod('beta')
+    reader:on('interaction.start','hold',function() coroutine.yield('waiting') end)
+    local co=coroutine.create(function() assert(owner:interact('pair',{0,1})) end)
+    local ok,marker=coroutine.resume(co)
+    assert(ok and marker=='waiting')
+    return co,owner,reader
+end
+local old=suspended_start()
+loaded=false
+dfhack.onStateChange.anvilweave(SC_MAP_UNLOADED)
+dfhack.onStateChange.anvilweave(SC_WORLD_UNLOADED)
+loaded=true
+dfhack.onStateChange.anvilweave(SC_MAP_LOADED)
+local fresh,owner,reader=suspended_start()
+local ends=0
+reader:on('interaction.end','count',function() ends=ends+1 end)
+assert(owner:cancelInteraction(owner:interactionFor(0).id) and ends==0)
+assert(coroutine.resume(old) and ends==0)
+local refused,why=owner:interact('pair',{0,1})
+assert(not refused and why=='notifying')
+assert(coroutine.resume(fresh) and ends==1)
+reader:off('interaction.start','hold')
+assert(owner:interact('pair',{0,1}))
+dfhack.onStateChange.anvilweave(SC_PAUSED)
+assert(ghost==0 and not reader:call('managed','ghost'))
 print('AnvilWeave interaction ownership, groups, conflicts, events, cooldowns and lifecycle passed')

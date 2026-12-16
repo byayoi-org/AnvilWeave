@@ -5,8 +5,9 @@ local function ready() return loaded end
 df={global={world={frame_counter=0}}}
 dfhack={onStateChange={},isMapLoaded=ready,isSiteLoaded=ready,world={isFortressMode=ready},
     getDFHackVersion=function() return '53.17-r2' end,getTickCount=function() return 0 end,
-    printerr=function() end,persistent={getSiteData=function(_,v) return v end},
-    screen={inGraphicsMode=function() return true end},
+    printerr=function() end,persistent={getSiteData=function(_,v) return v end,saveSiteData=function() end},
+    screen={inGraphicsMode=function() return true end,
+        getWindowSize=function() return 80,30 end,paintTile=function() end},
     textures={createTileset=function(_,w,h,tw,th)
         uploads=uploads+1
         local handles={}
@@ -104,6 +105,40 @@ local r=aw.resourceStatus('copper')
 assert(#r.bindings==6 and r.bindings[1].source=='copper')
 r.bindings[1].source='changed'
 assert(aw.resourceStatus('copper').bindings[1].source=='copper')
+-- A manual track temporarily owns the key, not the preset. A preference
+-- change still updates both presets. Only the affected client is blocked.
+local function animation_binding(owner)
+    for _,row in ipairs(aw.resourceStatus().bindings) do
+        if row.owner==owner.id and row.kind=='animations' then return row end
+    end
+    error('missing animation binding')
+end
+local function occupied_warning()
+    for _,issue in ipairs(aw.diagnostics('guest').issues) do
+        if issue.code=='resource_binding' and issue.pack_path=='library/animations/pulse' then
+            return issue.message:find('occupied',1,true)
+        end
+    end
+end
+assert(animation_binding(b).state=='ready' and b:playAnimation('library.pulse',{image='library.badge',duration=100}))
+assert(animation_binding(b).reason=='occupied' and occupied_warning())
+assert(animation_binding(a).state=='ready')
+local busy=b:useResources('library')
+assert(busy.ready==2 and busy.failed==1 and busy.entries[3].reason=='occupied')
+assert(select(2,b:playAnimation('library.pulse'))=='occupied')
+local runtime=reqscript('internal/anvilweave/runtime')
+local ok,changes,failures=runtime.change_pack('choose','library/animations/pulse','library')
+assert(ok and changes==2 and failures==1 and aw.animationStatus(b.id)[1].duration==100)
+assert(b:stopAnimation('library.pulse'))
+assert(animation_binding(b).state=='ready' and not occupied_warning())
+assert(b:playAnimation('library.pulse') and aw.animationStatus(b.id)[1].duration==300)
+assert(select(3,runtime.change_pack('choose','library/animations/pulse',nil))==0)
+assert(b:playAnimation('library.pulse',{image='library.badge',duration=100,clock='ticks'}))
+assert(occupied_warning())
+df.global.world.frame_counter=100
+reqscript('internal/anvilweave/render').draw()
+assert(#aw.animationStatus(b.id)==0 and not occupied_warning())
+assert(b:playAnimation('library.pulse') and aw.animationStatus(b.id)[1].duration==600)
 assert(b:releaseResources('library') and not b:releaseResources('library'))
 assert(#aw.animationStatus()==1 and aw.audioStatus().bindings==1)
 assert(select(2,b:playAnimation('library.pulse'))=='not_registered')
@@ -135,7 +170,9 @@ assert(aw.animationStatus()[1].duration==300)
 declaration('copper')
 assert(a:registerSound('ping','manual.wav'))
 assert(a:playAnimation('pulse',{image='badge',duration=100}))
-assert(a:useResources().entries[2].reason=='occupied')
+local occupied=a:useResources()
+assert(occupied.entries[2].reason=='occupied' and occupied.entries[3].reason=='occupied')
+assert(occupied.ready==1 and occupied.failed==2 and animation_binding(a).state=='failed')
 assert(a:releaseResources() and aw.audioStatus().bindings==1 and #aw.animationStatus()==1)
 assert(a:removeSound('ping') and a:stopAnimation('pulse'))
 local smaller=base()

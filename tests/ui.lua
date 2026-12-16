@@ -44,7 +44,7 @@ end
 local calls, last = 0, nil
 local function run(m) calls, last = calls + 1, m end
 local tools = {title='Toolkit', body='Hi', buttons={{label='Run', action=run}}}
-aw.register('alpha', {version='1.0.0', ui={tools=tools}})
+aw.register('alpha', {version='1.0.0', ui={tools=tools}, config={count={default=1},enabled={default=true}}})
 aw.register('beta', {version='1.0.0', ui={tools=tools}})
 tools.title, tools.buttons[1].label = 'changed', 'changed'
 tabs()
@@ -122,5 +122,69 @@ rejects(a.tab, a, 'temp', {title='Expired'})
 rejects(a.removeButton, a, 'z')
 runtime.activate('alpha/tools', 1)
 assert(last == aw.mod('alpha') and last ~= a and calls == 6)
+rejects(a.showTab, a, 'tools')
+rejects(a.openSettings, a, 'enabled')
+rejects(a.showPanel, a, 'Playback')
 assert(not modules['internal/anvilweave/manager'] and not package.loaded.gui)
+
+-- Run AW's real manager, tab catalog, selection and busy checks. Stand in
+-- for DFHack's screen and widgets only, without painting or invoking actions.
+local screen = {}
+function screen:show() return self end
+function screen:raise() return self end
+function screen:updateLayout() end
+function screen:dismiss() self:onDismiss() end
+function screen:addviews(views)
+    for _, child in ipairs(views) do self.subviews[child.view_id] = child end
+end
+local function setText(widget, text) widget.text = text end
+function defclass(_, base)
+    local class = {ATTRS=function() end}
+    class.__index = class
+    return setmetatable(class, {__index=base, __call=function(cls, obj)
+        obj.subviews = {}
+        if base == screen then return setmetatable(obj, cls) end
+        obj.frame_body = {width=92}
+        obj.subviews = {
+            tabs={scrollTabIntoView=function() end}, heading={setText=setText},
+            message={setText=setText}, nearby={visible=false},
+            list={setChoices=function(_, choices, pos)
+                obj.item = choices[pos] and choices[pos].item
+            end},
+        }
+        return setmetatable(obj, cls)
+    end})
+end
+package.loaded.gui = {ZScreen=screen}
+package.loaded['gui.widgets'], package.loaded['gui.dialogs'] = {}, {}
+local first, second = aw.mod('alpha'), aw.mod('beta')
+first:button('go', 'Go', run)
+first:toggle('sound', 'Sound', {page='Playback'})
+second:toggle('sound', 'Sound')
+local v = assert(aw.show('mods', 'beta'))
+local function window() return v.subviews.manager end
+local function page() return window().pages[window().page].id end
+assert(page()=='mods' and window().item.id=='beta')
+assert(first:showTab('tools')==v and page()=='alpha/tools')
+assert(second:showTab('tools')==v and page()=='beta/tools')
+local denied, reason = first:showPanel('Playback')
+assert(denied==nil and reason=='busy' and page()=='beta/tools')
+assert(first:showTab()==v and page()=='alpha/@actions' and calls==6)
+assert(first:openSettings('enabled')==v and page()=='settings')
+assert(window().item.owner=='alpha' and window().item.setting=='enabled')
+assert(first:showPanel('Playback')==v and page()=='panels')
+assert(window().scope=='alpha' and window().item.key=='sound' and window().panel.page=='Playback')
+denied, reason = second:showPanel()
+assert(denied==nil and reason=='busy' and window().scope=='alpha')
+assert(aw.show('panels','beta','General')==v and window().scope=='beta')
+rejects(first.openSettings, first, 'bad/key')
+rejects(first.showPanel, first, 'bad/page')
+assert(first:showTab('missing')==v and page()=='mods')
+assert(window().subviews.message.text:find('Page unavailable',1,true))
+map(false)
+dfhack.onStateChange.anvilweave_ui(SC_MAP_UNLOADED)
+assert(not modules['internal/anvilweave/manager'].view and calls==6)
+rejects(first.showTab, first)
+rejects(first.openSettings, first)
+rejects(first.showPanel, first)
 print('AnvilWeave UI tests passed')

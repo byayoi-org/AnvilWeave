@@ -4,12 +4,14 @@
 [CmdletBinding()]
 param(
     [string]$Lua = 'lua',
-    [Parameter(Mandatory)][string]$OutputDirectory
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [ValidateNotNullOrEmpty()][string]$BaselineDirectory
 )
 $ErrorActionPreference = 'Stop'
 # The SDK intentionally runs failing client processes and checks their errors.
 $PSNativeCommandUseErrorActionPreference = $false
 $exe = (Get-Command -Name $Lua -CommandType Application | Select-Object -First 1).Source
+if ($BaselineDirectory) { $BaselineDirectory=(Get-Item -LiteralPath $BaselineDirectory).FullName }
 $out = (New-Item -ItemType Directory -Path $OutputDirectory).FullName
 $root = Split-Path -Parent $PSScriptRoot
 $oldRoot = $env:AW_TEST_COMPONENT_ROOT
@@ -39,6 +41,11 @@ try {
     & ./tests/portability/run.ps1 -Lua $exe -Trusted
     & ./tools/build.ps1 -OutputDirectory $out
     & ./tools/build.ps1 -OutputDirectory $out -VerifyOnly
+    if ($BaselineDirectory) {
+        & ./tests/upgrade/public.ps1 -Directory $BaselineDirectory
+        & ./tools/test-candidate.ps1 -UpgradeOnly -Lua $exe -OutputDirectory $out `
+            -BaselineVersion 1.49.0 -BaselineDirectory $BaselineDirectory
+    }
     & ./tools/build-worldgen.ps1 -OutputDirectory $out
 
     $install = Join-Path $out 'installed'

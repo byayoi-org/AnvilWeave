@@ -197,7 +197,9 @@ function snapshot(scope,audit_checks)
                     code='resource_binding',title='Media '..r.state,severity='warning',
                     affected=affected,message=resource..'  '..(r.reason or r.fallback)..
                         (r.attempted and '  pack '..r.attempted or ''),
-                    advice='Inspect anvilweave packs '..r.owner..' and check the source files.'}
+                    advice=r.reason=='occupied' and
+                        'Check for a manual binding or another pack using this key in '..r.owner..'.'
+                        or 'Inspect anvilweave packs '..r.owner..' and check the source files.'}
             end
         end
         -- Group by target and kind, leaving the full key list in Languages.

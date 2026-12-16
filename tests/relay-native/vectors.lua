@@ -228,9 +228,12 @@ assert(read_log(B.base)=='' and B.creates==0 and not next(B.records))
 local initially=assert(b:importRemote(signed.grant))
 assert(initially.state=='granted' and initially.operation==bound.operation)
 assert(b:importRemote(signed.grant).state=='granted')
-for _,text in pairs(fixtures.mismatch) do
-    refuse('operation_conflict',b:importRemote(text))
+local before_collision=read_log(B.base)
+for _,field in ipairs{'mod','recipient','target'} do
+    refuse('operation_conflict',b:importRemote(fixtures.mismatch[field]))
+    assert(read_log(B.base)==before_collision and not b:remoteStatus(id).conflict)
 end
+refuse('operation_conflict',b:importRemote(fixtures.mismatch.direction))
 for i,pair in ipairs(fixtures.reject) do refuse(rejection[i],b:importRemote(pair[1])) end
 local valid=assert(b:remoteStatus(id))
 assert(valid.state=='granted' and valid.conflict=='operation_conflict' and valid.operation==bound.operation)

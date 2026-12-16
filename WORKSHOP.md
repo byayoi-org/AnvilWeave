@@ -1,58 +1,74 @@
-# AnvilWeave · 砧织 1.49.0
+# AnvilWeave · 砧织
 
-[Steam 创意工坊 · 3855339161](https://steamcommunity.com/sharedfiles/filedetails/?id=3855339161) · [GitHub 发布页](https://github.com/byayoi-org/AnvilWeave/releases/latest)
-
-核心库已发布，工坊页面提供简体中文、繁体中文和英文介绍。示例 Mod 在 GitHub 独立分发。
+[Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3855339161) · [GitHub 发布页](https://github.com/byayoi-org/AnvilWeave/releases/latest)
 
 ![AnvilWeave 创意工坊封面](assets/workshop-cover.png)
 
-封面左下角使用月之神社同人社区的像素 Logo（简称 **03**），原图见 [assets/logo.png](assets/logo.png)。
+## 简体中文
 
-## 中文介绍
+**AnvilWeave（砧织，简称 AW）是《矮人要塞》的 DFHack 模组前置库。** 它把多个模组的依赖检查、设置和运行状态集中到同一个游戏内窗口，也为模组作者提供一套共用的开发工具。
 
-本模组由月之神社同人社区开发维护。 [社团官网](https://byayoi.org/) · [GitHub 源码](https://github.com/byayoi-org/AnvilWeave)
+### 玩家可以用它做什么？
 
-**AnvilWeave 是给《矮人要塞》Mod 使用的 DFHack 前置库。** 安装后可在游戏里查看哪些 Mod 缺少依赖、哪些设置对当前要塞生效，以及单位属性加成来自哪个 Mod。
+- **排查模组为何没有启动。** 查看已接入模组缺少哪些前置、版本是否匹配，以及同名脚本实际来自哪个模组包。
+- **按要塞管理设置。** 在同一个窗口调整各个模组提供的功能开关和选项。不同要塞可以使用不同配置。
+- **查清属性变化的来源。** 查看哪些模组给矮人施加了属性效果、改变了多少，以及效果还能持续多久。
+- **了解模组怎样协作。** 查看共享资源由谁占用、哪些模组正在等待，以及回调耗时。
 
-1.49.0 将 AWX2 目录扩展至 30 种材料，修复了旧凭据误冻结问题。已冻结的交付不会自动解冻。请先备份双方存档与账本，使用新材料后不要降级。API 1 保持兼容，联网默认关闭。原创代码和文档采用 [CC BY-NC-SA 4.0](LICENSE)。
+### 给模组作者
 
-工坊提供标准版。需要短音效或共享原生渲染器时，在 GitHub 选用 Windows x64 组件版，只保留一份核心库。作者可下载 SDK 0.6.3 与独立接入试用包。通信联调包只供隔离测试。
+想在库存不足时提醒玩家，或在工坊完成生产后更新面板？AW 可以监听库存、生产和矮人的工作、进食、睡眠等行为。你可以直接使用计时器、要塞存档、通知、快捷键和界面控件，也可以让多个模组共享数据、协调资源使用。
 
-在 DFHack 启动器输入 `gui/anvilweave`。Mods 页列出已登记的模块及依赖问题。加载要塞后，Settings 页可以修改配置，Buffs 页可以查看效果和剩余时间。其他 Mod 还可以在这里增加自己的页面。界面采用英文 DFHack 控件。
+### 安装与使用
 
-**安装与更新**
+安装与游戏版本匹配的 DFHack，订阅本模组，下载完成后重启游戏。已有要塞可以直接使用，无需新建世界。手动安装过 AW 的玩家请只保留一份核心库。
 
-- 需要与游戏版本匹配的 DFHack。已在 Windows 的 DF 53.17、DFHack 53.17-r1 和 53.17-r2 上测试。
-- 安装核心库并重启游戏。可用于已有要塞，无需新建世界或调整 RAW 加载顺序。示例包按需安装。
-- 在标题界面和加载要塞后各运行一次 `anvilweave doctor`，检查已登记的依赖。升级示例时请同时更新其法语包。要求 0.x 的第三方 Mod 需要作者确认兼容性并更新版本范围。
+在 DFHack 启动器输入 **gui/anvilweave** 打开管理中心，输入 **anvilweave doctor** 检查依赖。界面使用英文。AW 可离线使用，具体玩法由接入它的模组提供。
 
-**给 Mod 作者**
+由月之神社同人社区开发维护。[社团官网](https://byayoi.org/) · [源码、开发文档与示例](https://github.com/byayoi-org/AnvilWeave) · [安装与卸载指南](https://github.com/byayoi-org/AnvilWeave/blob/main/mod/anvilweave/README.md)
 
-使用同一个客户端查询库存和工坊、监听生产、设置定时任务、保存要塞数据或添加界面。不同 Mod ID 下的同名监听可以同时运行。以下两行能在已加载的要塞中取得饮品份数和堆数。
+## 繁體中文
 
-```lua
-local m = reqscript('anvilweave').mod('my_cellar', 1)
-local servings, stacks = m:countItems{type='DRINK'}
-```
+**AnvilWeave（砧織，簡稱 AW）是《矮人要塞》的 DFHack 模組前置庫。** 它把多個模組的相依性檢查、設定和執行狀態集中到同一個遊戲內視窗，也為模組作者提供一套共用的開發工具。
 
-在 Features 页管理已接入模组的开关。Runtime 页可查看协作资源和回调耗时。消息和服务需要 1.1.0，带同步释放回调的绘制权交接需要 1.1.1。基本功能登记依赖时使用 `requires={anvilweave='^1.0.0'}`。完整 API 和示例在核心库 README.md 中。依赖检查限于已经接入的 Mod，无法自动合并 RAW 或阻止第三方直接改写游戏数据。
+### 玩家可以用它做什麼？
 
-**卸载前请先备份。** 属性效果会写入存档。停止施加效果的 Mod，在每个受影响的要塞运行 `anvilweave purge --all`，再用 `anvilweave buffs` 确认没有记录后保存退出。如果仍有待恢复记录，请保留前置库。
+- **找出模組無法啟動的原因。** 查看已接入的模組缺少哪些前置、版本是否相容，以及同名指令碼實際來自哪個模組包。
+- **為每座要塞管理設定。** 在同一個視窗調整各模組提供的功能開關和選項。不同要塞可以使用不同設定。
+- **查明屬性變化的來源。** 查看哪些模組對矮人施加了屬性效果、改變了多少，以及效果還能持續多久。
+- **瞭解模組如何協作。** 查看共用資源由誰占用、哪些模組正在等候，以及回呼函式的執行時間。
 
-## English description
+### 給模組作者
 
-Developed and maintained by [月之神社同人社区](https://byayoi.org/). [Source code on GitHub](https://github.com/byayoi-org/AnvilWeave)
+想在庫存不足時提醒玩家，或在工坊完成生產後更新面板？AW 可以監聽庫存、生產和矮人的工作、進食、睡眠等行為。你可以直接使用計時器、要塞存檔、通知、快速鍵和介面元件，也可以讓多個模組共用資料、協調資源使用。
 
-**AnvilWeave is a shared DFHack library for Dwarf Fortress mods.** Open `gui/anvilweave` to check registered dependencies, change settings for your fortress and see which mods have applied attribute bonuses. Mods can add their own tabs and actions.
+### 安裝與使用
 
-Version 1.49.0 expands the AWX2 catalog to 30 materials and fixes false freezes for older receipts. Existing freezes require review. Back up both saves and ledgers. Avoid downgrading after using new materials. API 1 is retained and networking is off by default. Original code and documentation are licensed under [CC BY-NC-SA 4.0](LICENSE).
+安裝與遊戲版本相符的 DFHack，訂閱本模組，下載完成後重新啟動遊戲。現有要塞可以直接使用，無須建立新世界。手動安裝過 AW 的玩家請只保留一份核心庫。
 
-The Workshop provides the standard edition. For short sounds and shared native renderers, choose the Windows x64 edition on GitHub. Keep one core installed. Mod authors can download SDK 0.6.3 and the independent trial kit. The relay test kit is for isolated development only.
+在 DFHack 啟動器輸入 **gui/anvilweave** 開啟管理中心，輸入 **anvilweave doctor** 檢查相依性。介面使用英文。AW 可離線使用，具體玩法由接入它的模組提供。
 
-Install a matching DFHack build and restart the game after installing the library. Existing fortresses work. No RAW changes or new world are required. The demo is optional. Tested on Windows with DF 53.17 and DFHack 53.17-r1 and 53.17-r2.
+由月之神社同人社區開發維護。[社團官網](https://byayoi.org/) · [原始碼、開發文件與範例](https://github.com/byayoi-org/AnvilWeave) · [安裝與移除指南](https://github.com/byayoi-org/AnvilWeave/blob/main/mod/anvilweave/README.md)
 
-Run `anvilweave doctor` at the title screen and again in a fortress. Upgrade the library and optional demo together. Mods that explicitly require a 0.x release need a compatible update from their authors.
+## English
 
-The Features page controls participating mods. Messages and services require 1.1.0. Use 1.1.1 for synchronous renderer handoff. Authors can use API 1 for events, timers, site data, attribute effects, settings, UI, stock queries and production notifications. Declare `requires={anvilweave='^1.0.0'}`. The included README.md contains examples. AnvilWeave checks registered declarations and cannot merge conflicting RAW files or control external writes.
+**AnvilWeave (AW) is a shared DFHack library for Dwarf Fortress mods.** It brings dependency checks, settings and diagnostics together in one in-game window and gives mod authors a common set of tools.
 
-**Before uninstalling**, back up saves and stop the mods that apply attribute effects. In each affected fortress, run `anvilweave purge --all` and check `anvilweave buffs`. Save and exit once no effects remain. Keep the library installed while restorations are pending.
+### What can I do with it?
+
+- **Find out why a mod did not start.** Check for missing dependencies and version mismatches, or see which package DFHack selected when scripts share a name.
+- **Customize each fortress.** Adjust the options and feature switches offered by participating mods. Each fortress keeps its own settings.
+- **Trace changes to a dwarf’s attributes.** See which mod applied an effect, how much it changes an attribute and how long it will last.
+- **See how mods interact.** Check which mod holds a shared resource, who is waiting for it and how long callbacks take.
+
+### For mod authors
+
+Want to warn players when supplies run low or update a panel when a workshop finishes a job? AW lets you subscribe to stock changes, production events and activities such as working, eating and sleeping. Use shared tools for timers, fortress data, notifications, hotkeys and UI controls. Mods can also share data and coordinate access to resources.
+
+### Getting started
+
+Install a matching version of DFHack, subscribe to AnvilWeave and restart the game once the download finishes. Existing fortresses work. If you previously installed AW by hand, keep just one copy of the library.
+
+Enter **gui/anvilweave** in the DFHack launcher to open the manager. Run **anvilweave doctor** to check dependencies. AW works offline. The mods that use it provide the gameplay features.
+
+Developed and maintained by 月之神社同人社区. [Community website](https://byayoi.org/) · [Source, documentation and examples](https://github.com/byayoi-org/AnvilWeave) · [Installation and removal guide](https://github.com/byayoi-org/AnvilWeave/blob/main/mod/anvilweave/README.md)
