@@ -1,0 +1,7 @@
+[ID:legacy_lamp]
+[NUMERIC_VERSION:1000]
+[DISPLAYED_VERSION:1.0.0]
+[EARLIEST_COMPATIBLE_NUMERIC_VERSION:1000]
+[EARLIEST_COMPATIBLE_DISPLAYED_VERSION:1.0.0]
+[NAME:Legacy Lamp]
+[DESCRIPTION:DFHack test fixture. Enable legacy-lamp to count pause events in this fortress session.]

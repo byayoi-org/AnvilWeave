@@ -1,0 +1,58 @@
+name: Offline checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  platform:
+    name: Lua 5.3, SDK and Windows packages
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # .gitattributes keeps source files LF and frozen ZIPs byte-for-byte.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build standalone Lua from the verified upstream release
+        working-directory: ${{ runner.temp }}
+        run: |
+          Invoke-WebRequest -Uri 'https://www.lua.org/ftp/lua-5.3.6.tar.gz' -OutFile lua.tar.gz -MaximumRetryCount 2
+          if ((Get-FileHash lua.tar.gz -Algorithm SHA256).Hash -ne 'fc5fd69bb8736323f026672b1b7235da613d7177e72558893a0bdcd320466d60') {
+            throw 'Unexpected Lua source archive'
+          }
+          tar.exe -xzf lua.tar.gz
+          if ($LASTEXITCODE) { throw 'Cannot extract Lua' }
+          # Match the upstream Makefile. The mocked DF vectors use __ipairs.
+          $sources = (Get-ChildItem lua-5.3.6/src -File -Filter '*.c' | Where-Object Name -ne 'luac.c').FullName
+          gcc.exe -std=gnu99 -O2 -static -DLUA_COMPAT_5_2 -o lua.exe @sources
+          if ($LASTEXITCODE) { throw 'Cannot build Lua' }
+          ./lua.exe -v
+      - name: Check scripts, run offline suites and test the extracted packages
+        run: ./tools/test-ci.ps1 -Lua "$env:RUNNER_TEMP/lua.exe" -OutputDirectory "$env:RUNNER_TEMP/aw-checks"
+
+  authority:
+    name: AWX1 and AWX2 test authority
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - name: Install the test dependency
+        run: python -m pip install --disable-pip-version-check --only-binary=':all:' cryptography==50.0.2
+      - name: Exercise both protocols in isolated local databases
+        shell: bash
+        run: |
+          python -B relay/test_relay.py --work "$RUNNER_TEMP/awx1"
+          python -B relay/test_cargo.py --work "$RUNNER_TEMP/awx2"

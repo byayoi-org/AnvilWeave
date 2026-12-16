@@ -1,0 +1,11 @@
+    lifecycle=aw.LIFECYCLE_API==1 and {
+        start=function(client)
+            local pauses=0
+            client:watch('pauses', pauses)
+            client:on('map.paused', 'count', function()
+                pauses=pauses+1
+                client:watch('pauses', pauses)
+            end)
+        end,
+        retries=2, delay_ticks=120, recover=true,
+    } or nil,

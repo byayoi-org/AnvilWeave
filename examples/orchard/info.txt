@@ -1,0 +1,8 @@
+[ID:orchard]
+[NUMERIC_VERSION:2000]
+[DISPLAYED_VERSION:2.0.0]
+[EARLIEST_COMPATIBLE_NUMERIC_VERSION:2000]
+[EARLIEST_COMPATIBLE_DISPLAYED_VERSION:2.0.0]
+[NAME:Orchard]
+[DESCRIPTION:Share one harvest target and a sample apple count. Requires DFHack and AnvilWeave 1.42.0 or later in 1.x. Run orchard target 30 in a fortress. 由月之神社同人社区开发维护。 https://byayoi.org/]
+[STEAM_TAG:dfhack]

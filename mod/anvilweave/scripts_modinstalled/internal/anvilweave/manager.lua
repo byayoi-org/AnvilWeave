@@ -1,0 +1,602 @@
+-- Native control center. Loaded only when a player or mod opens the UI.
+--@ module=true
+local host_ui=reqscript('internal/anvilweave/host-ui')
+local host_time=reqscript('internal/anvilweave/host-time')
+local host_events=reqscript('internal/anvilweave/host-events')
+local gui = host_ui.gui()
+local widgets = host_ui.widgets()
+local editor = reqscript('internal/anvilweave/editor')
+local catalog = reqscript('internal/anvilweave/catalog')
+local runtime = reqscript('internal/anvilweave/runtime')
+local registry = reqscript('internal/anvilweave/registry')
+local glyphs = reqscript('internal/anvilweave/glyphs')
+local packview=reqscript('internal/anvilweave/pack-view')
+local panelview = reqscript('internal/anvilweave/panelview')
+
+local Translation=defclass(Translation,widgets.Widget)
+function Translation:onRenderBody(dc)
+    if self.media then runtime.draw_pack_preview(dc,self.frame_body.width,self.frame_body.height)
+    elseif self.line then glyphs.draw(dc,self.line,0,0,self.frame_body.width,self.frame_body.height) end
+end
+
+local status_colors = {BLOCKED=COLOR_LIGHTRED, WARNING=COLOR_YELLOW, READY=COLOR_LIGHTGREEN}
+local scoped={discovery=true,packs=true,events=true,triggers=true,interactions=true,plugins=true,storage=true,notifications=true,hotkeys=true,languages=true,panels=true,debug=true,compat=true,lifecycle=true}
+local function clip(text, width)
+    text = tostring(text):gsub('%c', ' ')
+    if #text > width then return text:sub(1,width-3)..'...' end
+    return text
+end
+
+Manager = defclass(Manager, widgets.Window)
+Manager.ATTRS{
+    frame_title='AnvilWeave  /  Mod center',
+    frame={w=92, h=32}, resizable=true, resize_min={w=70,h=22},
+    pages=DEFAULT_NIL, page=1, unread_only=false, category=DEFAULT_NIL,
+}
+
+function Manager:init()
+    local labels = {}
+    for i,p in ipairs(self.pages) do labels[i] = clip(p.title, 20) end
+    self:addviews{
+        widgets.TabBar{view_id='tabs', frame={t=0,l=0,r=0}, labels=labels, wrap=false,
+            get_cur_page=function() return self.page end, on_select=self:callback('selectPage')},
+        widgets.Label{view_id='heading', frame={t=3,l=1,r=1}, text=' ', text_pen=COLOR_LIGHTCYAN},
+        widgets.Divider{frame={t=4,h=1}},
+        widgets.List{view_id='list', frame={t=5,l=1,w=29,b=5}, row_height=3,
+            cursor_pen={fg=COLOR_BLACK,bg=COLOR_LIGHTCYAN}, text_pen=COLOR_WHITE,
+            on_select=function(_, row) self:describe(row and row.item) end,
+            on_double_click=self:callback('submit')},
+        widgets.Divider{frame={t=5,l=30,w=1,b=5}, interior=true},
+        widgets.Label{view_id='title', frame={t=5,l=32,r=1}, text=' ', text_pen=COLOR_YELLOW},
+        widgets.WrappedLabel{view_id='detail', frame={t=7,l=32,r=0,b=5}, auto_height=false,
+            text_pen=COLOR_WHITE, scroll_keys={}, text_to_wrap=''},
+        Translation{view_id='translation',frame={t=7,l=32,r=1,b=5}},
+        panelview.Preview{view_id='control',frame={t=5,l=32,r=1,b=5},visible=false,
+            submit=self:callback('submit'),
+            change=function(item,value) panelview.change(self,item,value) end},
+        widgets.Divider{frame={b=4,h=1}},
+        widgets.Label{view_id='message',frame={b=3,l=1,r=15}, text=' ', text_pen=COLOR_GREY},
+        widgets.HotkeyLabel{view_id='unread',frame={b=2,l=1,w=16},key='CUSTOM_CTRL_U',
+            label='Unread',visible=false,on_activate=function()
+                self.unread_only=not self.unread_only
+                self:selectPage(self.page)
+            end},
+        widgets.HotkeyLabel{view_id='read',frame={b=2,l=17,w=17},key='CUSTOM_CTRL_E',
+            label='Mark read',visible=false,on_activate=function()
+                if self.item and self.item.notification then self:markRead(self.item) end
+            end},
+        widgets.HotkeyLabel{view_id='category',frame={b=2,l=34,w=17},key='CUSTOM_CTRL_J',
+            label='Category',visible=false,on_activate=function()
+                if self.category then self.category=nil
+                elseif self.item and self.item.notification then self.category=self.item.notification.category
+                else return end
+                self:selectPage(self.page,nil,self.item and self.item.id)
+            end},
+        widgets.HotkeyLabel{view_id='mute',frame={b=2,l=51,w=16},key='CUSTOM_CTRL_H',
+            label='Mute mod',visible=false,on_activate=function()
+                local item=self.item
+                if not item or not item.notification then return end
+                runtime.mute_notifications(item.owner,not item.notification.muted)
+                self:selectPage(self.page,nil,item.id)
+            end},
+        widgets.HotkeyLabel{view_id='skills',frame={b=2,r=45,w=15},key='CUSTOM_CTRL_S',
+            label='Skills',visible=false,on_activate=function()
+                if not self.item or not self.item.citizen_id then return end
+                self.scope,self.query={skills=self.item.citizen_id},nil
+                self:selectPage(self.page)
+            end},
+        widgets.HotkeyLabel{view_id='personality',frame={b=3,r=45,w=15},key='CUSTOM_CTRL_K',
+            label='Traits',visible=false,on_activate=function()
+                if not self.item or not self.item.citizen_id then return end
+                self.scope,self.query={personality=self.item.citizen_id},nil
+                self:selectPage(self.page)
+            end},
+        widgets.HotkeyLabel{view_id='needs',frame={b=3,r=30,w=15},key='CUSTOM_CTRL_N',
+            label='Needs',visible=false,on_activate=function()
+                if not self.item or not self.item.citizen_id then return end
+                self.scope,self.query={needs=self.item.citizen_id},nil
+                self:selectPage(self.page)
+            end},
+        widgets.HotkeyLabel{view_id='nearby',frame={b=3,r=14,w=16},key='CUSTOM_CTRL_P',
+            label='Nearby',visible=false,on_activate=function()
+                if not self.item or not self.item.citizen_id then return end
+                self.scope,self.query={nearby=self.item.citizen_id},nil
+                self:selectPage(self.page)
+            end},
+        widgets.HotkeyLabel{frame={b=3,r=0,w=13},key='CUSTOM_CTRL_F',
+            label='Find',on_activate=self:callback('find')},
+        widgets.HotkeyLabel{view_id='debug_mode',frame={b=2,l=1,w=15},key='CUSTOM_CTRL_J',
+            label='View',visible=false,on_activate=function()
+                self.debug_mode=reqscript('internal/anvilweave/debugview').next_mode(self.debug_mode)
+                self:selectPage(self.page)
+            end},
+        widgets.HotkeyLabel{view_id='debug_trace',frame={b=2,l=17,w=16},key='CUSTOM_CTRL_H',
+            label='Trace',visible=false,on_activate=function()
+                local _,on=runtime.debug_state()
+                runtime.set_trace(not on,not on and self.scope or nil)
+                self:selectPage(self.page)
+            end},
+        widgets.HotkeyLabel{view_id='debug_live',frame={b=2,l=34,w=15},key='CUSTOM_CTRL_L',
+            label='Freeze',visible=false,on_activate=function()
+                self.frozen=not self.frozen
+                self.subviews.debug_live:setLabel(self.frozen and 'Live' or 'Freeze')
+                if not self.frozen then self:selectPage(self.page) end
+            end},
+        widgets.HotkeyLabel{view_id='debug_save',frame={b=2,l=50,w=16},key='CUSTOM_CTRL_E',
+            label='Export',visible=false,on_activate=function()
+                local scope=self.scope
+                editor.confirmReport(scope,function()
+                    self:guard(function()
+                        local path,file=reqscript('internal/anvilweave/debugview').export(scope)
+                        print('Saved '..path..'  Review messages and watched values before sharing.')
+                        self:message('Saved '..file,COLOR_LIGHTGREEN)
+                    end)
+                end)
+            end},
+        widgets.HotkeyLabel{view_id='pack_priority',frame={b=2,l=1,w=16},key='CUSTOM_CTRL_H',
+            label='Priority',visible=false,on_activate=function()
+                self:guard(function() packview.priority(self,self.item) end)
+            end},
+        widgets.HotkeyLabel{view_id='pack_filter',frame={b=2,l=18,w=16},key='CUSTOM_CTRL_E',
+            label='Contents',visible=false,on_activate=function()
+                self.parent_view:refresh('packs',self.item.pack)
+            end},
+        widgets.HotkeyLabel{view_id='pack_preview',frame={b=2,l=1,w=18},key='CUSTOM_CTRL_P',
+            label='Preview',visible=false,on_activate=function()
+                self:guard(function() self:previewPack() end)
+            end},
+        widgets.HotkeyLabel{view_id='pack_defaults',frame={b=2,l=35,w=25},key='CUSTOM_CTRL_D',
+            label='Reset all packs',visible=false,on_activate=function()
+                self:guard(function() packview.reset(self,self.item) end)
+            end},
+        widgets.HotkeyLabel{view_id='panel_prev',frame={b=2,l=1,w=16},key='CUSTOM_CTRL_P',
+            label='Previous',visible=false,on_activate=function() panelview.move(self,-1) end},
+        widgets.HotkeyLabel{view_id='panel_next',frame={b=2,l=18,w=15},key='CUSTOM_CTRL_N',
+            label='Next',visible=false,on_activate=function() panelview.move(self,1) end},
+        widgets.HotkeyLabel{view_id='panel_group',frame={b=2,l=34,w=16},key='CUSTOM_CTRL_J',
+            label='Group',visible=false,on_activate=function() panelview.filter(self) end},
+        widgets.HotkeyLabel{view_id='panel_reset',frame={b=2,l=34,w=17},key='CUSTOM_CTRL_D',
+            label='Default',visible=false,on_activate=function()
+                if self.item and self.item.field then panelview.change(self,self.item,nil,true) end
+            end},
+        widgets.HotkeyLabel{view_id='action',frame={b=1,l=1,w=16},key='SELECT',
+            label='Open',on_activate=self:callback('submit')},
+        widgets.HotkeyLabel{frame={b=1,l=18,w=16},key='CUSTOM_CTRL_R',
+            label='Refresh',on_activate=function()
+                if self.pages[self.page].id=='hotkeys' and runtime.ready() then runtime.hotkeys(nil,true) end
+                self.parent_view:refresh()
+            end},
+        widgets.HotkeyLabel{view_id='restore_key',frame={b=2,l=1,w=17},key='CUSTOM_CTRL_D',
+            label='Default',visible=false,on_activate=function()
+                self:guard(function() self:bind(self.item,'default') end)
+            end},
+        widgets.HotkeyLabel{view_id='disable_key',frame={b=2,l=18,w=17},key='CUSTOM_CTRL_X',
+            label='Disable',visible=false,on_activate=function()
+                self:guard(function() self:bind(self.item,'off') end)
+            end},
+        widgets.HotkeyLabel{view_id='reset',frame={b=1,l=34,w=14},key='CUSTOM_CTRL_D',
+            label='Reset',on_activate=function() self:reset(false) end},
+        widgets.HotkeyLabel{view_id='reset_all',frame={b=1,l=48,w=18},key='CUSTOM_CTRL_X',
+            label='Reset mod',on_activate=function() self:reset(true) end},
+        widgets.HotkeyLabel{view_id='next_tab',frame={b=1,l=36,w=16},key='CUSTOM_CTRL_T',
+            label='Next',on_activate=function() self:selectPage(self.page % #self.pages + 1) end},
+        widgets.HotkeyLabel{view_id='memory',frame={b=1,l=52,w=16},key='CUSTOM_CTRL_M',
+            label='Memories',visible=false,on_activate=function()
+                if not self.item or not self.item.citizen_id then return end
+                self.scope,self.query={memory=self.item.citizen_id},nil
+                self:selectPage(self.page)
+            end},
+        widgets.HotkeyLabel{view_id='diagnose',frame={b=1,l=52,w=14},key='CUSTOM_CTRL_G',
+            label='Check',on_activate=function()
+                local page = self.pages[self.page].id
+                if page=='panels' then panelview.back(self);return end
+                if scoped[page] then self.parent_view:refresh(page);return end
+                if page=='behavior' and self.scope then
+                    local id=type(self.scope)=='table' and (self.scope.memory or self.scope.nearby or
+                        self.scope.needs or self.scope.personality or self.scope.skills) or self.scope
+                    self.parent_view:refresh('behavior',tostring(id))
+                    return
+                end
+                local id = page=='mods' and self.item and self.item.owner or nil
+                local stats = page=='performance' or page=='runtime'
+                self.parent_view:refresh(stats and 'performance' or 'diagnostics',id)
+            end},
+    }
+end
+
+function Manager:message(text, pen)
+    local v = self.subviews.message
+    v.text_pen = pen or COLOR_GREY
+    v:setText(clip(text, self.frame_body.width-(self.subviews.nearby.visible and 62 or 17)))
+end
+
+function Manager:guard(fn)
+    local ok, err = pcall(fn)
+    if not ok then
+        self:message('Error: '..tostring(err):gsub('^.-%.lua:%d+: ', ''), COLOR_LIGHTRED)
+        dfhack.printerr('[AnvilWeave UI] '..tostring(err))
+    end
+end
+
+function Manager:previewPack()
+    local v,item=self.subviews,self.item
+    if not item or not item.previews then return end
+    local i=(self.preview_index or 0)%#item.previews+1
+    self.preview_index=i
+    local id=item.previews[i]
+    local sample,why=runtime.preview_pack(item.id,id,item.revision)
+    v.translation.line,v.translation.media=nil,false
+    v.title:setText(clip(('Preview %d/%d  %s'):format(i,#item.previews,id),self.frame_body.width-34))
+    local text=''
+    if not sample then
+        text='Preview unavailable ('..why..').'
+    elseif sample.text then
+        local ok,line=pcall(glyphs.prepare,sample.text)
+        if ok and line then v.translation.line=line
+        else text=host_ui.native(sample.text) or 'This translation requires graphics mode.' end
+    elseif item.id:find('/sounds/',1,true) then
+        text='Playing once   '..sample.label
+    else
+        v.translation.media=true
+    end
+    v.detail.text_to_wrap=text
+    v.detail.start_line_num=1
+    v.detail:updateLayout()
+    self:message(sample and sample.label or 'No changes made.',sample and COLOR_LIGHTCYAN or COLOR_YELLOW)
+    v.pack_preview:setLabel(#item.previews>1 and 'Next sample' or 'Replay')
+end
+
+function Manager:describe(item)
+    local v = self.subviews
+    if self.preview_index then runtime.close_pack_preview() end
+    self.preview_index,v.translation.media=nil,false
+    self.item = item
+    local panel=self.pages[self.page].id=='panels' and self.panel
+    local component=panel and item and item.kind and item or nil
+    v.control:set(component)
+    v.title.visible,v.detail.visible=not component,not component
+    v.panel_prev.visible=panel and panel.count>1 or false
+    v.panel_next.visible=v.panel_prev.visible
+    v.panel_reset.visible=component and component.field~=nil or false
+    v.panel_group.visible=panel and panel.groups and #panel.groups>0 or false
+    v.title:setText(clip(item and item.title or self.pages[self.page].title, self.frame_body.width-34))
+    v.detail.text_to_wrap = item and item.detail or self.empty or ''
+    if item and item.citizen_id and runtime.ready() then
+        -- Read history only for the highlighted citizen.
+        local social=reqscript('internal/anvilweave/social')
+        v.detail.text_to_wrap=item.detail..'\n'..social.emotion_line(runtime.latest_emotion(item.citizen_id))
+    end
+    v.translation.line=nil
+    local translated=item and (item.debug_text or item.notification and item.notification.bitmap and item.notification.text)
+    if translated then
+        local ok,line=pcall(glyphs.prepare,translated)
+        if ok and line then
+            v.translation.line=line
+            -- Use the original UTF-8 message above the existing metadata.
+            local text=v.detail.text_to_wrap:match('^[^\n]*\n\n(.*)$') or ''
+            local rows=glyphs.height(line,self.frame_body.width-33)
+            v.detail.text_to_wrap=string.rep('\n',rows+1)..text
+        end
+    end
+    v.detail.start_line_num = 1
+    v.detail:updateLayout()
+    v.action.visible = item and item.action ~= nil or false
+    if v.action.visible then v.action:setLabel(item.action) end
+    local setting = item and item.setting ~= nil or false
+    v.reset.visible, v.reset_all.visible, v.next_tab.visible = setting, setting and not item.option, not setting
+    local page = self.pages[self.page].id
+    local pack=page=='packs' and item~=nil
+    v.pack_priority.visible=pack and item.pack~=nil and item.action~=nil
+    v.pack_filter.visible=pack and item.pack~=nil and self.scope~=item.pack
+    v.pack_preview.visible=pack and item.previews~=nil
+    v.pack_preview:setLabel('Preview')
+    v.pack_defaults.visible=pack and item.revision~=nil and not registry.pack_index().prefs.problem
+    local journal=page=='debug' and runtime.ready()
+    v.debug_mode.visible,v.debug_trace.visible=journal,journal
+    v.debug_live.visible,v.debug_save.visible=journal,journal
+    if journal then
+        local _,on=runtime.debug_state()
+        v.debug_live:setLabel(self.frozen and 'Live' or 'Freeze')
+        v.debug_trace:setLabel(on and 'Stop' or 'Trace')
+    end
+    local note=item and item.notification
+    v.restore_key.visible=item~=nil and item.hotkey~=nil
+    v.disable_key.visible=v.restore_key.visible and item.hotkey.combo~='off'
+    v.unread.visible=page=='notifications' and runtime.ready()
+    v.unread:setLabel(self.unread_only and 'Show all' or 'Unread')
+    v.read.visible=note and note.unread or false
+    v.category.visible=page=='notifications' and (note~=nil or self.category~=nil)
+    v.category:setLabel(self.category and 'All types' or 'Category')
+    v.mute.visible=note~=nil
+    if note then v.mute:setLabel(note.muted and 'Unmute' or 'Mute mod') end
+    v.memory.visible = page=='behavior' and item~=nil and item.citizen_id~=nil
+    v.nearby.visible = v.memory.visible
+    v.needs.visible = v.memory.visible
+    v.personality.visible = v.memory.visible
+    v.skills.visible = v.memory.visible
+    v.diagnose.visible = page=='mods' or page=='runtime' or self.scope~=nil
+    v.diagnose:setLabel(page=='mods' and 'Check' or page=='runtime' and 'Stats' or page=='behavior' and 'Back' or 'All')
+    if panel and panel.list then v.diagnose:setLabel('Back') end
+    self:message(v.nearby.visible and 'Esc Close' or 'Ctrl-T / Ctrl-Y  Switch tabs     Esc  Close')
+end
+
+function Manager:find()
+    local page=self.pages[self.page]
+    editor.close()
+    editor.active=host_ui.dialogs().showInputPrompt('Find on this tab',
+        'Enter text to filter. Leave blank to show all.', COLOR_WHITE, self.query or '',
+        function(value)
+            editor.active=nil
+            if self.pages[self.page]~=page then return end
+            self.query = value:match('^%s*(.-)%s*$')
+            if self.panel and self.panel.list then self.panel.number=1 end
+            self:selectPage(self.page)
+        end,function() editor.active=nil end)
+end
+
+function Manager:selectPage(index, owner, selected, key)
+    if index ~= self.page or owner then self.query = nil end
+    if index ~= self.page then self.scope,self.unread_only,self.category=nil,false,nil end
+    self.page = index
+    local page = self.pages[index]
+    if page.id~='debug' or owner then self.debug_mode,self.frozen=nil,false end
+    if page.id=='debug' then self.debug_revision=runtime.debug_state() end
+    if page.id~='panels' then self.panel=nil
+    elseif owner then self.panel={page=key} end
+    if page.id=='diagnostics' or page.id=='performance' or scoped[page.id] then
+        if owner then self.scope,owner = owner,nil end
+    elseif page.id~='behavior' then
+        self.scope = nil
+    end
+    local ok, items, heading, empty, panel = pcall(catalog.content,page,self.scope,self.unread_only,
+        self.category,self.panel,self.query,self.debug_mode)
+    self.panel=panel
+    if not ok then
+        dfhack.printerr('[AnvilWeave UI] '..tostring(items))
+        empty, items, heading = tostring(items), {}, 'Page unavailable'
+    elseif #items>0 and self.query and self.query~='' and not (panel and panel.list) then
+        local filtered, pattern = {}, self.query:lower()
+        for _, item in ipairs(items) do
+            local text = table.concat({item.title, item.sub, item.detail,item.search or ''}, ' '):lower()
+            if text:find(pattern, 1, true) then filtered[#filtered+1] = item end
+        end
+        heading = ('Found %d of %d   /   %s'):format(#filtered,#items,self.query)
+        empty, items = 'No matches. Press Ctrl-F and clear the filter.', filtered
+    end
+    self.empty = empty
+    local choices, position = {}, 1
+    if page.id=='languages' and not selected then selected='language/'..runtime.language() end
+    if page.id=='packs' and key then selected=key end
+    local found = false
+    for i, item in ipairs(items) do
+        local pen = status_colors[item.state] or COLOR_CYAN
+        local sub=item.setting and tostring(item.value)..'  /  '..item.sub or item.sub
+        choices[i] = {item=item, text=page.id=='panels' and panelview.choice(item,pen) or
+            {{text=' '..clip(item.label or item.title,25)..' '}, NEWLINE,
+            {text=' '..clip(sub,25),pen=pen}}}
+        if selected == item.id or (not found and owner and item.owner==owner
+                and (not key or key==item.setting)) then
+            position, found = i, true
+        end
+    end
+    if owner and not found then
+        choices = {}
+        self.empty = 'No entry for '..owner..'. Check Mods or press Ctrl-R to show all.'
+    end
+    self.subviews.tabs:scrollTabIntoView(index)
+    self.subviews.heading:setText(clip(heading, self.frame_body.width-3))
+    self.subviews.list:setChoices(choices, position)
+    if owner and not found then self:message('No available entry for '..owner, COLOR_YELLOW) end
+end
+
+function Manager:save(item, fn)
+    self:guard(function()
+        fn()
+        self:selectPage(self.page, nil, item.id)
+        self:message(item.option and 'Updated by '..item.owner..'.' or
+            'Updated. Save the game to keep changes.', COLOR_LIGHTGREEN)
+    end)
+end
+
+local function currentConfig(item)
+    local spec=registry.schema(item.owner)
+    assert(spec.config and spec.config[item.setting]==item.field,
+        'Definition changed. Press Ctrl-R to refresh.')
+    local client=runtime.open(item.owner)
+    assert(client:config(item.setting)==item.value, 'Value changed. Press Ctrl-R to refresh.')
+    return client
+end
+
+function Manager:reset(all)
+    local item = self.item
+    if not item or not item.setting then return end
+    self:guard(function()
+        if item.option then
+            if not all then
+                self:save(item,function() runtime.set_option(item.option,item.field.default) end)
+            end
+            return
+        end
+        local client = currentConfig(item)
+        local function apply()
+            self:save(item, function()
+                assert(currentConfig(item)==client, 'Session changed')
+                if all then client:resetConfig() else client:resetConfig(item.setting) end
+            end)
+        end
+        if all then editor.confirmReset(item.owner, apply) else apply() end
+    end)
+end
+
+function Manager:markRead(item)
+    runtime.read_notification(item.notification.id)
+    self:selectPage(self.page,nil,item.id)
+end
+
+function Manager:bind(item,value)
+    local r=item.hotkey
+    local result=runtime.set_hotkey(r.owner,r.key,value,r.revision)
+    self:selectPage(self.page,nil,item.id)
+    if result.reason then self:message(result.reason,COLOR_YELLOW)
+    else self:message('Updated. Save the game to keep changes.',COLOR_LIGHTGREEN) end
+end
+
+function Manager:submit()
+    local item, page = self.item, self.pages[self.page]
+    if not item or not item.action then return end
+    self:guard(function()
+        if page.id == 'mods' then
+            if item.action=='Diagnose' then self.parent_view:refresh('diagnostics',item.owner)
+            else self:selectPage(2, item.owner) end
+        elseif page.id=='discovery' then
+            self.parent_view:refresh('diagnostics',item.owner)
+        elseif page.id=='packs' then
+            packview.submit(self,item)
+        elseif page.id=='debug' then
+            self.scope=item.owner
+            self:selectPage(self.page,nil,item.id)
+        elseif page.id=='panels' then
+            panelview.submit(self,item)
+        elseif page.id == 'diagnostics' then
+            if item.pack_issue then
+                self.parent_view:refresh('packs',item.owner,item.pack_issue)
+            elseif item.translation then
+                self.parent_view:refresh('languages',item.owner)
+            elseif item.hotkey_id then
+                self.parent_view:refresh('hotkeys',item.owner)
+                self:selectPage(self.page,nil,item.hotkey_id)
+            else self.parent_view:refresh('mods',item.owner) end
+        elseif page.id=='languages' then
+            self:save(item,function() runtime.set_language(item.language) end)
+        elseif page.id=='hotkeys' then
+            editor.capture(item.hotkey,function(value) self:bind(item,value) end)
+        elseif page.id=='notifications' then
+            if item.action=='Read' then self:markRead(item);return end
+            local ok,reason=runtime.locate_notification(item.notification.id)
+            if ok then self.parent_view:dismiss()
+            else self:message(reason,COLOR_YELLOW) end
+        elseif page.id=='storage' then
+            local r=item.record
+            local msg=reqscript('internal/anvilweave/records').run(r.owner,r.kind,r.key,r.status~='pending',false)
+            self:message(msg,COLOR_LIGHTGREEN)
+        elseif page.id == 'features' then
+            runtime.set_feature(item.feature, not item.feature.enabled)
+            if self.pages[self.page]==page then self:selectPage(self.page, nil, item.id) end
+        elseif page.id=='behavior' then
+            if self.scope then
+                self.parent_view:refresh('behavior',item.owner)
+            else
+                self.scope,self.query=item.citizen_id,nil
+                self:selectPage(self.page)
+            end
+        elseif page.id=='performance' and item.owner then
+            self.parent_view:refresh('performance',item.owner)
+        elseif page.id=='runtime' or page.id=='performance' then
+            runtime.profile(item.operation)
+            self:selectPage(self.page, nil, item.id)
+        elseif page.id == 'settings' then
+            local client = not item.option and currentConfig(item)
+            editor.edit(item.field.label or item.setting, item.field, item.value, function(value)
+                self:save(item, function()
+                    if item.option then return runtime.set_option(item.option,value) end
+                    assert(currentConfig(item)==client, 'Session changed')
+                    if value~=item.value then client:configure({[item.setting]=value}) end
+                end)
+            end)
+        else
+            local result = runtime.activate(page.id, item.index, item.callback)
+            if self.pages[self.page] ~= page then return end
+            self.parent_view:refresh()
+            if type(result)=='string' then self:message(result, COLOR_LIGHTGREEN) end
+        end
+    end)
+end
+
+Center = defclass(Center, gui.ZScreen)
+Center.ATTRS{focus_path='anvilweave', pass_mouse_clicks=false, pass_pause=false, initial_pause=true}
+
+-- Refresh only the visible journal, never start a game timer or re-run
+-- callbacks. Follow the newest row unless the player selected an older one.
+function Center:onIdle()
+    Center.super.onIdle(self)
+    local w=self.subviews.manager
+    if not w or w.pages[w.page].id~='debug' or w.frozen or editor.active or not runtime.ready() then return end
+    local now=host_time.milliseconds()
+    if w.debug_ms and now>=w.debug_ms and now-w.debug_ms<500 then return end
+    w.debug_ms=now
+    if w.debug_revision~=runtime.debug_state() then
+        local index=w.subviews.list:getSelected()
+        w:selectPage(w.page,nil,index and index>1 and w.item and w.item.id or nil)
+    end
+end
+
+-- Rebuild the native tab strip when a provider is added, removed or renamed.
+function Center:refresh(target, owner, key)
+    local old = self.subviews.manager
+    local scope = not target and old and old.scope or nil
+    local keep_panel = not target and old and old.pages[old.page].id=='panels'
+    local keep_debug = not target and old and old.pages[old.page].id=='debug'
+    if old and (target=='diagnostics' or target=='performance' or scoped[target]) then
+        old.query=nil
+        old.unread_only,old.category=false,nil
+        old.panel=nil
+    end
+    local previous = old and old.pages[old.page].id
+    local selected = not target and old and old.item and old.item.id
+    if keep_debug and old.subviews.list:getSelected()==1 then selected=nil end
+    target = target or previous or 'mods'
+    local pages = catalog.pages()
+    local replace = not old or #old.pages ~= #pages
+    local index
+    for i,p in ipairs(pages) do
+        if p.id == target then index = i end
+        if not replace and (old.pages[i].id ~= p.id or old.pages[i].title ~= p.title) then replace=true end
+    end
+    if replace then
+        runtime.close_pack_preview()
+        self.subviews, self.focus_group = {}, {self}
+        self:addviews{Manager{view_id='manager', pages=pages, page=index or 1}}
+        self:updateLayout()
+    else
+        old.pages = pages
+    end
+    local window = self.subviews.manager
+    window.scope = scope
+    if replace and keep_panel then window.panel,window.query=old.panel,old.query end
+    if replace and keep_debug then
+        window.debug_mode,window.frozen,window.query=old.debug_mode,old.frozen,old.query
+    end
+    window:selectPage(index or 1, owner, selected, key)
+    if not index then window:message('Page unavailable: '..target, COLOR_YELLOW) end
+end
+
+function Center:onDismiss()
+    runtime.close_pack_preview()
+    editor.close()
+    if view == self then view = nil end
+end
+
+function show(page, owner, key)
+    if view then editor.close() end
+    view = view and view:raise() or Center{}:show()
+    view:refresh(page, owner, key)
+    return view
+end
+
+function open_panel(owner,page)
+    if view then
+        local w=view.subviews.manager
+        local tab=w.pages[w.page]
+        if (editor.active and editor.active:isActive()) or
+                (tab.id=='panels' and w.scope and w.scope~=owner) or (tab.owner and tab.owner~=owner) then
+            return nil,'busy'
+        end
+    end
+    return show('panels',owner,page)
+end
+
+host_events.on_state('anvilweave_ui',function(event)
+    if view and (event=='map_unloaded' or event=='world_unloaded' or event=='map_loaded') then
+        view:dismiss()
+    end
+end)

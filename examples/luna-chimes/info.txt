@@ -1,0 +1,8 @@
+[ID:luna_chimes]
+[NUMERIC_VERSION:1000]
+[DISPLAYED_VERSION:0.1.0]
+[EARLIEST_COMPATIBLE_NUMERIC_VERSION:1000]
+[EARLIEST_COMPATIBLE_DISPLAYED_VERSION:0.1.0]
+[NAME:Luna Chimes - AnvilWeave Demo Pack]
+[DESCRIPTION:Optional alternate cue, slower badge animation and one Spanish label. Requires AnvilWeave and AnvilWeave Demo 1.40.0. Run anvilweave-demo pack. 由月之神社同人社区开发维护。 https://byayoi.org/]
+[STEAM_TAG:dfhack]

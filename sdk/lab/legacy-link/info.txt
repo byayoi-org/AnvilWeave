@@ -1,0 +1,7 @@
+[ID:legacy_link]
+[NUMERIC_VERSION:1001]
+[DISPLAYED_VERSION:1.0.1]
+[EARLIEST_COMPATIBLE_NUMERIC_VERSION:1000]
+[EARLIEST_COMPATIBLE_DISPLAYED_VERSION:1.0.0]
+[NAME:legacy-link]
+[DESCRIPTION:Run legacy-link in a test fortress with AW 1.48.1 and DFHack. 由月之神社同人社区开发维护。 https://byayoi.org/]

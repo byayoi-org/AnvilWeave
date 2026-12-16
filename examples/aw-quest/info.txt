@@ -1,0 +1,8 @@
+[ID:aw_quest]
+[NUMERIC_VERSION:1000]
+[DISPLAYED_VERSION:0.1.0]
+[EARLIEST_COMPATIBLE_NUMERIC_VERSION:1000]
+[EARLIEST_COMPATIBLE_DISPLAYED_VERSION:0.1.0]
+[NAME:AW Quest]
+[DESCRIPTION:Find a quest item and make a soft reservation. Requires DFHack and AnvilWeave 1.43.0 or later in 1.x. Run aw-quest in a fortress. 由月之神社同人社区开发维护。 https://byayoi.org/]
+[STEAM_TAG:dfhack]

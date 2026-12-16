@@ -1,0 +1,8 @@
+[ID:anvilweave_worldgen]
+[NUMERIC_VERSION:3]
+[DISPLAYED_VERSION:0.1.2]
+[EARLIEST_COMPATIBLE_NUMERIC_VERSION:1]
+[EARLIEST_COMPATIBLE_DISPLAYED_VERSION:0.1.0]
+[NAME:AnvilWeave Worldgen (experimental)]
+[AUTHOR:Byayoi]
+[DESCRIPTION:Shared translation registration for procedural generation in new worlds. Load before its clients. 由月之神社同人社区开发维护。 https://byayoi.org/]

@@ -1,0 +1,3 @@
+-- Manage AnvilWeave mods, fortress settings and active effects.
+local page, id = ...
+reqscript('anvilweave').show(page, id)

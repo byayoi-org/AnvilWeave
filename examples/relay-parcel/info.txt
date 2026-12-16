@@ -1,0 +1,8 @@
+[ID:relay_parcel]
+[NUMERIC_VERSION:1000]
+[DISPLAYED_VERSION:1.0.0]
+[EARLIEST_COMPATIBLE_NUMERIC_VERSION:1000]
+[EARLIEST_COMPATIBLE_DISPLAYED_VERSION:1.0.0]
+[NAME:Relay Parcel]
+[DESCRIPTION:Manual remote delivery demonstration for disposable test saves. Requires DFHack and AnvilWeave 1.45.0 or later in 1.x. Run relay-parcel in a fortress. 由月之神社同人社区开发维护。 https://byayoi.org/]
+[STEAM_TAG:dfhack]

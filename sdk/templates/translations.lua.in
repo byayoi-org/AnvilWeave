@@ -1,0 +1,4 @@
+    translations=aw.LOCALIZATION_API == 1 and {
+        en={census='Citizens in the fortress: {count}'},
+        zh={census='当前要塞共有 {count} 名公民。'},
+    } or nil,

@@ -1,0 +1,111 @@
+-- Dwarf Fortress procedural generation only. The embedded modules have
+-- exactly the same source as the AW runtime and export no new globals.
+local versions=(function()
+    local validate,matches,check_range
+-- INSERT versions
+    return {matches=matches}
+end)()
+local allocation=(function()
+    local new
+-- INSERT claims
+    return new
+end)()
+
+local version='0.1.2'
+local api={API=1,VERSION=version}
+local entries,order,installed={},{},{}
+local sealed=false
+local function identifier(name)
+    assert(type(name)=='string' and name:match('^[A-Z][A-Z0-9_]*$'),'invalid translation ID')
+end
+
+-- Register all translations from a client as a single request. No provider
+-- is called before allocation, so losing requests cannot consume randoms.
+function api.languages(id,providers,options)
+    assert(not sealed,'worldgen registration is closed')
+    assert(type(id)=='string' and id:match('^[a-z][a-z0-9_]*$'),'invalid mod ID')
+    assert(not entries[id],'duplicate worldgen client '..id)
+    assert(type(providers)=='table' and next(providers),'expected a translation map')
+    options=options or {}
+    for key in pairs(options) do
+        assert(key=='requires' or key=='priority','unknown worldgen option')
+    end
+    if not versions.matches(version,options.requires or '^0.1.0') then
+        return false,'incompatible worldgen API'
+    end
+    local priority=options.priority or 0
+    assert(type(priority)=='number' and math.tointeger(priority),'integer priority required')
+    local names,funcs={},{}
+    for name,fn in pairs(providers) do
+        identifier(name)
+        assert(type(fn)=='function','expected a translator for '..name)
+        names[#names+1]=name
+        funcs[name]=fn
+    end
+    table.sort(names)
+    entries[id]={id=id,names=names,funcs=funcs,priority=priority}
+    order[#order+1]=id
+    return true
+end
+
+local function generator(row,name)
+    return function()
+        local words={}
+        local failed=0
+        for i,word in ipairs(world.language.word) do
+            local token=word.token
+            local ok,result=pcall(row.funcs[name],token,i)
+            if not ok or type(result)~='string' or #result>64 or not result:match('^[a-z]+$') then
+                failed=failed+1
+                result='ava'
+            end
+            words[token]=result
+        end
+        log('AnvilWeave worldgen',row.id,name,'words',#world.language.word,'fallbacks',failed)
+        return words
+    end
+end
+
+local function assign()
+    sealed=true
+    table.sort(order)
+    local claims=allocation(identifier)
+    -- Protect existing vanilla and third-party entries even at high priority.
+    for _,id in ipairs(order) do
+        local row=entries[id]
+        row.blocked=nil
+        for _,name in ipairs(row.names) do
+            if languages[name]~=nil and languages[name]~=installed[name] then
+                row.blocked=name
+                break
+            end
+        end
+        if not row.blocked then claims:claimMany(row,row.names,row.priority) end
+    end
+    for name,fn in pairs(installed) do
+        if languages[name]==fn then languages[name]=nil end
+    end
+    installed={}
+    for _,id in ipairs(order) do
+        local row=entries[id]
+        if not row.blocked and claims:ownsMany(row,row.names) then
+            for _,name in ipairs(row.names) do
+                local fn=generator(row,name)
+                installed[name],languages[name]=fn,fn
+            end
+        else
+            for _,name in ipairs(row.names) do
+                local holder=claims:holder(nil,name)
+                if row.blocked or (holder and holder~=id) then
+                    log('AnvilWeave worldgen',id,'blocked',row.blocked or name,row.blocked and 'existing' or holder)
+                    break
+                end
+            end
+        end
+    end
+end
+
+assert(type(languages)=='table' and type(do_once)=='table','expected vanilla procedural generation')
+assert(not anvilweave_worldgen and not do_once.anvilweave_worldgen,'duplicate AW worldgen installation')
+anvilweave_worldgen=api
+do_once.anvilweave_worldgen=assign

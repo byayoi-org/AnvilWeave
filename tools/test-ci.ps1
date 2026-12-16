@@ -1,0 +1,64 @@
+#Requires -Version 7.3
+# Run locally with stock Lua 5.3 and a fresh output directory. No downloads.
+# ./tools/test-ci.ps1 -Lua lua.exe -OutputDirectory dist/ci-local
+[CmdletBinding()]
+param(
+    [string]$Lua = 'lua',
+    [Parameter(Mandatory)][string]$OutputDirectory
+)
+$ErrorActionPreference = 'Stop'
+# The SDK intentionally runs failing client processes and checks their errors.
+$PSNativeCommandUseErrorActionPreference = $false
+$exe = (Get-Command -Name $Lua -CommandType Application | Select-Object -First 1).Source
+$out = (New-Item -ItemType Directory -Path $OutputDirectory).FullName
+$root = Split-Path -Parent $PSScriptRoot
+$oldRoot = $env:AW_TEST_COMPONENT_ROOT
+$oldState = $env:AW_TEST_COMPONENT_STATE
+$oldAudio = $env:AW_TEST_AUDIO_STATE
+$oldInit = $env:AW_WORLDGEN_TEST_INIT
+Push-Location -LiteralPath $root
+try {
+    # The source test distinguishes an unset variable from an empty filename.
+    $env:AW_WORLDGEN_TEST_INIT = $null
+    # Parse even game-only scripts, without running them or loading native code.
+    $dirs = 'mod','examples','sdk','tests','tools','experimental','native'
+    $scripts = @(Get-ChildItem -LiteralPath $dirs -File -Recurse -Filter '*.ps1')
+    foreach ($file in $scripts) {
+        $issues = $null
+        [void][Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$null,[ref]$issues)
+        if ($issues) { throw "$($file.FullName) failed to parse. $issues" }
+    }
+    Write-Output "Parsed $($scripts.Count) PowerShell scripts."
+    Get-ChildItem -LiteralPath $dirs -File -Recurse -Filter '*.lua' |
+        ForEach-Object { [IO.Path]::GetRelativePath($root,$_.FullName) } |
+        & $exe -e 'local n=0 for path in io.lines() do assert(loadfile(path,"t")) n=n+1 end assert(n>0) print("Parsed Lua files",n)'
+    if ($LASTEXITCODE) { throw 'Lua syntax check failed' }
+
+    # Includes host boundary lint, frozen client digests, SDK generation and client ordering.
+    & ./tools/test.ps1 -Lua $exe
+    & ./tests/portability/run.ps1 -Lua $exe -Trusted
+    & ./tools/build.ps1 -OutputDirectory $out
+    & ./tools/build.ps1 -OutputDirectory $out -VerifyOnly
+    & ./tools/build-worldgen.ps1 -OutputDirectory $out
+
+    $install = Join-Path $out 'installed'
+    foreach ($pattern in 'anvilweave-[0-9]*.zip','anvilweave-worldgen-*.zip') {
+        $zip = @(Get-ChildItem -LiteralPath $out -File | Where-Object Name -like $pattern)
+        if ($zip.Count -ne 1) { throw "Expected one archive matching $pattern" }
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip[0].FullName,$install)
+    }
+    $env:AW_TEST_COMPONENT_ROOT = Join-Path $install 'anvilweave/scripts_modinstalled'
+    $env:AW_TEST_COMPONENT_STATE = 'absent'
+    $env:AW_TEST_AUDIO_STATE = 'absent'
+    & $exe tests/packages/install.lua
+    if ($LASTEXITCODE) { throw 'Unexpected native components in the standard ZIP' }
+    $env:AW_WORLDGEN_TEST_INIT = Join-Path $install 'anvilweave-worldgen/scripts/init.lua'
+    & $exe tests/worldgen.lua
+    if ($LASTEXITCODE) { throw 'Packed worldgen test failed' }
+} finally {
+    Pop-Location
+    $env:AW_TEST_COMPONENT_ROOT = $oldRoot
+    $env:AW_TEST_COMPONENT_STATE = $oldState
+    $env:AW_TEST_AUDIO_STATE = $oldAudio
+    $env:AW_WORLDGEN_TEST_INIT = $oldInit
+}

@@ -1,0 +1,27 @@
+-- Run @@COMMAND@@ in a loaded fortress. DFHack also scans this file at the title screen.
+--@ module=true
+local ID = '@@ID@@'
+local ok, aw = pcall(reqscript, 'anvilweave')
+if not ok or type(aw) ~= 'table' or aw.API ~= 1 or not aw.register then
+    if dfhack_flags.module then return end
+    qerror('@@COMMAND@@ needs AnvilWeave @@MIN@@ or later in 1.x. Install it and restart DFHack.')
+end
+---@cast aw AW.Core
+
+aw.register(ID, {
+    version='@@VERSION@@',
+    requires={anvilweave='^@@MIN@@'},
+@@SPEC@@})
+if dfhack_flags.module then return end
+
+local ready, why = aw.check(ID)
+if not ready then qerror(tostring(why)..' Run anvilweave doctor.') end
+local m, reason = aw.tryMod(ID, 1)
+if not m then qerror(reason or 'Load a fortress first.') end
+---@cast m AW.Client
+local action, extra = ...
+local usage = 'Usage: @@COMMAND@@ @@USAGE@@'
+if extra then qerror(usage) end
+
+-- Your mod starts here. Use public methods on m for this fortress only.
+@@BODY@@

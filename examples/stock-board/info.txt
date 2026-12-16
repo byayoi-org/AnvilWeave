@@ -1,0 +1,8 @@
+[ID:stock_board]
+[NUMERIC_VERSION:1000]
+[DISPLAYED_VERSION:1.0.0]
+[EARLIEST_COMPATIBLE_NUMERIC_VERSION:1000]
+[EARLIEST_COMPATIBLE_DISPLAYED_VERSION:1.0.0]
+[NAME:Stock Board]
+[DESCRIPTION:Count drinks and optionally display the Orchard sample. Requires DFHack and AnvilWeave 1.30.0 or later in 1.x. Run stock-board in a fortress. 由月之神社同人社区开发维护。 https://byayoi.org/]
+[STEAM_TAG:dfhack]

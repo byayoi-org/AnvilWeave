@@ -1,0 +1,19 @@
+# @@COMMAND@@
+
+@@DESCRIPTION@@
+
+Install a matching DFHack build and [AnvilWeave](https://github.com/byayoi-org/AnvilWeave/releases) @@MIN@@ or later in 1.x. Copy this folder into `mods/`, restart the game and run `anvilweave doctor`. Look for `@@ID@@`. Load a fortress and run the command below.
+
+安装匹配的 DFHack 与 AnvilWeave 1.x（至少 @@MIN@@），将本目录放入 `mods/`，重启游戏。在 DFHack 运行 `anvilweave doctor`，确认 `@@ID@@` 已登记。进入要塞后使用下方命令。
+
+```text
+@@COMMAND@@ @@USAGE@@
+```
+
+@@GUIDE@@
+
+## Development / 开发
+
+Edit [the Lua entry point](scripts_modinstalled/@@COMMAND@@.lua) below the comment `Your mod starts here`. Keep the ID stable across updates. Before distribution, replace the name and description in `info.txt`, add your author credit and update this guide. The starter code is licensed under [CC BY-NC-SA 4.0](LICENSE). Keep attribution and the license link, indicate changes and observe the noncommercial and share-alike terms.
+
+从入口文件的 `Your mod starts here` 下方开始修改。升级时保留 ID，更新 `info.txt` 的构建号和显示版本，并同步修改 Lua 声明中的版本。发布前请填写自己的名称、简介与作者信息，更新本文。模板代码采用 [CC BY-NC-SA 4.0](LICENSE)，请保留原署名和许可链接，标明修改，并遵守非商业性使用与相同方式共享条款。

@@ -1,0 +1,10 @@
+    compatibility=aw.HOST_API==1 and {profile='fortress-lua'} or nil,
+    lifecycle=aw.HOST_API==1 and {
+        start=function(client)
+            local function update()
+                client:watch('citizens', #client:cachedCitizenIds())
+            end
+            client:on('map.paused', 'census', update)
+            update()
+        end,
+    } or nil,

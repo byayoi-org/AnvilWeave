@@ -1,0 +1,14 @@
+* text=auto eol=lf
+*.png binary
+*.hex binary
+*.zip binary
+*.wav binary
+
+# These source bytes must match the archived client fixtures on every host.
+# Converting CRLF to LF would change their ZIP hashes on fresh checkouts.
+examples/orchard/README.md -text !eol whitespace=cr-at-eol
+examples/orchard/info.txt -text !eol whitespace=cr-at-eol
+examples/orchard/scripts_modinstalled/orchard.lua -text !eol whitespace=cr-at-eol
+examples/stock-board/README.md -text !eol whitespace=cr-at-eol
+examples/stock-board/info.txt -text !eol whitespace=cr-at-eol
+examples/stock-board/scripts_modinstalled/stock-board.lua -text !eol whitespace=cr-at-eol

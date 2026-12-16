@@ -1,0 +1,63 @@
+-- DFHack lua -f <path> test-copy on an isolated portable QA fortress.
+local root=dfhack.getDFPath():gsub('\\','/'):gsub('/+$','')
+assert((...)=='test-copy' and dfhack.isSiteLoaded() and df.global.pause_state)
+assert(root==dfhack.filesystem.getBaseDir():gsub('\\','/'):gsub('/+$',''))
+assert(dfhack.getSavePath():find(root..'/save/QA_',1,true)==1,'Use a portable QA copy')
+local aw=reqscript('anvilweave')
+local manager=reqscript('internal/anvilweave/manager')
+assert(aw.DIAGNOSTICS_API==1 and not manager.view)
+local a,b,c='aw_diag_app','aw_diag_bridge','aw_diag_lib'
+local resource='aw_diag.pose'
+for _,r in ipairs(aw.diagnose()) do assert(r.id~=a and r.id~=b and r.id~=c) end
+for _,r in ipairs(aw.claims()) do assert(r.resource~=resource) end
+local before=aw.diagnostics()
+local function test()
+    aw.register(a,{version='1.0.0',requires={[b]='*'}})
+    aw.register(b,{version='1.0.0',requires={[c]='^2.0.0'}})
+    local v=aw.show('mods',a)
+    local function window() return v.subviews.manager end
+    local function press(key) v:onInput{[key]=true} end
+    assert(window().item.action=='Diagnose')
+    press('SELECT')
+    assert(window().scope==a and window().item.owner==b)
+    assert(window().item.detail:find(a..' -> '..b..' -> '..c,1,true))
+    press('SELECT')
+    assert(window().item.id==b and window().page==1)
+    press('CUSTOM_CTRL_G')
+    assert(window().scope==b and window().item.title=='Missing dependency')
+    aw.register(c,{version='1.0.0'})
+    press('CUSTOM_CTRL_R')
+    assert(window().scope==b and window().item.title=='Version mismatch')
+    aw.register(c,{version='2.0.0'})
+    press('CUSTOM_CTRL_R')
+    assert(window().scope==b and window().item.state=='READY' and aw.check(a))
+    press('CUSTOM_CTRL_G')
+    assert(not window().scope and window().pages[window().page].id=='diagnostics')
+    aw.register(a,{version='1.0.0',optional={[c]='^1.0.0'}})
+    assert(aw.show('diagnostics',a)==v and window().item.state=='WARNING' and aw.check(a))
+    aw.register(a,{version='1.0.0',conflicts={[c]='^2.0.0'}})
+    assert(aw.show('diagnostics',c)==v and window().item.state=='BLOCKED')
+    assert(window().item.detail:find(a..' conflicts with '..c,1,true))
+    aw.register(a,{version='1.0.0'})
+    local x,y,z=aw.mod(a),aw.mod(b),aw.mod(c)
+    assert(x:claim(resource,20) and not z:claim(resource,10) and not y:claim(resource,10))
+    assert(aw.show('diagnostics',b)==v and window().item.state=='READY')
+    press('STANDARDSCROLL_DOWN')
+    assert(window().item.id=='claim/'..resource and window().item.owner==a)
+    assert(window().item.detail:find('1. '..b..'  (10)',1,true))
+    assert(x:release(resource))
+    press('CUSTOM_CTRL_R')
+    assert(window().scope==b and window().item.owner==b and y:owns(resource))
+    assert(aw.show('diagnostics')==v and not window().scope)
+    press('LEAVESCREEN')
+end
+local ok,err=xpcall(test,debug.traceback)
+if manager.view then manager.view:dismiss() end
+aw.unregister(a)
+aw.unregister(b)
+aw.unregister(c)
+if not ok then error(err) end
+local after=aw.diagnostics()
+assert(before.registered==after.registered and before.blocked==after.blocked and
+    before.warnings==after.warnings and #before.claims==#after.claims)
+print('PASS: diagnostic navigation, dependency repair, conflicts, optional warnings and live handoff')

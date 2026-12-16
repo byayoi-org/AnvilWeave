@@ -1,0 +1,193 @@
+{
+  "protocol": "AWX2",
+  "now": 1800000000,
+  "service": "test.vector",
+  "kid": "v2",
+  "public_key": "8ec4981b57e4fe85d59a1be62aa1fe3c19e2f651a4c9425f798966fc7a6b3840",
+  "manifest_text": "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+  "body": "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+  "manifest": "6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da",
+  "requests": [
+    "debit",
+    "claim",
+    "receipt",
+    "query",
+    "freeze",
+    "ready"
+  ],
+  "valid": {
+    "offer": "AWX2|offer|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|offered|1800000000|1800000300|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|0000000000000000000000000000000000000000000000000000000000000000|ce399010b36f12d0d5897688aa0ff226c8d8f25813208b72c916bae56c9a28e2e23b1fb39c69793eb249a8d09a6033792d59493e094cadb9e7452ee6b05ff303",
+    "ready": "AWX2|ready|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|ready|1800000000|1800000300|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|0000000000000000000000000000000000000000000000000000000000000000|-",
+    "order": "AWX2|order|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|reserved|1800000000|1800000300|dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd|0000000000000000000000000000000000000000000000000000000000000000|6978e18ed2e2df5f13128d4e6333dc5a40a350d9406f297791aa3c3d8936f4f69e982e05256bf03ce57ae38d5e3cf9a80ec980beeecce0113a0027901ddab10e",
+    "debit": "AWX2|debit|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|-",
+    "grant": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+    "claim": "AWX2|claim|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|claimed|1800000000|1800000300|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|2222222222222222222222222222222222222222222222222222222222222222|-",
+    "permit": "AWX2|permit|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|claimed|1800000000|1800000015|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|2222222222222222222222222222222222222222222222222222222222222222|8907c6d030f09a231f16418e6bb058d243e02be98a4afba8355a9d229b73dd6cec9ebe81f019babb1ca14e01816ac024950a6b9c80bb5828e156faf04f12930d",
+    "receipt": "AWX2|receipt|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|complete|1800000000|1800000300|3333333333333333333333333333333333333333333333333333333333333333|3333333333333333333333333333333333333333333333333333333333333333|-",
+    "confirmed": "AWX2|confirmed|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|complete|1800000000|1800000300|3333333333333333333333333333333333333333333333333333333333333333|3333333333333333333333333333333333333333333333333333333333333333|098ec92ab99055d63038ae7c287ea7ad3476ec59bf340da26fdaa3d0e94547dae845b3450caca61bf68c2639d91403ff89d923640bf76976b9c18f4f60245500",
+    "query": "AWX2|query|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|query|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|4444444444444444444444444444444444444444444444444444444444444444|-",
+    "status": "AWX2|status|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|complete|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|4444444444444444444444444444444444444444444444444444444444444444|94f7eed13a43f14fb81972caab726b14256174d7c8b1372dc7e9848be703891e91747912dc927c53a3a74f37c72b270b403347260176d4c1afcb879c77263901",
+    "freeze": "AWX2|freeze|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|frozen|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|5555555555555555555555555555555555555555555555555555555555555555|-",
+    "frozen": "AWX2|frozen|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|frozen|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|5555555555555555555555555555555555555555555555555555555555555555|4e5b4917f38a4fc839582ec6510de05c9bf60a172ff913cb85243f3cd5e2154086e0c265424332d145f56922ab89e9102e273df598158348971cd4d7e8ab8805"
+  },
+  "reject_as_signed": [
+    {
+      "wire": "AWX3|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+      "error": "protocol_version"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|252d828f7711d507f684245a69fe96c4c21f10760e5f4096cd7f0f1288858b82|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+      "error": "protocol_version"
+    },
+    {
+      "wire": "AWX1|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+      "error": "invalid_manifest"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f|",
+      "error": "invalid_message"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0fxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "error": "invalid_message"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba00",
+      "error": "bad_signature"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|delta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+      "error": "bad_signature"
+    },
+    {
+      "wire": "AWX2|debit|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|-",
+      "error": "wrong_kind"
+    },
+    {
+      "wire": "AWX2|ready|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|ready|1800000000|1800000300|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|0000000000000000000000000000000000000000000000000000000000000000|-",
+      "error": "wrong_kind"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|reserved|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+      "error": "invalid_state"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|1111111111111111111111111111111111111111111111111111111111111111|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+      "error": "invalid_manifest"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+      "error": "invalid_id"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000301|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+      "error": "invalid_time"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1799999700|1800000000|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|b3d8f8667b2bb42e61020a4f6c0379f0cf374502a4b672f2585746b71a57f0016f81346c87f40a6e77b0362d1e976e9b0f8879112da57dffddb92734e8141906",
+      "error": "expired"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000001|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|83dc33d8763eb2d881a04274aff08367c71ff7ccc770b237995b13ca7af7103e7e59b9b718de719a1546142274a40927ecf9466e9e921f8a233547c932f3b90e",
+      "error": "not_yet_valid"
+    },
+    {
+      "wire": "AWX2|permit|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|claimed|1800000000|1800000016|eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee|2222222222222222222222222222222222222222222222222222222222222222|8907c6d030f09a231f16418e6bb058d243e02be98a4afba8355a9d229b73dd6cec9ebe81f019babb1ca14e01816ac024950a6b9c80bb5828e156faf04f12930d",
+      "error": "invalid_time"
+    },
+    {
+      "wire": "AWX2|grant|test.vector|v3|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+      "error": "untrusted_key"
+    },
+    {
+      "wire": "AWX2|grant|test.other|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|29e85a0b299c4cbf54adada841d1793d3c150c5a1fbe34302261d175d001175c330c28db4e411443ab1dd0e477968b3aee9ad5384f45bd093497325ee977ba0f",
+      "error": "wrong_service"
+    }
+  ],
+  "mismatched_grants": [
+    {
+      "mismatch": "mod",
+      "wire": "AWX2|grant|test.vector|v2|foreign_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|9bd784e729ddff89f0c24c3ecda631e5088ba2c8ed309ed810bc2e46af3a9c987a6231cf2d648c149caad506977dde2c3a60d02bb3d4eb8792e36401063b0f0b"
+    },
+    {
+      "mismatch": "recipient",
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|charlie|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|7e102c213749f032e18fd9588ae3caa1d0513577c2091954205c2bd1cf59be5c7d13543c493ed1a72b9f6d77493e8f80cc2343f2ef082356df5605503008400e"
+    },
+    {
+      "mismatch": "target",
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|9999999999999999999999999999999999999999999999999999999999999999|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|d9a0f178202635ba3106b5d94042c7958f307317a99ad309a39889efa2b3057cd8116e3031c13659980ece2839456230b2d621ee953f5dfba194815533dbb300"
+    },
+    {
+      "mismatch": "direction",
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc|reverse|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|6e10941d865a25578ed3c802905b5c485ab4e284d4d147c9fe6af62f971106da|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|01d7b0ec6c936cc5f13b03acc4ef777867fcce176e705f433e051b0fbf2cff560775f2e994c53b31d5683fe6c59f0dfb83717e119957af2831c8e04c18172b07"
+    }
+  ],
+  "reject_bodies": [
+    "",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0;",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0\n",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0|",
+    "1;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:IRON/3/1/150/0/0;BAR/INORGANIC:COPPER/2/1/150/0/0",
+    "2;BAR/INORGANIC:IRON/3/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/7/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPERX/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/2/1/151/0/0;BAR/INORGANIC:IRON/3/1/151/0/0",
+    "2;BAR/INORGANIC:COPPER/2/2/150/0/0;BAR/INORGANIC:IRON/3/2/150/0/0",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/1",
+    "2;BAR/INORGANIC:COPPER/2/1/150/1/0;BAR/INORGANIC:IRON/3/1/150/1/0",
+    "2;bar/INORGANIC:COPPER/2/1/150/0/0;bar/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRÖN/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "2;BAR/INORGANIC:COPPER/0/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/9/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/-2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/02/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/2.0/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/2e0/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/+2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0;BOULDER/INORGANIC:GRANITE/1/1/1/0/0;ROUGH/INORGANIC:RUBY/1/1/1/0/0;WOOD/PLANT:OAK:WOOD/1/1/1/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0;BLOCKS/INORGANIC:GRANITE/1/1/1/0/0;ROUGH/INORGANIC:RUBY/1/1/1/0/0;WOOD/PLANT:OAK:WOOD/1/1/1/0/0",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0;BOULDER/INORGANIC:GRANITE/1/1/1/0/0;GEM/INORGANIC:RUBY/1/1/1/0/0;WOOD/PLANT:OAK:WOOD/1/1/1/0/0",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0;BOULDER/INORGANIC:GRANITE/1/1/1/0/0;ROUGH/INORGANIC:RUBY/1/1/1/0/0;WOOD/PLANT:OAK/1/1/1/0/0",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0;BOULDER/INORGANIC:GRANITE/1/1/150/0/0;ROUGH/INORGANIC:RUBY/1/1/150/0/0;WOOD/PLANT:OAK:WOOD/1/1/150/0/0"
+  ],
+  "wrong_bodies": [
+    "2;BAR/INORGANIC:COPPER/1/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:IRON/3/1/150/0/0",
+    "2;BAR/INORGANIC:COPPER/2/1/150/0/0"
+  ],
+  "additional": {
+    "granite": {
+      "body": "2;BOULDER/INORGANIC:GRANITE/1/1/1/0/0",
+      "manifest": "791747627331bd08eea82f641bdaae0a5be635117352fba909bc0259032362b7",
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|e1c644d1b41791deec11ebf15d1caeeeea5d1da6d732cbe176fd6665da2eebc8|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|791747627331bd08eea82f641bdaae0a5be635117352fba909bc0259032362b7|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|ea0fe1cc7b8ec2d5e0faac23aba1eaef2b999d458c7dd25d703dbd07f197a3279b019efe936fe6794154729d82c7829a15707b9983a67b6c3734056ceadff60b"
+    },
+    "ruby": {
+      "body": "2;ROUGH/INORGANIC:RUBY/1/1/1/0/0",
+      "manifest": "cb686cdf42b827c6a55dde573c70f5f17c2d7284650d91cc11e6b55b7bbadf45",
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|15f235ce4efc6880371cab75f6db15882ff4ace7d973fd5b48924443fd5fe3e5|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|cb686cdf42b827c6a55dde573c70f5f17c2d7284650d91cc11e6b55b7bbadf45|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|02298a5ff7c5b613d77e40d0fb0c257c3791f3b0fac59515231b2b9c60ab246503ebf2bdead90f2fc7e7671c29131dbed57c823aedfef350b4afc077e4decf00"
+    },
+    "oak": {
+      "body": "2;WOOD/PLANT:OAK:WOOD/1/1/1/0/0",
+      "manifest": "dd39cacf606143a3c41a3f60782f9d804c18ca12df1d074a67ac6d0457eed8fb",
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|5fe3e700d8b07bdf0675076c54ebb717fb2675714d2d2b0f9e113dd4ae8850c3|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|dd39cacf606143a3c41a3f60782f9d804c18ca12df1d074a67ac6d0457eed8fb|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|86197bbf9cfb3bee8ff86350cae88d218c3e6ec847b276c87e467459f911bfb235fb51abad3e82153ded2c5b60de4f4c23b09ff2672d88bed30fe1fbd7e6510c"
+    },
+    "five_lines": {
+      "body": "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/3/1/150/0/0;BOULDER/INORGANIC:GRANITE/1/1/1/0/0;ROUGH/INORGANIC:RUBY/1/1/1/0/0;WOOD/PLANT:OAK:WOOD/1/1/1/0/0",
+      "manifest": "b5c1df0f8c1ed59e767307b4e39e14040f80ef2e27ff0d15b293989086abed90",
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|d40533e3727e0ca688510f2c2d8d543f3f6f05ee63db3821751e67a6bc01c884|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|b5c1df0f8c1ed59e767307b4e39e14040f80ef2e27ff0d15b293989086abed90|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|5f4783114994c34847fd8ce06331af273e01adb64bb2febe46fc37ba0f78ae5b596dcda35d4503b2b5142c4ca6de0a11993c7b4e2b2462e47138558445287209"
+    },
+    "three_iron": {
+      "body": "2;BAR/INORGANIC:IRON/3/1/150/0/0",
+      "manifest": "e48fa71399927f3a8a02a0c2fc5e1a82de57097f4630fd700ca3340520666d1f",
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|46006091f48f2a6bd279d2178f6610d1f2d230ee185940615413074fd4318edc|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|e48fa71399927f3a8a02a0c2fc5e1a82de57097f4630fd700ca3340520666d1f|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|232cef9719fb4b651dbb1356344e1390cfb89380867dbb9bd4733883ff8763cef4eae8c8973755630e22ac68e5d49e81a7599f9f7b9c19f8c333ba8bca48350b"
+    },
+    "eight_bars": {
+      "body": "2;BAR/INORGANIC:COPPER/2/1/150/0/0;BAR/INORGANIC:IRON/6/1/150/0/0",
+      "manifest": "3d9c72b860c53a8dd487322a34a81b3644bcea53822d56aa784cbf8b209a1786",
+      "wire": "AWX2|grant|test.vector|v2|orbital_demo|c4676d1f093425d24e2a0d65a1380edacf2987f3ba2fb8c133ffdd85b0d17073|forward|alpha|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|beta|bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|3d9c72b860c53a8dd487322a34a81b3644bcea53822d56aa784cbf8b209a1786|released|1800000000|1800000300|ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff|1111111111111111111111111111111111111111111111111111111111111111|35d80c6644252b2e47114a2eb93a5e40d4e34b60d3cb642208f75d4ef0bd1661efed459fe0349319b00c2f0de792c543e6590b43e5a463a16d1f3941b4894408"
+    }
+  }
+}

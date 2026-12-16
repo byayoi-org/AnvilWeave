@@ -1,0 +1,5 @@
+[ID:anvilweave_check]
+[NUMERIC_VERSION:1]
+[DISPLAYED_VERSION:1.0.0]
+[NAME:AnvilWeave dependency fixture]
+[DESCRIPTION:Test-only client of the separate AnvilWeave Demo package.]
