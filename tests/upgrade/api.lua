@@ -18,6 +18,10 @@ local known={
     ['1.48.0']={core=57,methods=269,flags=63},
     ['1.48.1']={core=57,methods=269,flags=63},
     ['1.49.0']={core=57,methods=269,flags=63},
+    ['1.49.1']={core=57,methods=269,flags=63},
+    ['1.51.0']={core=57,methods=272,flags=64},
+    ['1.52.0']={core=57,methods=273,flags=64},
+    ['1.53.0']={core=57,methods=273,flags=64},
 }
 local expected=assert(old.API==1 and known[old.VERSION],'Expected a frozen AW baseline')
 local upgrade=('AW %s -> %s'):format(old.VERSION,tostring(new.VERSION))

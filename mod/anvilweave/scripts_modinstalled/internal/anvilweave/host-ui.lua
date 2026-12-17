@@ -42,6 +42,14 @@ function graphics()
     return ok and not not value
 end
 
+-- Resolve an individual tile from the player's active interface. Texture
+-- positions need not be consecutive, and change when a world is unloaded.
+function interface_tile(x,y)
+    if not (dfhack.screen and dfhack.screen.findGraphicsTile) then return end
+    local ok,pos=pcall(dfhack.screen.findGraphicsTile,'INTERFACE_BITS',x,y)
+    if ok and type(pos)=='number' and pos>0 then return pos end
+end
+
 function has_tiles()
     return graphics() and dfhack.textures and dfhack.textures.createTileset
         and dfhack.textures.getTexposByHandle

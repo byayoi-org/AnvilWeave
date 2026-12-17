@@ -1,13 +1,13 @@
 ---@meta
--- AnvilWeave SDK 0.6.3 | editor declarations only | not a DFHack script
--- Matching public API 1 as of AW 1.48. Check the minimum version before use.
+-- AnvilWeave SDK 0.6.8 | editor declarations only | not a DFHack script
+-- Matching public API 1 as of AW 1.54.0. Check the minimum version before use.
 
 ---@alias AW.Scalar boolean|number|string
 ---@alias AW.Target integer|userdata|table
 ---@alias AW.LogLevel 'debug'|'info'|'warn'|'error'
 ---@alias AW.TimeUnit 'ticks'|'frames'|'days'|'months'|'years'
 ---@alias AW.Need 'hunger'|'thirst'|'fatigue'|'exhaustion'|'stress'|'social'|'entertainment'
----@alias AW.Page 'mods'|'settings'|'buffs'|'features'|'runtime'|'diagnostics'|'performance'|'work'|'behavior'|'events'|'triggers'|'interactions'|'plugins'|'storage'|'notifications'|'hotkeys'|'languages'|'panels'|'debug'|'world'|'inventory'|'buildings'|'jobs'|'terrain'|'farms'|'compat'|'lifecycle'|'packs'
+---@alias AW.Page 'home'|'mods'|'settings'|'buffs'|'features'|'runtime'|'diagnostics'|'performance'|'work'|'behavior'|'events'|'triggers'|'interactions'|'plugins'|'storage'|'notifications'|'hotkeys'|'languages'|'panels'|'debug'|'world'|'inventory'|'buildings'|'jobs'|'terrain'|'farms'|'compat'|'lifecycle'|'packs'|'discovery'
 ---@class AW.Clock
 ---@field year integer
 ---@field year_tick integer
@@ -314,6 +314,156 @@
 
 ---@alias AW.ObjectKind 'unit'|'item'|'building'|'job'
 ---@alias AW.RefFailure 'missing'|'replaced'|'invalid_ref'|'unavailable'
+
+---@alias AW.MilitaryFailure 'invalid_argument'|'unsupported'|'no_fortress'|'not_registered'|'unavailable'|'no_squad'|'stale_revision'|'stale_session'
+---@alias AW.SquadMemberStatus 'present'|'absent'|'expedition'|'dead'|'unknown'
+---@alias AW.ExpeditionState 'empty'|'local_present'|'partial'|'unresolved'|'army_linked'
+
+---@class AW.MilitaryCapabilities
+---@field roster boolean
+---@field planning boolean
+---@field batch_planning? boolean AW 1.54+ One fresh local roster read for 1-8 squads
+---@field item_claims? boolean AW 1.54+ Checks AW military.item.<id> holders
+---@field observe boolean AW 1.52+ Local comparison only. False on AW 1.51.
+---@field ammunition? boolean AW 1.53+ Local ammunition diagnostics are supported
+---@field depart boolean False through AW 1.54
+---@field recall boolean False through AW 1.54
+---@field exclusive? boolean AW 1.52+ False. No verified exclusive use.
+---@field return_verified? boolean AW 1.52+ False. No verified return.
+---@field reasons table<string,string> Reason codes keyed by unavailable capability
+
+---@class AW.UniformRequirement
+---@field category integer Zero-based native uniform category
+---@field item_id? integer Specific local item requested by this uniform
+---@field assigned integer[] Local item IDs
+
+---@class AW.SquadDuty
+---@field routine integer Zero-based index of the current routine
+---@field month integer Zero-based month
+---@field scheduled integer Number of scheduled orders this month
+---@field orders integer Number of direct squad orders
+
+---@class AW.SquadMemberDuty
+---@field active? boolean Live duty participation. Absent when activity links cannot be verified.
+---@field orders integer Number of direct orders for this position
+---@field patrol boolean Current patrol assignment
+
+---@class AW.SquadAmmoRequest
+---@field amount integer Native target for this squad request. No individual quota is implied.
+---@field combat boolean Combat use
+---@field training boolean Training use
+---@field assigned_stacks integer Number of assigned stacks
+---@field assigned_rounds? integer Number of assigned rounds, when known
+
+---@class AW.SquadAmmunition
+---@field requests AW.SquadAmmoRequest[] Each request has its own squad target
+---@field paired_stacks integer Number of stack-to-unit mappings. Carrying is checked separately.
+
+---@class AW.MemberAmmunition
+---@field state 'carried'|'missing'|'unknown' Local evidence from a worn quiver. Does not establish readiness.
+---@field quiver_assigned? boolean The position has an assigned quiver
+---@field quiver_worn? boolean The member is wearing a quiver
+---@field carried_rounds? integer Rounds verified in the worn quiver
+---@field combat_rounds? integer Carried rounds matching the equipped weapon and a combat request
+
+---@class AW.SquadEquipment
+---@field assigned integer[] Distinct assigned item IDs
+---@field requirements AW.UniformRequirement[]
+---@field missing integer[] Assigned items not verified as equipped
+---@field worn integer[] Equipped item IDs
+---@field carried integer[] Other inventory item IDs
+---@field unfilled integer Requirements with no assigned piece
+---@field unknown boolean Evidence is incomplete
+---@field ammunition? AW.MemberAmmunition AW 1.53+ Omitted for melee members with no ranged evidence
+
+---@class AW.SquadMember
+---@field hf_id integer Local historical figure ID
+---@field unit_id? integer Local unit ID when known
+---@field army_id? integer Verified membership of an army
+---@field equipment? AW.SquadEquipment Only available for a local member
+---@field duty? AW.SquadMemberDuty AW 1.53+ Position-specific orders and current duty
+---@field slot integer Zero-based native slot
+---@field status AW.SquadMemberStatus
+---@field eligible boolean
+---@field occupied? boolean A tracked figure or unit resource is held
+---@field reasons string[]
+
+---@class AW.Squad
+---@field id integer Local to the current world. Zero is valid.
+---@field name string
+---@field revision string Opaque, valid only in the current fortress session
+---@field assigned integer
+---@field present integer
+---@field eligible integer
+---@field skipped integer
+---@field occupied? boolean The tracked squad resource is held
+---@field duty? AW.SquadDuty AW 1.53+ Schedule and direct squad orders
+---@field ammunition? AW.SquadAmmunition AW 1.53+ Local squad requests and assignment counts
+---@field reasons string[]
+---@field members AW.SquadMember[]
+
+---@class AW.SquadRoster
+---@field squads AW.Squad[] Empty if the fortress has no squads
+---@field assigned integer
+---@field present integer
+---@field eligible integer
+---@field skipped integer
+
+---@class AW.ExpeditionPlan
+---@field ok boolean Read-only whole-squad eligibility. Grants no authorization.
+---@field squad_id integer
+---@field revision string
+---@field assigned integer
+---@field present integer
+---@field eligible integer
+---@field skipped integer
+---@field reasons string[]
+
+---@class AW.ExpeditionSelection
+---@field squad_id integer Local ID from the selected roster row
+---@field revision string Original opaque token from that same row
+
+---@class AW.ExpeditionBatchRow
+---@field squad_id integer
+---@field ok boolean
+---@field revision? string Absent for stale, missing or repeated selections
+---@field assigned? integer Counts are absent for a missing squad
+---@field present? integer
+---@field eligible? integer
+---@field skipped? integer
+---@field reasons string[]
+
+---@class AW.ExpeditionBatch
+---@field plans AW.ExpeditionBatchRow[] In selection order
+---@field reasons string[] Distinct blocking reasons
+---@field ok boolean All selections passed in the same read. Never a dispatch permit.
+
+---Local observations only. Never use them to authorize an action or release a claim.
+---@class AW.ExpeditionObservation
+---@field squad_id integer
+---@field revision string Current squad revision
+---@field baseline string Opaque comparison token for this client, session and squad
+---@field assigned integer
+---@field present integer
+---@field linked integer Members with status expedition
+---@field absent integer
+---@field dead integer
+---@field unknown integer
+---@field skipped integer
+---@field state AW.ExpeditionState Local evidence only
+---@field members AW.SquadMember[]
+---@field reasons string[]
+---@field compared boolean True when a previous observation baseline was available
+---@field roster_changed boolean
+---@field equipment_changed boolean
+---@field equipment_unknown boolean Incomplete evidence prevents confirming unchanged equipment
+---@field orders_changed boolean
+---@field mission_assigned? boolean Native assignment, when known
+---@field duty? AW.SquadDuty AW 1.54+ Same sample as the member observations
+---@field ammunition? AW.SquadAmmunition AW 1.54+ Same sample as the member observations
+---@field departed_verified boolean Always false through AW 1.54
+---@field return_verified boolean Always false through AW 1.54
+---@field exclusive_verified boolean Always false through AW 1.54
 
 ---@class AW.UnitInfo
 ---@field id integer
@@ -1827,14 +1977,14 @@ function Client:window(title, text) end
 ---@param label string
 ---@param min number
 ---@param max number
----@param opts? AW.Slider
+---@param opts? AW.Slider|number AW 1.50+ accepts a numeric default in place of the options table.
 ---@return number value
 function Client:slider(key, label, min, max, opts) end
 
 ---AW 1.19+ Create a toggle, off by default.
 ---@param key string
 ---@param label string
----@param opts? AW.Toggle
+---@param opts? AW.Toggle|boolean AW 1.50+ accepts a boolean default in place of the options table.
 ---@return boolean
 function Client:toggle(key, label, opts) end
 
@@ -1930,6 +2080,41 @@ function Client:selected() end
 ---Returns live DF objects. Keep only IDs between callbacks.
 ---@return any[]
 function Client:citizens() end
+
+---AW 1.51+ Check capabilities on a registered client in the current fortress.
+---@return AW.MilitaryCapabilities? capabilities
+---@return AW.MilitaryFailure? code
+---@return string? explanation
+function Client:militaryCapabilities() end
+
+---AW 1.51+ Read a detached local snapshot on demand. An empty roster is a success.
+---@return AW.SquadRoster? roster
+---@return AW.MilitaryFailure? code
+---@return string? explanation
+function Client:squadRoster() end
+
+---AW 1.51+ Recheck the selected squad without reserving resources or issuing orders.
+---@param squad_id integer From the selected squad
+---@param revision string Unchanged revision from the same snapshot
+---@return AW.ExpeditionPlan? plan A plan with ok=false contains the reasons for refusal
+---@return AW.MilitaryFailure? code
+---@return string? explanation
+function Client:planExpedition(squad_id, revision) end
+
+---AW 1.54+ Requires batch_planning. No reservations, orders or implicit renewal.
+---@param selections AW.ExpeditionSelection[] One to eight rows in a dense array
+---@return AW.ExpeditionBatch? batch
+---@return AW.MilitaryFailure? code
+---@return string? explanation
+function Client:planExpeditions(selections) end
+
+---AW 1.52+ Check cap.observe first. Reads local state without issuing orders.
+---@param squad_id integer From the selected squad
+---@param baseline? string Pass the token returned for this squad or omit to establish or reuse it
+---@return AW.ExpeditionObservation? observation
+---@return AW.MilitaryFailure? code
+---@return string? explanation
+function Client:observeExpedition(squad_id, baseline) end
 
 ---@param target AW.Target
 ---@return table?
@@ -3055,6 +3240,7 @@ function Client:clear() end
 ---@field DISCOVERY_API integer
 ---@field SCRIPT_INFO_API integer
 ---@field CARGO_API integer
+---@field MILITARY_API integer AW 1.51+ Check for 1 before querying capabilities
 ---@field CLAIM_API integer
 ---@field CLAIM_MANY_API integer
 ---@field HANDOFF_API integer

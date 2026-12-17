@@ -10,7 +10,7 @@ if not title then
     assert(dfhack.getSavePath():gsub('\\','/')==root..'/save/QA_A')
 end
 local aw=reqscript('anvilweave')
-assert(aw.SCRIPT_INFO_API==1 and aw.VERSION=='1.49.1')
+assert(aw.SCRIPT_INFO_API==1 and aw.VERSION=='1.54.0')
 local link=reqscript('legacy-link')
 local function info()
     local t,why=link.run('lamp','inspect')

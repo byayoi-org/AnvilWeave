@@ -14,6 +14,9 @@ function list()
         ['fortress-lua']={
             {df='53.17',platform='windows',releases={'53.17-r1','53.17-r2'}},
         },
+        ['military-roster-v1']={
+            {df='53.17',platform='windows',releases={'53.17-r1','53.17-r2'}},
+        },
         ['delivery-iron-v1']={
             {df='53.17',platform='windows',releases={'53.17-r1','53.17-r2'}},
         },

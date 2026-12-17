@@ -795,6 +795,32 @@ local delivery = reqscript('internal/anvilweave/dispatch')
 local events = delivery.new(ready,bus,name,journal)
 local synchronous = reqscript('internal/anvilweave/synchronous')
 local resources = reqscript('internal/anvilweave/claims').new(name, dfhack.printerr,synchronous.call)
+local military=reqscript('internal/anvilweave/military').new(function(client)
+    if not ready() or not host_site.loaded() then return 'no_fortress' end
+    if clients[client.id]~=client or clearing[client] then return 'stale_session' end
+    if not registry.check(client.id) then return 'not_registered' end
+end,fortress_identity,resources)
+
+function Client:militaryCapabilities()
+    return military:capabilities(self)
+end
+
+function Client:squadRoster()
+    return military:roster(self)
+end
+
+function Client:planExpedition(id,revision)
+    return military:plan(self,id,revision)
+end
+
+function Client:planExpeditions(selections)
+    return military:batch(self,selections)
+end
+
+function Client:observeExpedition(id,baseline)
+    return military:observe(self,id,baseline)
+end
+
 local renderer=reqscript('internal/anvilweave/render').new(ready,name,invoke,resources)
 
 function Client:viewport()
@@ -1978,6 +2004,7 @@ function shutdown(reason)
     personalities:clear()
     careers:clear()
     resources:clear_clients()
+    military:reset()
     memories:clear()
     effects.stop()
     profiler:shutdown()

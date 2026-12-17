@@ -67,7 +67,11 @@ end
 
 function define(client,kind,key,label,opts,a,b)
     storage.writable()
-    if opts==nil then opts={} end
+    if opts==nil then
+        opts={}
+    elseif (kind=='toggle' and type(opts)=='boolean') or (kind=='slider' and type(opts)=='number') then
+        opts={default=opts}
+    end
     assert(plain(opts),'expected plain control options')
     for k in pairs(opts) do
         assert(k=='page' or k=='help' or allowed[kind][k],'unknown '..kind..' option '..tostring(k))

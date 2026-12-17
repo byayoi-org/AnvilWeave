@@ -19,6 +19,7 @@ function optional_container(obj)
 end
 function holder(obj) return dfhack.items.getHolderUnit(obj) end
 function kind(obj) return obj:getType() end
+function subtype(obj) return obj:getSubtype() end
 function quantity(obj) return obj:getStackSize() end
 function quality(obj) return obj.flags.artifact and 6 or obj:getQuality() end
 function wear(obj) return obj.getWear and obj:getWear() end
@@ -38,7 +39,7 @@ function cargo_subtype(obj,kind)
     -- Only bars have a subtype field. For stone, wood and rough gems the
     -- native accessor is the only supported way to check the absence of one.
     if kind=='BAR' then return obj.subtype end
-    return obj:getSubtype()
+    return subtype(obj)
 end
 function owner(obj) return dfhack.items.getOwner(obj) end
 function export_allowed(obj) return dfhack.items.checkMandates(obj) end

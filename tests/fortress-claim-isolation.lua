@@ -10,7 +10,7 @@ function check(guard,side,step)
     assert(step==#(sessions or {})+1 and ({'A','B','A'})[step]==side)
     assert(norm(dfhack.getSavePath())==root..'/save/QA_'..side)
     local aw=reqscript('anvilweave')
-    assert(aw.API==1 and aw.VERSION=='1.49.1')
+    assert(aw.API==1 and aw.VERSION=='1.54.0')
     local id,key,slot='qa_guard','marker','qa.focus'
     local world=dfhack.translation.translateName(df.global.world.world_data.name,true)
     sessions=sessions or {}

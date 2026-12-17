@@ -21,6 +21,19 @@ local client=getmetatable(aw.mod('sdk_test'))
 local file=assert(io.open('anvilweave-sdk/editor/api.lua','rb'))
 local text=file:read('a')
 file:close()
+if not aw.check('anvilweave','^1.54.0') then
+    text=text:gsub('function Client:planExpeditions%([^)]*%) end','')
+end
+if not aw.check('anvilweave','^1.52.0') then
+    text=text:gsub('function Client:observeExpedition%([^)]*%) end','')
+end
+if not aw.check('anvilweave','^1.51.0') then
+    for _,name in ipairs{'militaryCapabilities','squadRoster','planExpedition'} do
+        text=text:gsub('function Client:'..name..'%([^)]*%) end','')
+    end
+else
+    assert(aw.MILITARY_API==1,'Expected military API 1')
+end
 assert(text:match('^%-%-%-@meta') and load(text,'api.lua','t',{}))
 -- Earlier cores still have to match every declaration they support.
 if not aw.check('anvilweave','^1.48.0') then

@@ -6,7 +6,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'dist' }
 $sdk = Join-Path $root 'sdk'
 . (Join-Path $sdk 'Archive.ps1')
-$version = '0.6.3'
+$version = '0.6.8'
 $playerVersion = '0.3.0'
 $samples = @(& (Join-Path $sdk 'aw.ps1') templates)
 [string[]]$paths = @('aw.ps1','Archive.ps1','HostReview.ps1','COMPATIBILITY.md',
@@ -14,7 +14,9 @@ $samples = @(& (Join-Path $sdk 'aw.ps1') templates)
     'Pack-AnvilPlugin.ps1','PluginPackage.ps1','AnvilPlugins.ps1','NATIVE.md','PLUGINS.md',
     'templates/info.txt.in','templates/main.lua.in','templates/README.md.in',
     'templates/translations.lua.in','templates/compat.lua.in','templates/lifecycle.lua.in','templates/portable.lua.in',
-    'editor/.luarc.json','editor/api.lua')
+    'editor/.luarc.json','editor/api.lua',
+    'MILITARY.md','military/read-only.lua','military/fixtures.lua','military/example.lua',
+    'military/observe.lua','military/batch.lua','military/batch-example.lua')
 foreach ($row in $samples) {
     $paths += @("templates/$($row.Template).lua","templates/$($row.Template).md")
 }
@@ -22,6 +24,7 @@ foreach ($row in $samples) {
 Assert-AnvilPath $sdk $true
 Assert-AnvilPath (Join-Path $sdk 'templates') $true
 Assert-AnvilPath (Join-Path $sdk 'editor') $true
+Assert-AnvilPath (Join-Path $sdk 'military') $true
 foreach ($relative in $paths) { Assert-AnvilPath (Join-Path $sdk $relative) $false }
 if ((Get-FileHash -LiteralPath (Join-Path $sdk 'LICENSE')).Hash -ne
     (Get-FileHash -LiteralPath (Join-Path $root 'LICENSE')).Hash) { throw 'Check SDK license' }
@@ -40,6 +43,7 @@ try {
     [void][IO.Directory]::CreateDirectory($examples)
     [void][IO.Directory]::CreateDirectory((Join-Path $stage 'templates'))
     [void][IO.Directory]::CreateDirectory((Join-Path $stage 'editor'))
+    [void][IO.Directory]::CreateDirectory((Join-Path $stage 'military'))
     foreach ($file in $paths) {
         [IO.File]::Copy((Join-Path $sdk $file), (Join-Path $stage $file))
     }

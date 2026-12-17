@@ -7,13 +7,22 @@ param(
     [string]$RelayDirectory,
     [switch]$StandardOnly,
     [switch]$Published,
-    [ValidateSet('1.48.1','1.49.0')][string]$BaselineVersion='1.49.0'
+    [ValidateSet('Auto','1.48.1','1.49.0','1.49.1')][string]$BaselineVersion='Auto',
+    [switch]$PassThru
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 . "$root/sdk/Archive.ps1"
+if ($BaselineVersion -eq 'Auto') {
+    # A filename selects a repository pin, never a checksum supplied by the caller.
+    $found=@('1.48.1','1.49.0','1.49.1' | Where-Object {
+        Test-Path -LiteralPath (Join-Path $CandidateDirectory "anvilweave-$_.zip") -PathType Leaf
+    })
+    if ($found.Count -ne 1) { throw 'Expected one release core. Select an explicit -BaselineVersion.' }
+    $BaselineVersion=$found[0]
+}
 if ($Published -and ($StandardOnly -or $BaselineVersion -eq '1.48.1')) {
-    throw 'Published requires the full 1.49.0 download set'
+    throw 'Published requires the full 1.49.0 or 1.49.1 download set'
 }
 $record=Get-Content -Raw -LiteralPath "$root/tests/fixtures/releases/$BaselineVersion.json" |
     ConvertFrom-Json -AsHashtable
@@ -35,7 +44,7 @@ function Test-AnvilPinnedArchives([string]$directory, $pins, [string[]]$names) {
         $digest=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
         if ($digest -ne $pins[$name]) { throw "Baseline $BaselineVersion SHA-256 mismatch for $name" }
     }
-    "PASS $($names.Count) pinned files for AW $BaselineVersion ($($record.sourceCommit))"
+    if (!$PassThru) { "PASS $($names.Count) pinned files for AW $BaselineVersion ($($record.sourceCommit))" }
 }
 
 $names=if ($StandardOnly) {
@@ -50,3 +59,4 @@ if ($Published) {
     Test-AnvilPinnedArchives $CandidateDirectory $record.candidate $names
 }
 if ($RelayDirectory) { Test-AnvilPinnedArchives $RelayDirectory $record.relay $record.relay.Keys }
+if ($PassThru) { $record }

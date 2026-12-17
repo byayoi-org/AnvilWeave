@@ -12,6 +12,20 @@ local registry = reqscript('internal/anvilweave/registry')
 local glyphs = reqscript('internal/anvilweave/glyphs')
 local packview=reqscript('internal/anvilweave/pack-view')
 local panelview = reqscript('internal/anvilweave/panelview')
+local art = reqscript('internal/anvilweave/center-art')
+
+local DetailButton=defclass(DetailButton,widgets.Widget)
+DetailButton.ATTRS{back=DEFAULT_NIL}
+function DetailButton:onRenderBody(dc)
+    art.detailButton(dc,self.parent_view.atlas,self.back,self:getMousePos()~=nil,glyphs)
+end
+function DetailButton:onInput(keys)
+    if keys._MOUSE_L and self:getMousePos() then
+        local center=self.parent_view.parent_view
+        if self.back then center:refresh('home') else center:dismiss() end
+        return true
+    end
+end
 
 local Translation=defclass(Translation,widgets.Widget)
 function Translation:onRenderBody(dc)
@@ -31,19 +45,36 @@ Manager = defclass(Manager, widgets.Window)
 Manager.ATTRS{
     frame_title='AnvilWeave  /  Mod center',
     frame={w=92, h=32}, resizable=true, resize_min={w=70,h=22},
+    atlas=DEFAULT_NIL, version=DEFAULT_NIL, lang=DEFAULT_NIL,
     pages=DEFAULT_NIL, page=1, unread_only=false, category=DEFAULT_NIL,
 }
 
 function Manager:init()
+    if self.atlas then
+        self.frame,self.frame_inset={w=100,h=40},{x=4,y=2}
+        self.resize_min={w=76,h=24}
+        local back={title='Home',width=4}
+        local title=({['zh-cn']='首页',['zh-tw']='首頁'})[self.lang]
+        if title then
+            local ok,idle,selected=pcall(function()
+                return glyphs.prepare(title,'tab'),glyphs.prepare(title,'subactive')
+            end)
+            if ok and idle and selected then back.idle,back.selected=idle,selected end
+        end
+        self:addviews{
+            DetailButton{view_id='back_button',frame={t=0,l=0,w=10,h=2},back=back},
+            DetailButton{view_id='close_button',frame={t=0,r=0,w=5,h=3}},
+        }
+    end
     local labels = {}
     for i,p in ipairs(self.pages) do labels[i] = clip(p.title, 20) end
     self:addviews{
-        widgets.TabBar{view_id='tabs', frame={t=0,l=0,r=0}, labels=labels, wrap=false,
+        widgets.TabBar{view_id='tabs', frame={t=0,l=self.atlas and 11 or 0,r=self.atlas and 5 or 0}, labels=labels, wrap=false,
             get_cur_page=function() return self.page end, on_select=self:callback('selectPage')},
-        widgets.Label{view_id='heading', frame={t=3,l=1,r=1}, text=' ', text_pen=COLOR_LIGHTCYAN},
-        widgets.Divider{frame={t=4,h=1}},
+        widgets.Label{view_id='heading', frame={t=3,l=1,r=1,h=2},auto_height=false,text=' ',text_pen=COLOR_LIGHTCYAN},
+        widgets.Divider{view_id='heading_line',frame={t=4,h=1}},
         widgets.List{view_id='list', frame={t=5,l=1,w=29,b=5}, row_height=3,
-            cursor_pen={fg=COLOR_BLACK,bg=COLOR_LIGHTCYAN}, text_pen=COLOR_WHITE,
+            cursor_pen={fg=COLOR_BLACK,bg=self.atlas and COLOR_YELLOW or COLOR_LIGHTCYAN}, text_pen=COLOR_WHITE,
             on_select=function(_, row) self:describe(row and row.item) end,
             on_double_click=self:callback('submit')},
         widgets.Divider{frame={t=5,l=30,w=1,b=5}, interior=true},
@@ -105,6 +136,8 @@ function Manager:init()
             end},
         widgets.HotkeyLabel{frame={b=3,r=0,w=13},key='CUSTOM_CTRL_F',
             label='Find',on_activate=self:callback('find')},
+        widgets.HotkeyLabel{view_id='home_link',frame={b=3,r=14,w=15},key='CUSTOM_CTRL_O',
+            label='Home',on_activate=function() self.parent_view:refresh('home') end},
         widgets.HotkeyLabel{view_id='debug_mode',frame={b=2,l=1,w=15},key='CUSTOM_CTRL_J',
             label='View',visible=false,on_activate=function()
                 self.debug_mode=reqscript('internal/anvilweave/debugview').next_mode(self.debug_mode)
@@ -207,7 +240,23 @@ end
 function Manager:message(text, pen)
     local v = self.subviews.message
     v.text_pen = pen or COLOR_GREY
-    v:setText(clip(text, self.frame_body.width-(self.subviews.nearby.visible and 62 or 17)))
+    v:setText(clip(text, self.frame_body.width-(self.subviews.nearby.visible and 62 or 31)))
+end
+
+function Manager:onRenderFrame(dc,rect)
+    Manager.super.onRenderFrame(self,dc,rect)
+    if self.atlas and self.frame_body.width>=46 and self.frame_body.height>=17 then
+        art.border(dc,rect,self.atlas,self.version or 'Mod Center')
+    end
+end
+
+function Manager:onInput(keys)
+    -- Some behavior detail pages use the entire hotkey row.
+    if keys.CUSTOM_CTRL_O and not self.subviews.home_link.visible then
+        self.parent_view:refresh('home')
+        return true
+    end
+    return Manager.super.onInput(self,keys)
 end
 
 function Manager:guard(fn)
@@ -311,6 +360,7 @@ function Manager:describe(item)
     if note then v.mute:setLabel(note.muted and 'Unmute' or 'Mute mod') end
     v.memory.visible = page=='behavior' and item~=nil and item.citizen_id~=nil
     v.nearby.visible = v.memory.visible
+    v.home_link.visible = not v.nearby.visible
     v.needs.visible = v.memory.visible
     v.personality.visible = v.memory.visible
     v.skills.visible = v.memory.visible
@@ -384,7 +434,12 @@ function Manager:selectPage(index, owner, selected, key)
         self.empty = 'No entry for '..owner..'. Check Mods or press Ctrl-R to show all.'
     end
     self.subviews.tabs:scrollTabIntoView(index)
-    self.subviews.heading:setText(clip(heading, self.frame_body.width-3))
+    local width=self.frame_body.width-3
+    local nav=self.parent_view and self.parent_view.navigation
+    local localized=nav and nav.lang~='en' and
+        reqscript('internal/anvilweave/center-home').heading(nav.lang,page.id,heading,width)
+    if self.subviews.heading_line then self.subviews.heading_line.visible=not localized end
+    self.subviews.heading:setText(localized or clip(heading,width))
     self.subviews.list:setChoices(choices, position)
     if owner and not found then self:message('No available entry for '..owner, COLOR_YELLOW) end
 end
@@ -532,6 +587,24 @@ end
 
 -- Rebuild the native tab strip when a provider is added, removed or renamed.
 function Center:refresh(target, owner, key)
+    if not self.navigation then
+        self.navigation={lang=reqscript('internal/anvilweave/center-index').preference(),atlas=art.resolve()}
+    end
+    if target=='home' or not target and self.subviews.home then
+        local home=self.subviews.home
+        if not home then
+            local dashboard=reqscript('internal/anvilweave/center-home')
+            runtime.close_pack_preview()
+            home=dashboard.Home{view_id='home',state=self.navigation,frame=self.navigation.home_frame or {w=100,h=40}}
+            home:reload()
+            self.subviews,self.focus_group={},{self}
+            self:addviews{home}
+            self:updateLayout()
+        else
+            home:reload()
+        end
+        return
+    end
     local old = self.subviews.manager
     local scope = not target and old and old.scope or nil
     local keep_panel = not target and old and old.pages[old.page].id=='panels'
@@ -553,9 +626,11 @@ function Center:refresh(target, owner, key)
         if not replace and (old.pages[i].id ~= p.id or old.pages[i].title ~= p.title) then replace=true end
     end
     if replace then
+        if self.subviews.home then self.navigation.home_frame=self.subviews.home.frame end
         runtime.close_pack_preview()
         self.subviews, self.focus_group = {}, {self}
-        self:addviews{Manager{view_id='manager', pages=pages, page=index or 1}}
+        self:addviews{Manager{view_id='manager', pages=pages, page=index or 1,
+            atlas=self.navigation.atlas, version=self.navigation.version, lang=self.navigation.lang}}
         self:updateLayout()
     else
         old.pages = pages
@@ -579,16 +654,16 @@ end
 function show(page, owner, key)
     if view then editor.close() end
     view = view and view:raise() or Center{}:show()
-    view:refresh(page, owner, key)
+    view:refresh(page or (owner and 'mods' or 'home'), owner, key)
     return view
 end
 
 function open_panel(owner,page)
     if view then
         local w=view.subviews.manager
-        local tab=w.pages[w.page]
+        local tab=w and w.pages[w.page]
         if (editor.active and editor.active:isActive()) or
-                (tab.id=='panels' and w.scope and w.scope~=owner) or (tab.owner and tab.owner~=owner) then
+                (tab and tab.id=='panels' and w.scope and w.scope~=owner) or (tab and tab.owner and tab.owner~=owner) then
             return nil,'busy'
         end
     end

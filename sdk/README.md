@@ -1,4 +1,29 @@
-# AnvilWeave SDK 0.6.3
+# AnvilWeave SDK 0.6.8
+
+## 只读小队查询 · AW 1.51+
+
+在玩家打开或刷新界面时调用 `m:squadRoster()`，选中小队后用原快照上的 `id` 和 `revision` 调用 `m:planExpedition()`。结果只供展示，不授予派兵权限。详见[接口、能力检查和错误码](MILITARY.md)。在 SDK 根目录运行 `lua military/example.lua` 可离线试用无小队、空编、正常队与受限队的界面样本。
+
+AW 1.52+ 增加[可选的本地观察](military/observe.lua)。仅在 `cap.observe == true` 时调用 `m:observeExpedition(squad_id, baseline)`，首次省略 `baseline`。结果可用于显示编制、装备和军令变化，无法证明实际出发、排他或返程。AW 1.51 的名册和预检仍能独立使用。
+
+AW 1.53+ 可在原有名册中查看排班与当前值勤。若 `cap.ammunition == true`，还可分别展示小队分配、个人箭袋实携和匹配战斗要求的弹药。详见[字段示例与预检排查](MILITARY.md#排班与弹药诊断)。保留原有四个调用，旧版缺少的字段按不可用处理。
+
+AW 1.54+ 在 `cap.batch_planning == true` 时支持 `m:planExpeditions(selected)`，一次读取名册即可复核 1 至 8 队。用 `cap.item_claims` 单独判断是否检查 AW 装备占用。[SDK 兼容示例](MILITARY.md#批量预检与旧版兼容)在旧版上只显示逐队结果。运行 `lua military/batch-example.lua` 可离线验证两种路径。
+
+## 接入管理中心 · AW 1.50+
+
+在已注册模组的 `lifecycle.start(m, ctx)` 中声明控件，玩家就能在 `gui/anvilweave` 的「模组设置」中找到本模组的 `General` 面板。
+
+```lua
+m:toggle('enabled', '启用模组', true)
+m:slider('frequency', '触发频率', 1, 100, 50)
+```
+
+用 `m:controlValue('enabled')` 和 `m:controlValue('frequency')` 读取当前值。具体行为由模组实现。控件使用现有的要塞存储，与同名的 `m:config` 设置相互独立。可用 `m:showPanel('General')` 直接打开面板。
+
+使用简写时声明 `requires={anvilweave='^1.50.0'}`。需要兼容较早的面板 API 时，最后一个参数分别传 `{default=true}`、`{default=50}`。已有模组无需改写控件。
+
+On AW 1.50+, the last argument to a toggle or slider can be the default value. Declare the controls in your fortress start hook and read them with `m:controlValue(key)`. The options table remains supported. Use the table form for older versions of the panel API.
 
 SDK、示例和生成项目中的 AW 模板代码采用 [CC BY-NC-SA 4.0](LICENSE)。分发改编版本时请保留署名、许可链接并标明修改，遵守非商业性使用和相同方式共享条款。仅调用公共 API 且未复制或改编 AW 代码的独立模组，作者可自行选择其原创代码的许可。
 
@@ -106,7 +131,7 @@ m:log(('Food: %d servings in %d stacks.'):format(servings, stacks))
 
 1. 在使用 Lua Language Server（LuaLS）的编辑器中打开**生成的项目目录**，例如 `river-cellar/`。打开入口脚本，找到 `Your mod starts here`。
 2. 在该行下方输入 `m:` 查看客户端方法。输入 `m:sl` 可缩小候选范围。输入 `m:slider(` 查看参数，输入 `m:on('` 查看事件名。核心函数用 `aw.`。LuaLS 只负责编辑提示，游戏运行时仍需要 AW。
-3. SDK 的声明覆盖 AW 1.49.0 的 57 个核心函数和 269 个客户端方法。提示列表包含较新接口。采用比模板要求更新的功能时，请同步提高 `requires` 中的版本下限并更新项目说明。编辑器声明不会改变游戏加载的版本。
+3. SDK 的声明覆盖 AW 1.54.0 的 57 个核心函数和 274 个客户端方法。提示列表包含较新接口。采用比模板要求更新的功能时，请同步提高 `requires` 中的版本下限并更新项目说明。编辑器声明不会改变游戏加载的版本。
 
 ```powershell
 ./aw.ps1 templates
@@ -134,11 +159,19 @@ m:log(('Food: %d servings in %d stacks.'):format(servings, stacks))
 
 ## English
 
+On AW 1.51+, use the [read-only squad API](MILITARY.md) for local rosters and whole-squad eligibility checks. Run `lua military/example.lua` from the SDK directory to try synthetic data offline. No sample or preflight result authorizes a departure.
+
+AW 1.52+ adds [optional local observations](military/observe.lua). Check `cap.observe` first. Keep the baseline token for the same client, session and squad. Observations cannot verify departure, exclusive use or return. Roster and preflight calls still work independently on AW 1.51.
+
+AW 1.53+ adds optional schedule and active duty details to existing roster entries. When `cap.ammunition == true`, show squad assignments, rounds in a worn quiver and combat-compatible rounds separately. See the [diagnostic fields and troubleshooting guide](MILITARY.md#排班与弹药诊断). All four methods remain compatible. Treat absent fields as unavailable.
+
+On AW 1.54+, check `cap.batch_planning == true` before using `m:planExpeditions(selected)` to review 1 to 8 squads in one fresh roster read. Check `cap.item_claims` separately for AW equipment claims. The [SDK helper](military/batch.lua) falls back to individual checks on older hosts and omits the collective verdict in that mode. Run `lua military/batch-example.lua` offline to exercise both paths.
+
 [Exercise your original ZIP files offline](CLIENT-TEST.md#english) in both registration orders. Try the [two independent sharing examples](COMPATIBILITY.md#interop) together and the board alone. In AW 1.44 use `anvilweave diagnostics stock_board` to see why a link is waiting. Lifecycle start, stop, migration and validation callbacks must return synchronously.
 
 Run `./aw.ps1 templates` to list nine starters with their minimum AW version and sample command. The new `notices` starter sends bilingual population reports (AW 1.18+), `panel` builds a stock dashboard (1.19+) and `debug` watches the daily population (1.20+). The `compat` starter (1.28+) checks a host version range and a Lua function. Run `map-reader status` and `anvilweave compat map_reader` to see the chosen path and all checks. The `lifecycle` starter (1.29+) starts a pause counter on each fortress load. See `anvilweave lifecycle pause_counter` and `anvilweave ui debug pause_counter`. The `portable` starter (1.30+) uses the managed fortress Lua profile. Run `./aw.ps1 audit ./fortress-pulse` to review direct host dependencies. See [migration and verification](COMPATIBILITY.md). All target the 1.x API.
 
-Open the generated project folder in a LuaLS editor. Try `aw.`, `m:sl`, `m:slider(` and `m:on('`. The declarations cover AW 1.48. Check your minimum dependency when adopting a newer method. Use `./aw.ps1 editor river_cellar` to add missing editor files to an existing SDK project. Existing files are preserved. Merge `.anvilweave` into your own `workspace.library` if needed. The generator accepts `-Version 0.2.0 -Build 1001` and `-NoEditor`. Packaging excludes `.luarc.json` and `.anvilweave/api.lua`.
+Open the generated project folder in a LuaLS editor. Try `aw.`, `m:sl`, `m:slider(` and `m:on('`. The declarations cover AW 1.54.0. Check your minimum dependency when adopting a newer method. Use `./aw.ps1 editor river_cellar` to add missing editor files to an existing SDK project. Existing files are preserved. Merge `.anvilweave` into your own `workspace.library` if needed. The generator accepts `-Version 0.2.0 -Build 1001` and `-NoEditor`. Packaging excludes `.luarc.json` and `.anvilweave/api.lua`.
 
 AW 1.48 adds [read-only entry identification and an adapter lab](SCRIPT-INFO.md). Check `aw.SCRIPT_INFO_API == 1` before calling `aw.scriptInfo(id, name)`. The optional lab contains two independent DFHack packages and a separate adapter. Never infer control or ownership from a package ID or file digest.
 

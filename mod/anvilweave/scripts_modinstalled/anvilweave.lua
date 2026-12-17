@@ -2,7 +2,7 @@
 --@ module=true
 local host_api=reqscript('internal/anvilweave/hosts')
 
-VERSION = '1.49.1'
+VERSION = '1.54.0'
 API = 1
 BUFF_API = 1
 REGISTRY_API = 1
@@ -65,6 +65,7 @@ MESSAGE_API = 1
 DISCOVERY_API = 1
 SCRIPT_INFO_API = 1
 CARGO_API = 1
+MILITARY_API = 1
 COMPONENT_API = 1
 local registry = reqscript('internal/anvilweave/registry')
 registry.init(VERSION)
@@ -887,7 +888,7 @@ elseif (command == 'config' or command == 'reset-config') and id then
 else
     print('Usage: anvilweave [status | doctor [id] | clear <id> | buffs | purge <id|--all>]')
     print('       anvilweave script-info package_id entry')
-    print('       anvilweave ui [mods | settings | buffs | features | runtime | diagnostics | performance | work | behavior | events | triggers | interactions | plugins | storage | notifications | hotkeys | languages | panels | debug | world | inventory | buildings | jobs | terrain | farms | compat | lifecycle | packs | discovery] [id]')
+    print('       anvilweave ui [home | mods | settings | buffs | features | runtime | diagnostics | performance | work | behavior | events | triggers | interactions | plugins | storage | notifications | hotkeys | languages | panels | debug | world | inventory | buildings | jobs | terrain | farms | compat | lifecycle | packs | discovery] [id]')
     print('       anvilweave world | inventory | buildings')
     print('       anvilweave jobs [id]')
     print('       anvilweave terrain [x y z]')

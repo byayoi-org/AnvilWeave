@@ -15,6 +15,15 @@ function Claims:assert_idle()
     assert(not self.notifying, 'cannot change ownership during onLost')
 end
 
+-- Optional local change marker for a read-only observer. No claims or
+-- callbacks are installed. Unobserved keys disappear with the last snapshot.
+function Claims:change_marker(key)
+    self.markers=self.markers or setmetatable({},{__mode='v'})
+    local marker=self.markers[key]
+    if not marker then marker={n=0};self.markers[key]=marker end
+    return marker
+end
+
 local function group(self, values)
     assert(type(values)=='table' and not getmetatable(values), 'expected a resource list')
     local names = {}
@@ -167,6 +176,16 @@ local function change(self,remove,add,reason)
             if remove[old] and self.owners[old.names[1]]==old then
                 report(self,notify(self,old,owners,reason))
             end
+        end
+    end
+    if self.markers then
+        for key,old in pairs(self.owners) do
+            local marker=self.markers[key]
+            if marker and owners[key]~=old then marker.n=marker.n+1 end
+        end
+        for key in pairs(owners) do
+            local marker=self.markers[key]
+            if marker and not self.owners[key] then marker.n=marker.n+1 end
         end
     end
     self.queue,self.index,self.owners,self.blocked,self.pins=queue,index,owners,blocked,pins

@@ -43,32 +43,47 @@ local function bitmap(code)
     end
 end
 
-local function glyph(code)
-    if cache[code] then return cache[code] end
+-- Match the game's dark stone surface. Keep the original notice glyphs
+-- isolated so a themed menu never changes an existing notification or panel.
+local inks={normal=0xffdff1f6,gold=0xff58d1ff,muted=0xffa7b5be,
+    tab=0xffffffff,subactive=0xff443612,alert=0xff768bff,good=0xffb3d78e}
+local over={fg=COLOR_WHITE,keep_lower=true}
+local function glyph(code,style)
+    local pool=cache
+    if inks[style] then
+        cache.styles=cache.styles or {}
+        cache.styles[style]=cache.styles[style] or {}
+        pool=cache.styles[style]
+    end
+    if pool[code] then return pool[code] end
     local bits=bitmap(code)
     if not bits or cache.size>=2048 then return end
     local width=#bits//4
     local digits=width//4
+    local ink=inks[style] or 0xffffffff
+    local paper=inks[style] and 0 or 0xff000000
+    local bold=style=='tab' or style=='subactive'
     local pixels={}
     for y=0,23 do
         local start=(y-4)*digits+1
         local mask=y>=4 and y<20 and tonumber(bits:sub(start,start+digits-1),16) or 0
+        if bold then mask=mask | (mask >> 1) end
         for x=width-1,0,-1 do
-            pixels[#pixels+1]=mask & (1<<x)~=0 and 0xffffffff or 0xff000000
+            pixels[#pixels+1]=mask & (1<<x)~=0 and ink or paper
         end
     end
     local tiles=host_ui.create_tiles(pixels,width)
     if not tiles or #tiles~=width//4 then return end
-    cache[code]={width=width//8,tiles=tiles}
+    pool[code]={width=width//8,tiles=tiles,overlay=inks[style]~=nil}
     cache.size=cache.size+1
-    return cache[code]
+    return pool[code]
 end
 
-function prepare(text)
+function prepare(text,style)
     if not host_ui.has_tiles() or not load_font() then return end
     local line={}
     for _,code in utf8.codes(text) do
-        local g=glyph(code)
+        local g=glyph(code,style)
         if not g then return end
         line[#line+1]=g
     end
@@ -124,7 +139,7 @@ function draw(dc,line,x,y,w,h)
         for i,handle in ipairs(g.tiles) do
             local texpos=host_ui.texpos(handle)
             if texpos and texpos>0 then
-                dc:seek(x+cx+(i-1)%g.width,y+cy+(i-1)//g.width):tile(32,texpos,COLOR_WHITE)
+                dc:seek(x+cx+(i-1)%g.width,y+cy+(i-1)//g.width):tile(32,texpos,g.overlay and over or COLOR_WHITE)
             end
         end
         cx=cx+g.width

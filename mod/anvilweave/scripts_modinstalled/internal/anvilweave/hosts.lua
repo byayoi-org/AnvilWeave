@@ -93,6 +93,11 @@ function unit_position(u) return dfhack.units.getPosition(u) end
 function is_citizen(u) return dfhack.units.isCitizen(u) end
 function is_active(u) return dfhack.units.isActive(u) end
 function is_alive(u) return dfhack.units.isAlive(u) end
+function is_dead(u) return dfhack.units.isDead(u) end
+function service_facts(u)
+    local units=dfhack.units
+    return units.isAdult(u),units.isSane(u),units.isCitizen(u,true),units.isFortControlled(u)
+end
 function stress_category(u) return dfhack.units.getStressCategory(u) end
 function profession_name(u) return dfhack.units.getProfessionName(u) end
 function physical_value(u,key) return dfhack.units.getPhysicalAttrValue(u,key) end

@@ -74,6 +74,6 @@ if ...=='get_test_host' then return boot end
 local folder=assert(debug.getinfo(1,'S').source:match('^@(.+[/\\])'))
 local baseline=assert(os.getenv('AW_BASELINE_DIR'),'missing AW_BASELINE_DIR')
 local target=assert(os.getenv('AW_TARGET_DIR'),'missing AW_TARGET_DIR')
-for _,test in ipairs{'api','records','demo','sharing','delivery','relay','cargo'} do
+for _,test in ipairs{'api','records','controls','demo','sharing','delivery','relay','cargo'} do
     assert(loadfile(folder..test..'.lua','t'))(boot,baseline,target,copy)
 end

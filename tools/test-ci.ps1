@@ -5,13 +5,22 @@
 param(
     [string]$Lua = 'lua',
     [Parameter(Mandatory)][string]$OutputDirectory,
-    [ValidateNotNullOrEmpty()][string]$BaselineDirectory
+    [ValidateNotNullOrEmpty()][string]$BaselineDirectory,
+    [ValidateSet('Auto','1.49.0','1.49.1')][string]$BaselineVersion='Auto'
 )
 $ErrorActionPreference = 'Stop'
 # The SDK intentionally runs failing client processes and checks their errors.
 $PSNativeCommandUseErrorActionPreference = $false
 $exe = (Get-Command -Name $Lua -CommandType Application | Select-Object -First 1).Source
-if ($BaselineDirectory) { $BaselineDirectory=(Get-Item -LiteralPath $BaselineDirectory).FullName }
+if ($BaselineDirectory) {
+    $BaselineDirectory=(Get-Item -LiteralPath $BaselineDirectory).FullName
+    # Resolve once, and keep the substitution checks and upgrade on the same release.
+    $record=& "$PSScriptRoot/test-release-baseline.ps1" -CandidateDirectory $BaselineDirectory `
+        -Published -BaselineVersion $BaselineVersion -PassThru
+    $BaselineVersion=$record.version
+} elseif ($PSBoundParameters.ContainsKey('BaselineVersion')) {
+    throw 'Provide -BaselineDirectory for -BaselineVersion'
+}
 $out = (New-Item -ItemType Directory -Path $OutputDirectory).FullName
 $root = Split-Path -Parent $PSScriptRoot
 $oldRoot = $env:AW_TEST_COMPONENT_ROOT
@@ -42,9 +51,9 @@ try {
     & ./tools/build.ps1 -OutputDirectory $out
     & ./tools/build.ps1 -OutputDirectory $out -VerifyOnly
     if ($BaselineDirectory) {
-        & ./tests/upgrade/public.ps1 -Directory $BaselineDirectory
+        & ./tests/upgrade/public.ps1 -Directory $BaselineDirectory -BaselineVersion $BaselineVersion
         & ./tools/test-candidate.ps1 -UpgradeOnly -Lua $exe -OutputDirectory $out `
-            -BaselineVersion 1.49.0 -BaselineDirectory $BaselineDirectory
+            -BaselineVersion $BaselineVersion -BaselineDirectory $BaselineDirectory
     }
     & ./tools/build-worldgen.ps1 -OutputDirectory $out
 

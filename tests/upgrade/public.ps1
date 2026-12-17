@@ -1,13 +1,15 @@
 #Requires -Version 7.3
 # Optional offline release check. The caller supplies all ten published files.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Directory)
+param(
+    [Parameter(Mandatory)][string]$Directory,
+    [ValidateSet('Auto','1.49.0','1.49.1')][string]$BaselineVersion='Auto'
+)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $check=Join-Path $root 'tools/test-release-baseline.ps1'
-$version='1.49.0'
-& $check -CandidateDirectory $Directory -Published -BaselineVersion $version
-$record=Get-Content -Raw -LiteralPath "$root/tests/fixtures/releases/$version.json" | ConvertFrom-Json -AsHashtable
+$record=& $check -CandidateDirectory $Directory -Published -BaselineVersion $BaselineVersion -PassThru
+$version=$record.version
 $files=$record.candidate + $record.extras
 $scratch=[IO.Directory]::CreateTempSubdirectory('aw-pins-').FullName
 try {

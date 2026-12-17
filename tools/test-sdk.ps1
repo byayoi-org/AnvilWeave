@@ -34,6 +34,10 @@ try {
     & (Join-Path $PSScriptRoot 'build-sdk.ps1') -OutputDirectory $work | Out-Null
     $archive = Get-ChildItem -LiteralPath $work -File -Filter 'anvilweave-sdk-*.zip'
     [IO.Compression.ZipFile]::ExtractToDirectory($archive.FullName,$work)
+    foreach ($example in 'example','batch-example') {
+        & $exe @prefix "$work/anvilweave-sdk/military/$example.lua"
+        if ($LASTEXITCODE -ne 0) { throw "Failed military SDK example $example" }
+    }
     $player = Get-ChildItem -LiteralPath $work -File -Filter 'anvilweave-plugins-*.zip'
     [IO.Compression.ZipFile]::ExtractToDirectory($player.FullName,$work)
     $viewer = Join-Path $work 'anvilweave-plugins/AnvilPlugins.ps1'
