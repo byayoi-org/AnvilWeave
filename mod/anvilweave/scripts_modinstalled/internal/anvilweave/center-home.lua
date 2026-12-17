@@ -1,6 +1,7 @@
 -- First screen only. Detailed pages keep their native widgets, IDs and inputs.
 --@ module=true
 local host=reqscript('internal/anvilweave/host-ui')
+local clock=reqscript('internal/anvilweave/host-time')
 local widgets=host.widgets()
 local model=reqscript('internal/anvilweave/center-index')
 local glyphs=reqscript('internal/anvilweave/glyphs')
@@ -14,6 +15,8 @@ local names={
     registered={'Registered','已登记','已登記'}, blocked={'Blocked','受阻','受阻'},
     warnings={'Warnings','警告','警告'}, locked={'Load a fortress first','请先载入要塞','請先載入要塞'},
     extension={'Mod tab','模组页面','模組頁面'},
+    launcher={'Toolbar icon','工具栏图标','工具列圖示'},
+    help_launcher={'Show icon and blocked badge','显示铁砧和受阻红点','顯示鐵砧與受阻紅點'},
     mods={'Registered mods','已登记模组','已登記模組'},
     settings={'Fortress settings','要塞设置','要塞設定'}, buffs={'Attribute effects','属性效果','屬性效果'},
     features={'Feature switches','功能开关','功能開關'}, runtime={'Shared resources','资源占用','資源占用'},
@@ -74,6 +77,7 @@ local names={
     help_work={'Check scheduled work','查看后台任务状态','檢視背景工作狀態'},
 }
 local aliases={
+    launcher='icon anvil toolbar badge tubiao tie zhen hongdian',
     mods='zhuce dengji mods version',diagnostics='yilai zhenduan jiancha chongtu conflict missing',
     settings='shezhi peizhi config options',panels='mianban controls sliders',features='kaiguan',
     languages='yuyan fanyi locale',notifications='tongzhi',hotkeys='kuaijiejian keys',buffs='shuxing',
@@ -237,6 +241,10 @@ end
 function Home:open(row)
     if not row then return end
     if row.locked then self.error='locked';return end
+    if row.page=='launcher' and not row.extension then
+        reqscript('internal/anvilweave/launcher-menu').show()
+        return
+    end
     self.parent_view:refresh(row.page,row.owner,row.key)
 end
 
@@ -277,6 +285,20 @@ function Home:hit(x,y,box)
     end
 end
 
+local function focus_search(self,query)
+    self.state.query=query or ''
+    self.caret_since=nil
+end
+
+-- Start each focus or edit on the visible half of the cycle. Use real time
+-- even while paused and leave a steady caret on hosts without a clock.
+local function show_caret(self)
+    local ok,now=pcall(clock.milliseconds)
+    if not ok or type(now)~='number' then return true end
+    self.caret_since=self.caret_since or now
+    return (now-self.caret_since)%4294967296%1000<550
+end
+
 function Home:onInput(keys)
     if Home.super.onInput(self,keys) then return true end
     local box=self:geometry()
@@ -284,10 +306,11 @@ function Home:onInput(keys)
     if (q or self.state.status) and (keys.LEAVESCREEN or keys._MOUSE_R) then
         self:back()
     elseif keys.CUSTOM_CTRL_R then self:reload()
+    elseif keys.CUSTOM_CTRL_I and self.info.loaded then reqscript('internal/anvilweave/launcher-menu').show()
     elseif keys.CUSTOM_CTRL_L then self:changeLanguage()
     elseif keys.CUSTOM_CTRL_D then self:changeLanguage(true)
     elseif not box then return false
-    elseif keys.CUSTOM_CTRL_F or not q and keys._STRING==47 then self.state.query=q or ''
+    elseif keys.CUSTOM_CTRL_F or not q and keys._STRING==47 then focus_search(self,q)
     elseif keys.CUSTOM_CTRL_1 then self:showStatus(1)
     elseif keys.CUSTOM_CTRL_2 then self:showStatus(2)
     elseif keys.CUSTOM_CTRL_3 then self:showStatus(3)
@@ -306,7 +329,7 @@ function Home:onInput(keys)
         local byte=keys._STRING
         if byte==0 then q=q:sub(1,-2)
         elseif byte>=32 and byte<127 and #q<64 then q=q..string.char(byte) end
-        self.state.query=q
+        focus_search(self,q)
         self.state.matches=nil
         self:rebuild()
     elseif keys._MOUSE_L then
@@ -316,8 +339,8 @@ function Home:onInput(keys)
         elseif area=='group' then self:selectGroup(i)
         elseif area=='meter' then self:showStatus(i)
         elseif area=='search' then
-            if q then self:back() else self.state.query='' end
-        elseif area=='field' then return true
+            if q then self:back() else focus_search(self) end
+        elseif area=='field' then focus_search(self,q)
         elseif area=='row' then self:select(i);self:open(self.rows[i])
         elseif area=='scroll' then self:select(i)
         elseif area=='up' then self:select(self.index-1)
@@ -370,5 +393,9 @@ function Home:onRenderBody(dc)
     end
     local x,y=self:getMousePos()
     local hover,num=self:hit(x,y,box)
+    if box.searching then box.caret=show_caret(self) end
     art.paint(self,dc,box,hover,num,label,text,names,glyphs)
 end
+
+-- Use the same translated page names and text metrics in the detail view.
+captions,drawText=names,text

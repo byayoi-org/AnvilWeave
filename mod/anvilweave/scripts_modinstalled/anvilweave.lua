@@ -2,7 +2,7 @@
 --@ module=true
 local host_api=reqscript('internal/anvilweave/hosts')
 
-VERSION = '1.54.0'
+VERSION = '1.54.1'
 API = 1
 BUFF_API = 1
 REGISTRY_API = 1
@@ -344,6 +344,15 @@ if not command or command == 'status' then
     runtime.status()
 elseif command == 'ui' then
     show(id, key, id=='panels' and value or nil)
+elseif command=='icon' then
+    if key or (id and id~='show' and id~='hide') then qerror('Usage: anvilweave icon [show|hide]') end
+    if not runtime.ready() then qerror('Load a fortress first.') end
+    if not id then
+        reqscript('internal/anvilweave/launcher-menu').show()
+    else
+        local ok,err=reqscript('internal/anvilweave/launcher').set('shown',id=='show')
+        if not ok then qerror(err) end
+    end
 elseif command=='world' then
     if id then qerror('Usage: anvilweave world') end
     if not runtime.ready() then qerror('Load a fortress first.') end

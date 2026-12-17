@@ -151,13 +151,18 @@ local function painter(w,h,cells)
             for y=y1,y2 do for x=x1,x2 do cells[y*w+x]=pen.tile end end
         end
     end
-    function dc:string(s)
+    function dc:string(s,pen)
         assert(self.x+#s<=w and not s:find('[\128-\255]'),'unclipped or non-native text')
         self.chars[#self.chars+1]=s
+        if cells and cells.header and self.y==0 then
+            for i=1,#s do cells.header[self.x+i-1]=s:sub(i,i) end
+            if s=='|' then assert(pen==COLOR_YELLOW) end
+        end
     end
-    function dc:tile(_,pos)
+    function dc:tile(ch,pos)
         assert(pos>0 and self.x<w)
         if cells then cells[self.y*w+self.x]=pos end
+        if cells and cells.header and self.y==0 then cells.header[self.x]=string.char(ch) end
         self.tiles=self.tiles+1
         self.x=self.x+1
     end
@@ -325,6 +330,13 @@ local function type_keys(s)
 end
 magnifier()
 assert(h:geometry().searching and not h:geometry().results)
+do
+    -- Without a real-time clock or textures the insertion point stays on.
+    local cells={header={}}
+    paint(66,25,cells)
+    local b=h:geometry()
+    assert(table.concat(cells.header,'',b.field+1,b.find-1)=='|Search mods and tools')
+end
 type_keys('TOOLKIT')
 assert(h:geometry().results)
 assert(#h.rows==1 and h.rows[1].page=='alpha/tools')
@@ -444,6 +456,30 @@ local function sprite_at(cells,w,x,y,rows)
     end
 end
 local hub=assert(atlas.hub)
+local function check_search(w,height,visible)
+    local cells={header={}}
+    paint(w,height,cells)
+    local b=h:geometry()
+    local tail=h.state.query:sub(-(b.find-b.field-2))
+    local caret=b.field+1+#tail
+    for j=1,2 do
+        assert(cells[(j-1)*w+caret]==hub.field[j][visible and 3 or 2])
+    end
+    if #tail>0 then
+        assert(table.concat(cells.header,'',b.field+1,caret-1)==tail)
+    elseif h.state.lang=='en' then
+        assert(table.concat(cells.header,'',caret+1,caret+21)=='Search mods and tools')
+    else
+        local x=caret+1
+        for _,g in ipairs(h.labels.search) do
+            for i,tile in ipairs(g.tiles) do
+                assert(cells[x+(i-1)%g.width+(i>g.width and w or 0)]==tile)
+            end
+            x=x+g.width
+        end
+        assert(x<=b.find)
+    end
+end
 do
     local cells={}
     local rect={x1=2,y1=1,x2=101,y2=40}
@@ -487,6 +523,8 @@ do
     sprite_at(fallback,90,87,0,atlas.close)
     atlas.hub=hub
 end
+local now=0xfffffff0
+dfhack.getTickCount=function() return now end
 for lang=1,3 do
     local counters_visible=false
     for _,dims in ipairs{{46,17},{53,20},{65,25},{66,25},{67,25},{68,26},{69,26},
@@ -528,9 +566,15 @@ for lang=1,3 do
         if w==90 then assert(expanded.field==57) end
         assert(not counters_visible or #expanded.meters==3,'growing the window hid the counters')
         counters_visible=#expanded.meters==3
-        paint(w,height)
+        check_search(w,height,true)
+        now=(now+600)%4294967296
+        check_search(w,height,false)
+        click(expanded.field,1)
+        check_search(w,height,true)
+        now=now+600
+        check_search(w,height,false)
         type_keys('helper')
-        paint(w,height)
+        check_search(w,height,true)
         assert(h:geometry().results and #h.rows>0)
         click(b.find+1,1)
         assert(not h:geometry().searching and h.state.group==6)
@@ -538,19 +582,22 @@ for lang=1,3 do
     end
     press('CUSTOM_CTRL_L')
 end
+dfhack.getTickCount=nil
 -- Resize through the compact breakpoint while typing. No hidden counter
 -- may intercept the field, and closing it restores the rightmost shortcut.
 paint(90,34)
 magnifier()
-type_keys(string.rep('x',64))
+local long_query=string.rep('x',60)..'TAIL'
+type_keys(long_query)
 for _,w in ipairs{46,90,155,90} do
     local cells={}
     paint(w,34,cells)
     local b=h:geometry()
     check_header(b)
+    check_search(w,34,true)
     sprite_at(cells,w,b.close+(b.native and 1 or 0),0,hub.close)
     click(b.find-1,1)
-    assert(h.state.query==string.rep('x',64))
+    assert(h.state.query==long_query)
 end
 magnifier()
 local last=h:geometry().find-1
@@ -581,6 +628,57 @@ select_row('mods')
 press('SELECT')
 local d=detail('mods')
 assert(d.atlas==atlas)
+do
+    local v=d.subviews
+    assert(d.skin and not v.heading.visible and not v.heading_line.visible)
+    assert(d.counts[1]==h.info.registered and d.counts[2]==h.info.blocked and d.counts[3]==h.info.warnings)
+    local items=reqscript('internal/anvilweave/catalog').content(d.pages[d.page])
+    assert(#items==d.counts[1]+1)
+    local list,tab=v.list,v.tabs
+    list.choices,list.page_top,list.page_size={},1,#items
+    list.frame_body={width=30,height=#items*4}
+    list.getIdxUnderMouse=function() return 2 end
+    for i,item in ipairs(items) do
+        list.choices[i]={item=item}
+        if item.id=='anvilweave' then list.selected=i end
+    end
+    v.refresh.visible=true -- the mock does not inherit DFHack's default
+    d:describe(items[assert(list.selected)])
+    assert(v.mod_report.visible and not v.detail.visible and #v.mod_report.text>0)
+    local cells={}
+    list:onRenderBody(painter(30,list.frame_body.height,cells))
+    assert(cells[(list.selected-1)*4*30]==hub.chosen[1][1])
+    for _,width in ipairs{66,90,140} do
+        d.frame_body={width=width,height=34}
+        d:postComputeFrame(d.frame_body)
+        local tiles={}
+        d:onRenderBody(painter(width,34,tiles))
+        assert(tiles[2*width]==hub.rule[1][1] and tiles[6*width+30]==hub.rail[1][1])
+        assert(tiles[d.bar*width]==hub.rule[1][1])
+        tab.frame_body={width=width-20,height=2}
+        tab:onRenderBody(painter(width-20,2))
+        for _,key in ipairs{v.refresh,v.diagnose,v.home_link,v.exit} do
+            local f=key.frame
+            assert(key.visible and f.l+f.w<=width and f.h==2)
+            key.frame_body={width=f.w,height=f.h}
+            key:onRenderBody(painter(f.w,f.h))
+        end
+    end
+    tab.x=tab.frame_body.width-2
+    assert(tab:onInput{_MOUSE_L=true} and d.page==2)
+    assert(d.item.owner=='alpha' and d.item.setting=='enabled')
+    d:describe(d.item)
+    assert(v.mod_report.visible and v.action.visible and v.reset.visible and v.reset_all.visible)
+    assert(not v.home_link.visible and not v.next_tab.visible)
+    assert(v.action.frame.l<v.refresh.frame.l and v.refresh.frame.l<v.reset.frame.l
+        and v.reset.frame.l<v.reset_all.frame.l)
+    assert(tab:onInput{CUSTOM_CTRL_Y=true} and d.page==1)
+    tab.x=tab.frame_body.width-22
+    assert(tab:onInput{_MOUSE_L=true} and d.page==#d.pages)
+    assert(tab:onInput{CUSTOM_CTRL_T=true} and d.page==1)
+    d:describe(d.item)
+    assert(not v.reset.visible and not v.reset_all.visible and v.diagnose.visible)
+end
 local backtab=d.subviews.back_button
 backtab.x,backtab.y=1,1
 assert(backtab:onInput{_MOUSE_L=true})

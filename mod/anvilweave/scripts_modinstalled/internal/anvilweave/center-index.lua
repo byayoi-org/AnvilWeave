@@ -126,6 +126,7 @@ function snapshot()
         end)
         for _,row in ipairs(settings.rows) do custom.rows[#custom.rows+1]=row end
         settings.rows=custom.rows
+        add(settings,'launcher')
     end
     return info
 end

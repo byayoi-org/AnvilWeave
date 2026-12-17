@@ -16,6 +16,10 @@ AW 将模组开发中常用的底层功能整合到一起，让不同模组能�
 
 支持已有存档，无需重新生成世界。
 
+**打开 AW 管理中心**
+
+载入要塞后，按 **Ctrl + Shift + D** 打开 DFHack 启动器，输入 **gui/anvilweave** 并按 Enter，即可检查模组依赖、查看警告和调整设置。
+
 **对于模组作者**
 
 AW 提供统一的事件系统、数据存储、资源协调、依赖管理、界面交互、模组间通信以及宿主兼容性支持等基础功能。
@@ -52,6 +56,10 @@ AW 將模組開發中常用的底層功能整合在一起，讓不同模組能�
 
 支援現有存檔，無須重新生成世界。
 
+**開啟 AW 管理中心**
+
+載入要塞後，按 **Ctrl + Shift + D** 開啟 DFHack 啟動器，輸入 **gui/anvilweave** 並按 Enter，即可檢查模組相依性、查看警告和調整設定。
+
 **對於模組作者**
 
 AW 提供統一的事件系統、資料儲存、資源協調、相依性管理、介面互動、模組間通訊以及宿主相容性支援等基礎功能。
@@ -87,6 +95,10 @@ AW gives mods a common set of APIs for tasks that many authors would otherwise h
 Install DFHack, subscribe to AnvilWeave and restart the game. You only need one copy of AW, no matter how many of your mods depend on it.
 
 It works with existing saves. You can keep playing in your current world.
+
+**Open the AW mod manager**
+
+After loading your fortress, press **Ctrl + Shift + D** to open the DFHack launcher. Type **gui/anvilweave** and press Enter to check dependencies, review warnings and adjust mod settings.
 
 **For mod authors**
 

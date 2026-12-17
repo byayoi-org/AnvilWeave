@@ -12,15 +12,15 @@
 
 AnvilWeave 让多个 Mod 共用事件监听、定时器、配置界面和存档数据。作者也可以用它叠加单位属性效果、查询物品与建筑、追踪工坊生产。已在 Windows 的 DF 53.17 上分别使用 DFHack 53.17-r1 和 53.17-r2 测试。
 
-**[下载 1.54.0（9073）](https://github.com/byayoi-org/AnvilWeave/releases/tag/v1.54.0)** · [安装与升级](#下载安装-1540) · [English quick start](mod/anvilweave/README.md#english-quick-start)
+**[下载 1.54.1（9075）](https://github.com/byayoi-org/AnvilWeave/releases/tag/v1.54.1)** · [安装与升级](#下载安装-1541) · [English quick start](mod/anvilweave/README.md#english-quick-start)
 
-**升级到 1.54.0**　先备份存档并关闭游戏。工坊订阅者等 Steam 下载完成后重启。手动安装时替换旧核心，只保留一份。运行 `anvilweave doctor` 确认版本和依赖。API 1 保持兼容，普通模组可离线使用，联网默认关闭。
+**升级到 1.54.1**　先备份存档并关闭游戏。工坊订阅者等 Steam 下载完成后重启。手动安装时替换旧核心，只保留一份。运行 `anvilweave doctor` 确认版本和依赖。API 1 保持兼容，普通模组可离线使用，联网默认关闭。
 
-**1.54.0 for players**　Back up your saves and restart after updating. Keep one copy of AW. Open `gui/anvilweave` to check blocked mods, search for settings and review warnings. Press Ctrl-L to switch the home screen language. API 1 is retained. Networking is opt-in.
+**1.54.1 for players**　Back up your saves and restart after updating. Keep one copy of AW. Left-click the anvil next to DFHack or run `gui/anvilweave` to open the manager. Right-click the anvil for icon and badge settings. Press Ctrl-L to switch the home screen language. API 1 is retained. Networking is opt-in.
 
-## 1.54.0 · 管理中心
+## 1.54.1 · 工具栏与管理中心
 
-在 DFHack 中运行 `gui/anvilweave`。点顶栏的「受阻」排查依赖，或从「模组设置」进入各模组提供的面板。点击放大镜或按 Ctrl-F 搜索模组 ID、英文页面名和常用拼音，按 Esc 返回原列表。首页支持英文、简体中文和繁体中文。模组作者可用两行代码添加开关和滑块。见[管理中心使用与接入说明](UI-1.50.0.md)。
+在 DFHack 中运行 `gui/anvilweave`。进入要塞后，也可左键点击 DFHack 右侧的铁砧打开管理中心，右键调整图标和受阻红点。点顶栏的「受阻」排查依赖，或从「模组设置」进入各模组提供的面板。点击放大镜或按 Ctrl-F 搜索模组 ID、英文页面名和常用拼音，按 Esc 返回原列表。首页支持英文、简体中文和繁体中文。模组作者可用两行代码添加开关和滑块。见[管理中心使用与接入说明](UI-1.50.0.md)。
 
 ## 给模组作者 · 小队名册与战备检查
 
@@ -778,17 +778,17 @@ m:listen('anvilweave_demo', 'produced', 'log', function(e) m:log(e.job) end)
 
 使用消息、服务或基本资源申请时声明 `requires={anvilweave='^1.1.0'}`。依赖同步交接回调时使用 `requires={anvilweave='^1.1.1'}`。参见[协作接口参考](mod/anvilweave/README.md#11-跨-mod-协作)和[示例操作](examples/anvilweave-demo/README.md)。使用 1.0.0 的玩家请更新前置库后再启用联动。
 
-## 下载安装 1.54.0
+## 下载安装 1.54.1
 
 **[在 Steam 创意工坊订阅核心库](https://steamcommunity.com/sharedfiles/filedetails/?id=3855339161)**，安装与游戏版本匹配的 DFHack，下载完成后重启游戏。已有手动安装版本时先备份，避免同时加载两份核心库。下方 ZIP 用于手动安装，示例模组独立分发。
 
-[标准版 1.54.0](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.0/anvilweave-1.54.0.zip) · [可选示例 1.54.0](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.0/anvilweave-demo-1.54.0.zip) · [SHA-256 清单](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.0/SHA256SUMS.txt)
+[标准版 1.54.1](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.1/anvilweave-1.54.1.zip) · [可选示例 1.54.1](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.1/anvilweave-demo-1.54.1.zip) · [SHA-256 清单](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.1/SHA256SUMS.txt)
 
-[示例法语包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.0/anvilweave-demo-fr-1.54.0.zip) · [作者 SDK 0.6.8](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.0/anvilweave-sdk-0.6.8.zip) · [可选原生插件管理工具 0.3.0](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.0/anvilweave-plugins-0.3.0.zip)
+[示例法语包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.1/anvilweave-demo-fr-1.54.1.zip) · [作者 SDK 0.6.8](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.1/anvilweave-sdk-0.6.8.zip) · [可选原生插件管理工具 0.3.0](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.1/anvilweave-plugins-0.3.0.zip)
 
-[Windows x64 组件版](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.0/anvilweave-1.54.0-windows-x64.zip) 包含核心库、短音效和可选渲染器。它与工坊标准版二选一。[Worldgen 0.1.2](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.0/anvilweave-worldgen-0.1.2.zip) 是用于新世界语言生成的独立实验，普通玩家无需安装。
+[Windows x64 组件版](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.1/anvilweave-1.54.1-windows-x64.zip) 包含核心库、短音效和可选渲染器。它与工坊标准版二选一。[Worldgen 0.1.2](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.1/anvilweave-worldgen-0.1.2.zip) 是用于新世界语言生成的独立实验，普通玩家无需安装。
 
-[作者试用包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.0/AnvilWeave-1.54.0-author-trial.zip)包含标准核心、SDK、示例与[独立接入任务](AUTHOR-TRIAL.md)。[通信联调包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.0/anvilweave-relay-test-kit-1.54.0.zip)只供开发者在隔离环境中测试，普通玩家无需安装。请勿将[模拟签发服务](relay/README.md)或本地测试目录暴露到公网。
+[作者试用包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.1/AnvilWeave-1.54.1-author-trial.zip)包含标准核心、SDK、示例与[独立接入任务](AUTHOR-TRIAL.md)。[通信联调包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.1/anvilweave-relay-test-kit-1.54.1.zip)只供开发者在隔离环境中测试，普通玩家无需安装。请勿将[模拟签发服务](relay/README.md)或本地测试目录暴露到公网。
 
 **从 0.5 升级请先备份。** 关闭游戏，替换核心库和已安装的示例。执行 `anvilweave doctor` 检查依赖，进入要塞后再检查一次。旧版示例的依赖上限是 `<1.0.0`，只换核心库会使示例被阻止。第三方 Mod 也需要符合各自声明的范围。
 

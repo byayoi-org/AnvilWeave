@@ -54,7 +54,7 @@ local function mods()
         end
         local configurable = runtime.ready() and r.ok and (#r.configKeys>0 or runtime.has_options(r.id))
         items[#items+1] = {id=r.id, owner=r.id, title=r.id, sub=state..'   '..(r.version or '?'),
-            state=state, detail=table.concat(lines,'\n'),
+            state=state, report=r, detail=table.concat(lines,'\n'),
             action=configurable and 'Settings' or state~='READY' and 'Diagnose' or nil}
     end
     return items, ('%d registered     %d blocked     %d warnings'):format(#items,blocked,warnings)

@@ -415,6 +415,19 @@ function diagnose()
     return copy(resolve().rows)
 end
 
+-- Mirror the dashboard's blocked count without copying the graph or
+-- querying native plugins on every toolbar update.
+function has_blocked()
+    local state=resolve()
+    if state.has_blocked==nil then
+        state.has_blocked=false
+        for _,row in ipairs(state.rows) do
+            if row.id~=core and not row.ok then state.has_blocked=true;break end
+        end
+    end
+    return state.has_blocked
+end
+
 function findings(scope)
     local state = resolve()
     local report = {registered=0, blocked=0, warnings=0, dependencies={}}

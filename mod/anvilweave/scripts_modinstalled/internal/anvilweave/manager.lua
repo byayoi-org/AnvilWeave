@@ -17,6 +17,9 @@ local art = reqscript('internal/anvilweave/center-art')
 local DetailButton=defclass(DetailButton,widgets.Widget)
 DetailButton.ATTRS{back=DEFAULT_NIL}
 function DetailButton:onRenderBody(dc)
+    if self.parent_view.skin then
+        return self.parent_view.skin.button(self,dc)
+    end
     art.detailButton(dc,self.parent_view.atlas,self.back,self:getMousePos()~=nil,glyphs)
 end
 function DetailButton:onInput(keys)
@@ -50,12 +53,15 @@ Manager.ATTRS{
 }
 
 function Manager:init()
+    if self.atlas and self.atlas.hub then self.skin=reqscript('internal/anvilweave/center-detail') end
+    local skin=self.skin
+    local hotkey=skin and skin.Key or widgets.HotkeyLabel
     if self.atlas then
         self.frame,self.frame_inset={w=100,h=40},{x=4,y=2}
         self.resize_min={w=76,h=24}
         local back={title='Home',width=4}
         local title=({['zh-cn']='首页',['zh-tw']='首頁'})[self.lang]
-        if title then
+        if title and not skin then
             local ok,idle,selected=pcall(function()
                 return glyphs.prepare(title,'tab'),glyphs.prepare(title,'subactive')
             end)
@@ -63,99 +69,100 @@ function Manager:init()
         end
         self:addviews{
             DetailButton{view_id='back_button',frame={t=0,l=0,w=10,h=2},back=back},
-            DetailButton{view_id='close_button',frame={t=0,r=0,w=5,h=3}},
+            DetailButton{view_id='close_button',frame={t=0,r=0,w=skin and 4 or 5,h=skin and 2 or 3}},
         }
     end
     local labels = {}
     for i,p in ipairs(self.pages) do labels[i] = clip(p.title, 20) end
     self:addviews{
+        skin and skin.Header{view_id='tabs',frame={t=0,l=10,r=10,h=2}} or
         widgets.TabBar{view_id='tabs', frame={t=0,l=self.atlas and 11 or 0,r=self.atlas and 5 or 0}, labels=labels, wrap=false,
             get_cur_page=function() return self.page end, on_select=self:callback('selectPage')},
-        widgets.Label{view_id='heading', frame={t=3,l=1,r=1,h=2},auto_height=false,text=' ',text_pen=COLOR_LIGHTCYAN},
+        widgets.Label{view_id='heading', frame={t=3,l=1,r=1,h=2},visible=not skin,auto_height=false,text=' ',text_pen=COLOR_LIGHTCYAN},
         widgets.Divider{view_id='heading_line',frame={t=4,h=1}},
-        widgets.List{view_id='list', frame={t=5,l=1,w=29,b=5}, row_height=3,
-            cursor_pen={fg=COLOR_BLACK,bg=self.atlas and COLOR_YELLOW or COLOR_LIGHTCYAN}, text_pen=COLOR_WHITE,
+        widgets.List{view_id='list', frame={t=skin and 6 or 5,l=skin and 0 or 1,w=skin and 30 or 29,b=5}, row_height=3,
+            cursor_pen=skin and {fg=COLOR_YELLOW} or {fg=COLOR_BLACK,bg=self.atlas and COLOR_YELLOW or COLOR_LIGHTCYAN}, text_pen=COLOR_WHITE,
             on_select=function(_, row) self:describe(row and row.item) end,
             on_double_click=self:callback('submit')},
-        widgets.Divider{frame={t=5,l=30,w=1,b=5}, interior=true},
-        widgets.Label{view_id='title', frame={t=5,l=32,r=1}, text=' ', text_pen=COLOR_YELLOW},
-        widgets.WrappedLabel{view_id='detail', frame={t=7,l=32,r=0,b=5}, auto_height=false,
+        widgets.Divider{frame={t=5,l=30,w=1,b=5}, interior=true,visible=not skin},
+        widgets.Label{view_id='title', frame={t=skin and 6 or 5,l=32,r=1,h=skin and 2 or 1}, auto_height=not skin,text=' ', text_pen=COLOR_YELLOW},
+        widgets.WrappedLabel{view_id='detail', frame={t=skin and 9 or 7,l=skin and 34 or 32,r=0,b=5}, auto_height=false,
             text_pen=COLOR_WHITE, scroll_keys={}, text_to_wrap=''},
-        Translation{view_id='translation',frame={t=7,l=32,r=1,b=5}},
-        panelview.Preview{view_id='control',frame={t=5,l=32,r=1,b=5},visible=false,
+        Translation{view_id='translation',frame={t=skin and 9 or 7,l=skin and 34 or 32,r=1,b=5}},
+        panelview.Preview{view_id='control',frame={t=skin and 6 or 5,l=32,r=1,b=5},visible=false,
             submit=self:callback('submit'),
             change=function(item,value) panelview.change(self,item,value) end},
-        widgets.Divider{frame={b=4,h=1}},
-        widgets.Label{view_id='message',frame={b=3,l=1,r=15}, text=' ', text_pen=COLOR_GREY},
-        widgets.HotkeyLabel{view_id='unread',frame={b=2,l=1,w=16},key='CUSTOM_CTRL_U',
+        widgets.Divider{frame={b=4,h=1},visible=not skin},
+        widgets.Label{view_id='message',frame=skin and {t=3,l=1,r=1} or {b=3,l=1,r=15}, text=' ', text_pen=COLOR_GREY},
+        hotkey{view_id='unread',frame={b=2,l=1,w=16},key='CUSTOM_CTRL_U',
             label='Unread',visible=false,on_activate=function()
                 self.unread_only=not self.unread_only
                 self:selectPage(self.page)
             end},
-        widgets.HotkeyLabel{view_id='read',frame={b=2,l=17,w=17},key='CUSTOM_CTRL_E',
+        hotkey{view_id='read',frame={b=2,l=17,w=17},key='CUSTOM_CTRL_E',
             label='Mark read',visible=false,on_activate=function()
                 if self.item and self.item.notification then self:markRead(self.item) end
             end},
-        widgets.HotkeyLabel{view_id='category',frame={b=2,l=34,w=17},key='CUSTOM_CTRL_J',
+        hotkey{view_id='category',frame={b=2,l=34,w=17},key='CUSTOM_CTRL_J',
             label='Category',visible=false,on_activate=function()
                 if self.category then self.category=nil
                 elseif self.item and self.item.notification then self.category=self.item.notification.category
                 else return end
                 self:selectPage(self.page,nil,self.item and self.item.id)
             end},
-        widgets.HotkeyLabel{view_id='mute',frame={b=2,l=51,w=16},key='CUSTOM_CTRL_H',
+        hotkey{view_id='mute',frame={b=2,l=51,w=16},key='CUSTOM_CTRL_H',
             label='Mute mod',visible=false,on_activate=function()
                 local item=self.item
                 if not item or not item.notification then return end
                 runtime.mute_notifications(item.owner,not item.notification.muted)
                 self:selectPage(self.page,nil,item.id)
             end},
-        widgets.HotkeyLabel{view_id='skills',frame={b=2,r=45,w=15},key='CUSTOM_CTRL_S',
+        hotkey{view_id='skills',frame={b=2,r=45,w=15},key='CUSTOM_CTRL_S',
             label='Skills',visible=false,on_activate=function()
                 if not self.item or not self.item.citizen_id then return end
                 self.scope,self.query={skills=self.item.citizen_id},nil
                 self:selectPage(self.page)
             end},
-        widgets.HotkeyLabel{view_id='personality',frame={b=3,r=45,w=15},key='CUSTOM_CTRL_K',
+        hotkey{view_id='personality',frame={b=3,r=45,w=15},key='CUSTOM_CTRL_K',
             label='Traits',visible=false,on_activate=function()
                 if not self.item or not self.item.citizen_id then return end
                 self.scope,self.query={personality=self.item.citizen_id},nil
                 self:selectPage(self.page)
             end},
-        widgets.HotkeyLabel{view_id='needs',frame={b=3,r=30,w=15},key='CUSTOM_CTRL_N',
+        hotkey{view_id='needs',frame={b=3,r=30,w=15},key='CUSTOM_CTRL_N',
             label='Needs',visible=false,on_activate=function()
                 if not self.item or not self.item.citizen_id then return end
                 self.scope,self.query={needs=self.item.citizen_id},nil
                 self:selectPage(self.page)
             end},
-        widgets.HotkeyLabel{view_id='nearby',frame={b=3,r=14,w=16},key='CUSTOM_CTRL_P',
+        hotkey{view_id='nearby',frame={b=3,r=14,w=16},key='CUSTOM_CTRL_P',
             label='Nearby',visible=false,on_activate=function()
                 if not self.item or not self.item.citizen_id then return end
                 self.scope,self.query={nearby=self.item.citizen_id},nil
                 self:selectPage(self.page)
             end},
-        widgets.HotkeyLabel{frame={b=3,r=0,w=13},key='CUSTOM_CTRL_F',
+        hotkey{view_id='find',frame=skin and {t=0,r=4,w=6,h=2} or {b=3,r=0,w=13},key='CUSTOM_CTRL_F',
             label='Find',on_activate=self:callback('find')},
-        widgets.HotkeyLabel{view_id='home_link',frame={b=3,r=14,w=15},key='CUSTOM_CTRL_O',
+        hotkey{view_id='home_link',frame={b=3,r=14,w=15},key='CUSTOM_CTRL_O',
             label='Home',on_activate=function() self.parent_view:refresh('home') end},
-        widgets.HotkeyLabel{view_id='debug_mode',frame={b=2,l=1,w=15},key='CUSTOM_CTRL_J',
+        hotkey{view_id='debug_mode',frame={b=2,l=1,w=15},key='CUSTOM_CTRL_J',
             label='View',visible=false,on_activate=function()
                 self.debug_mode=reqscript('internal/anvilweave/debugview').next_mode(self.debug_mode)
                 self:selectPage(self.page)
             end},
-        widgets.HotkeyLabel{view_id='debug_trace',frame={b=2,l=17,w=16},key='CUSTOM_CTRL_H',
+        hotkey{view_id='debug_trace',frame={b=2,l=17,w=16},key='CUSTOM_CTRL_H',
             label='Trace',visible=false,on_activate=function()
                 local _,on=runtime.debug_state()
                 runtime.set_trace(not on,not on and self.scope or nil)
                 self:selectPage(self.page)
             end},
-        widgets.HotkeyLabel{view_id='debug_live',frame={b=2,l=34,w=15},key='CUSTOM_CTRL_L',
+        hotkey{view_id='debug_live',frame={b=2,l=34,w=15},key='CUSTOM_CTRL_L',
             label='Freeze',visible=false,on_activate=function()
                 self.frozen=not self.frozen
                 self.subviews.debug_live:setLabel(self.frozen and 'Live' or 'Freeze')
                 if not self.frozen then self:selectPage(self.page) end
             end},
-        widgets.HotkeyLabel{view_id='debug_save',frame={b=2,l=50,w=16},key='CUSTOM_CTRL_E',
+        hotkey{view_id='debug_save',frame={b=2,l=50,w=16},key='CUSTOM_CTRL_E',
             label='Export',visible=false,on_activate=function()
                 local scope=self.scope
                 editor.confirmReport(scope,function()
@@ -166,60 +173,60 @@ function Manager:init()
                     end)
                 end)
             end},
-        widgets.HotkeyLabel{view_id='pack_priority',frame={b=2,l=1,w=16},key='CUSTOM_CTRL_H',
+        hotkey{view_id='pack_priority',frame={b=2,l=1,w=16},key='CUSTOM_CTRL_H',
             label='Priority',visible=false,on_activate=function()
                 self:guard(function() packview.priority(self,self.item) end)
             end},
-        widgets.HotkeyLabel{view_id='pack_filter',frame={b=2,l=18,w=16},key='CUSTOM_CTRL_E',
+        hotkey{view_id='pack_filter',frame={b=2,l=18,w=16},key='CUSTOM_CTRL_E',
             label='Contents',visible=false,on_activate=function()
                 self.parent_view:refresh('packs',self.item.pack)
             end},
-        widgets.HotkeyLabel{view_id='pack_preview',frame={b=2,l=1,w=18},key='CUSTOM_CTRL_P',
+        hotkey{view_id='pack_preview',frame={b=2,l=1,w=18},key='CUSTOM_CTRL_P',
             label='Preview',visible=false,on_activate=function()
                 self:guard(function() self:previewPack() end)
             end},
-        widgets.HotkeyLabel{view_id='pack_defaults',frame={b=2,l=35,w=25},key='CUSTOM_CTRL_D',
+        hotkey{view_id='pack_defaults',frame={b=2,l=35,w=25},key='CUSTOM_CTRL_D',
             label='Reset all packs',visible=false,on_activate=function()
                 self:guard(function() packview.reset(self,self.item) end)
             end},
-        widgets.HotkeyLabel{view_id='panel_prev',frame={b=2,l=1,w=16},key='CUSTOM_CTRL_P',
+        hotkey{view_id='panel_prev',frame={b=2,l=1,w=16},key='CUSTOM_CTRL_P',
             label='Previous',visible=false,on_activate=function() panelview.move(self,-1) end},
-        widgets.HotkeyLabel{view_id='panel_next',frame={b=2,l=18,w=15},key='CUSTOM_CTRL_N',
+        hotkey{view_id='panel_next',frame={b=2,l=18,w=15},key='CUSTOM_CTRL_N',
             label='Next',visible=false,on_activate=function() panelview.move(self,1) end},
-        widgets.HotkeyLabel{view_id='panel_group',frame={b=2,l=34,w=16},key='CUSTOM_CTRL_J',
+        hotkey{view_id='panel_group',frame={b=2,l=34,w=16},key='CUSTOM_CTRL_J',
             label='Group',visible=false,on_activate=function() panelview.filter(self) end},
-        widgets.HotkeyLabel{view_id='panel_reset',frame={b=2,l=34,w=17},key='CUSTOM_CTRL_D',
+        hotkey{view_id='panel_reset',frame={b=2,l=34,w=17},key='CUSTOM_CTRL_D',
             label='Default',visible=false,on_activate=function()
                 if self.item and self.item.field then panelview.change(self,self.item,nil,true) end
             end},
-        widgets.HotkeyLabel{view_id='action',frame={b=1,l=1,w=16},key='SELECT',
+        hotkey{view_id='action',frame={b=1,l=1,w=16},key='SELECT',
             label='Open',on_activate=self:callback('submit')},
-        widgets.HotkeyLabel{frame={b=1,l=18,w=16},key='CUSTOM_CTRL_R',
+        hotkey{view_id='refresh',frame={b=1,l=18,w=16},key='CUSTOM_CTRL_R',
             label='Refresh',on_activate=function()
                 if self.pages[self.page].id=='hotkeys' and runtime.ready() then runtime.hotkeys(nil,true) end
                 self.parent_view:refresh()
             end},
-        widgets.HotkeyLabel{view_id='restore_key',frame={b=2,l=1,w=17},key='CUSTOM_CTRL_D',
+        hotkey{view_id='restore_key',frame={b=2,l=1,w=17},key='CUSTOM_CTRL_D',
             label='Default',visible=false,on_activate=function()
                 self:guard(function() self:bind(self.item,'default') end)
             end},
-        widgets.HotkeyLabel{view_id='disable_key',frame={b=2,l=18,w=17},key='CUSTOM_CTRL_X',
+        hotkey{view_id='disable_key',frame={b=2,l=18,w=17},key='CUSTOM_CTRL_X',
             label='Disable',visible=false,on_activate=function()
                 self:guard(function() self:bind(self.item,'off') end)
             end},
-        widgets.HotkeyLabel{view_id='reset',frame={b=1,l=34,w=14},key='CUSTOM_CTRL_D',
+        hotkey{view_id='reset',frame={b=1,l=34,w=14},key='CUSTOM_CTRL_D',
             label='Reset',on_activate=function() self:reset(false) end},
-        widgets.HotkeyLabel{view_id='reset_all',frame={b=1,l=48,w=18},key='CUSTOM_CTRL_X',
+        hotkey{view_id='reset_all',frame={b=1,l=48,w=18},key='CUSTOM_CTRL_X',
             label='Reset mod',on_activate=function() self:reset(true) end},
-        widgets.HotkeyLabel{view_id='next_tab',frame={b=1,l=36,w=16},key='CUSTOM_CTRL_T',
+        hotkey{view_id='next_tab',frame={b=1,l=36,w=16},key='CUSTOM_CTRL_T',
             label='Next',on_activate=function() self:selectPage(self.page % #self.pages + 1) end},
-        widgets.HotkeyLabel{view_id='memory',frame={b=1,l=52,w=16},key='CUSTOM_CTRL_M',
+        hotkey{view_id='memory',frame={b=1,l=52,w=16},key='CUSTOM_CTRL_M',
             label='Memories',visible=false,on_activate=function()
                 if not self.item or not self.item.citizen_id then return end
                 self.scope,self.query={memory=self.item.citizen_id},nil
                 self:selectPage(self.page)
             end},
-        widgets.HotkeyLabel{view_id='diagnose',frame={b=1,l=52,w=14},key='CUSTOM_CTRL_G',
+        hotkey{view_id='diagnose',frame={b=1,l=52,w=14},key='CUSTOM_CTRL_G',
             label='Check',on_activate=function()
                 local page = self.pages[self.page].id
                 if page=='panels' then panelview.back(self);return end
@@ -235,11 +242,25 @@ function Manager:init()
                 self.parent_view:refresh(stats and 'performance' or 'diagnostics',id)
             end},
     }
+    if skin then skin.install(self) end
+end
+
+function Manager:postComputeFrame(body)
+    if self.skin then self.skin.arrange(self,body) end
+end
+
+function Manager:onRenderBody(dc)
+    if self.skin then self.skin.paint(self,dc) end
 end
 
 function Manager:message(text, pen)
     local v = self.subviews.message
     v.text_pen = pen or COLOR_GREY
+    if self.skin then
+        v.visible=text~=''
+        v:setText(clip(text,self.frame_body.width-3))
+        return
+    end
     v:setText(clip(text, self.frame_body.width-(self.subviews.nearby.visible and 62 or 31)))
 end
 
@@ -323,7 +344,7 @@ function Manager:describe(item)
             v.translation.line=line
             -- Use the original UTF-8 message above the existing metadata.
             local text=v.detail.text_to_wrap:match('^[^\n]*\n\n(.*)$') or ''
-            local rows=glyphs.height(line,self.frame_body.width-33)
+            local rows=glyphs.height(line,self.frame_body.width-(self.skin and 35 or 33))
             v.detail.text_to_wrap=string.rep('\n',rows+1)..text
         end
     end
@@ -367,7 +388,12 @@ function Manager:describe(item)
     v.diagnose.visible = page=='mods' or page=='runtime' or self.scope~=nil
     v.diagnose:setLabel(page=='mods' and 'Check' or page=='runtime' and 'Stats' or page=='behavior' and 'Back' or 'All')
     if panel and panel.list then v.diagnose:setLabel('Back') end
-    self:message(v.nearby.visible and 'Esc Close' or 'Ctrl-T / Ctrl-Y  Switch tabs     Esc  Close')
+    if self.skin then
+        self:message('')
+        self.skin.describe(self)
+    else
+        self:message(v.nearby.visible and 'Esc Close' or 'Ctrl-T / Ctrl-Y  Switch tabs     Esc  Close')
+    end
 end
 
 function Manager:find()
@@ -433,13 +459,17 @@ function Manager:selectPage(index, owner, selected, key)
         choices = {}
         self.empty = 'No entry for '..owner..'. Check Mods or press Ctrl-R to show all.'
     end
-    self.subviews.tabs:scrollTabIntoView(index)
-    local width=self.frame_body.width-3
-    local nav=self.parent_view and self.parent_view.navigation
-    local localized=nav and nav.lang~='en' and
-        reqscript('internal/anvilweave/center-home').heading(nav.lang,page.id,heading,width)
-    if self.subviews.heading_line then self.subviews.heading_line.visible=not localized end
-    self.subviews.heading:setText(localized or clip(heading,width))
+    if self.skin then
+        self.skin.updatePage(self,heading,items)
+    else
+        self.subviews.tabs:scrollTabIntoView(index)
+        local width=self.frame_body.width-3
+        local nav=self.parent_view and self.parent_view.navigation
+        local localized=nav and nav.lang~='en' and
+            reqscript('internal/anvilweave/center-home').heading(nav.lang,page.id,heading,width)
+        if self.subviews.heading_line then self.subviews.heading_line.visible=not localized end
+        self.subviews.heading:setText(localized or clip(heading,width))
+    end
     self.subviews.list:setChoices(choices, position)
     if owner and not found then self:message('No available entry for '..owner, COLOR_YELLOW) end
 end
@@ -588,7 +618,8 @@ end
 -- Rebuild the native tab strip when a provider is added, removed or renamed.
 function Center:refresh(target, owner, key)
     if not self.navigation then
-        self.navigation={lang=reqscript('internal/anvilweave/center-index').preference(),atlas=art.resolve()}
+        self.navigation={lang=reqscript('internal/anvilweave/center-index').preference(),
+            atlas=art.resolve(),version=reqscript('anvilweave').VERSION}
     end
     if target=='home' or not target and self.subviews.home then
         local home=self.subviews.home

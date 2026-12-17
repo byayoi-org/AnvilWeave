@@ -262,7 +262,12 @@ local function build_sheet()
     band('chosen',0xff343039,0xff5acafa)
     band('cursor',0xff242e36,0xff649bcc)
     band('hover',0xff2b2b2b,0xff676562)
-    band('field',0xff141414,0xff5acafa)
+    -- The first two columns form the field. Reuse its spare tile for the
+    -- insertion point so that blinking never uploads another texture.
+    add('field',function(x,y)
+        if x>=17 and x<=18 and y>=3 and y<=20 then return 0xff5acafa end
+        return 0xff141414
+    end)
     add('rule',function(x,y)
         if y==6 then return 0xff484246 end
         return paper
@@ -515,11 +520,19 @@ local function header(self,dc,b,a,hub,bg,hover,num,label,text,names)
     if q then
         local x,width=b.field,b.find-b.field
         local field=hub and band(dc,hub.field,x,0,width) or bg
-        if #q==0 then
-            label(self,dc,x+1,0,'search',COLOR_GREY,width-2,field)
+        local tail=q:sub(-(width-2))
+        local caret=x+1+#tail
+        if #tail==0 then
+            label(self,dc,x+2,0,'search',COLOR_GREY,width-2,field)
         else
-            local n=width-3
-            text(dc,x+1,0,q:sub(-n)..'_',COLOR_WHITE,n+1,field)
+            text(dc,x+1,0,tail,COLOR_WHITE,#tail,field)
+        end
+        if b.caret~=false then
+            if hub then
+                for j=1,2 do dc:seek(caret,j-1):tile(32,hub.field[j][3],white) end
+            else
+                text(dc,caret,0,'|',COLOR_YELLOW,1,field)
+            end
         end
     end
     if hub then
@@ -647,3 +660,6 @@ function paint(self,dc,b,hover,num,label,text,names)
         label(self,dc,x+2+#key,y,name,over and COLOR_YELLOW or COLOR_WHITE,b.actions-2-#key,bg)
     end
 end
+
+-- Shared drawing primitives for the detail pages and quick menu.
+drawSprite,drawBand,drawRule,drawClose=sprite,band,rule,close_button
