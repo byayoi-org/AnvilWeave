@@ -22,7 +22,7 @@ local Controller={}
 Controller.__index=Controller
 function new(registry,ready,open,release,invoke)
     return setmetatable({registry=registry,ready=ready,open=open,release=release,invoke=invoke,
-        rows={},order={},session=0},Controller)
+        rows={},order={},suspended={},session=0},Controller)
 end
 function Controller:idle()
     assert(not self.busy,'cannot change registrations or lifecycle during a lifecycle transition')
@@ -68,16 +68,21 @@ local function retire(self,r,reason)
         if not ok then r.stop_error=err end
     end
 end
-local function failed(self,r,message)
+local function schedule_retry(self,r)
+    if arm(self,r,r.def.rule.delay_ticks or 120,'ticks') then
+        r.status,r.next_reason='retrying','retry'
+        return true
+    end
+    r.last_error=r.last_error..' (retry timer unavailable)'
+    r.failed,r.status=true,'failed'
+end
+local function failed(self,r,message,defer)
     r.last_error=message
     local rule=r.def.rule
     if r.used<(rule.retries or 0) and self.ready() then
-        if arm(self,r,rule.delay_ticks or 120,'ticks') then
-            r.used=r.used+1
-            r.status,r.next_reason='retrying','retry'
-            return
-        end
-        r.last_error=message..' (retry timer unavailable)'
+        if defer then r.rearm=true end
+        if defer or schedule_retry(self,r) then r.used=r.used+1 end
+        return
     end
     r.failed,r.status=true,'failed'
 end
@@ -130,15 +135,19 @@ local function reconcile(self,removed,action,target)
     end
     if not self.active then self.session=self.session+1;self.active=true end
     local rows,retiring={},{}
+    for id,r in pairs(self.suspended) do
+        if not self.registry.has_lifecycle_source(id,r.def.origin) then self.suspended[id]=nil end
+    end
     for _,def in ipairs(plan.list) do
         local id=def.id
-        local old=self.rows[id]
+        local old=self.rows[id] or self.suspended[id]
+        self.suspended[id]=nil
         local r=old
         if not old or old.def.origin~=def.origin or old.def.version~=def.version then
             -- A late opt-in can inherit an unmanaged handle under this ID.
             -- Retire it before the first managed start.
             retiring[id]=old and 'replaced' or 'adopted'
-            r={id=id,attempts=0,used=0,paused=old and old.paused,
+            r={id=id,attempts=0,used=0,paused=old and old.def.origin==def.origin and old.paused,
                 next_reason=old and 'replaced' or 'load'}
         elseif r.client and providers_changed(old.def.requires,def.requires) then
             -- A provider can opt out without changing its ID or version.
@@ -149,7 +158,7 @@ local function reconcile(self,removed,action,target)
         if target==id then
             retiring[id]=action
             r.paused=action=='stop'
-            r.pending=nil
+            r.pending,r.rearm=nil,nil
             if action=='restart' then
                 r.failed,r.used,r.last_error,r.stop_error,r.next_reason=nil,0,nil,nil,'restart'
             end
@@ -168,6 +177,14 @@ local function reconcile(self,removed,action,target)
         if reason then
             retire(self,r,reason)
             if reason=='callback_failed' then failed(self,r,r.pending) end
+            if reason=='removed' and self.registry.has_lifecycle_source(id,r.def.origin) then
+                -- Temporary ID collision. Preserve this source's session
+                -- decisions only. Never retain a client, timer or rule.
+                if r.pending then failed(self,r,r.pending,true) end
+                if r.status=='retrying' then r.rearm=true end
+                r.def={origin=r.def.origin,version=r.def.version}
+                self.suspended[id]=r
+            end
             r.pending=nil
             if reason=='dependency' then r.next_reason='dependency' end
         end
@@ -184,6 +201,9 @@ local function reconcile(self,removed,action,target)
             r.status='blocked'
             r.reason=def.blocked or 'Waiting for '..dependency
             r.next_reason='dependency'
+        elseif r.rearm then
+            r.rearm=nil
+            schedule_retry(self,r)
         elseif r.timer and not r.client then r.status='retrying'
         elseif not r.client then begin(self,r) end
     end
@@ -198,7 +218,7 @@ function Controller:shutdown(reason)
         for i=#self.order,1,-1 do
             retire(self,self.rows[self.order[i].id],reason or 'shutdown')
         end
-        self.active,self.rows,self.order=false,{},{}
+        self.active,self.rows,self.order,self.suspended=false,{},{},{}
     end)
 end
 

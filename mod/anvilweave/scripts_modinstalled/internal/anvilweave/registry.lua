@@ -119,6 +119,13 @@ function forget(id, origin)
     return true
 end
 
+-- A duplicate ID is absent from the resolved plan even while its original
+-- source remains registered. Do not expose the declaration or its callbacks.
+function has_lifecycle_source(id,origin)
+    local spec=declarations[id] and declarations[id][origin]
+    return spec~=nil and spec.lifecycle~=nil
+end
+
 function unload_world()
     for id, sources in pairs(declarations) do
         for origin in pairs(sources) do

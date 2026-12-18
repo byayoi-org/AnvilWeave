@@ -1,7 +1,12 @@
 --@ module=true
 -- Keep storage format, validation and migrations with their respective owners.
+local function read_loaded()
+    return dfhack.isSiteLoaded()
+end
+
 function loaded()
-    return dfhack.isSiteLoaded~=nil and dfhack.isSiteLoaded()
+    local ok,value=pcall(read_loaded)
+    return ok and value==true
 end
 
 function id() return df.global.plotinfo.site_id end

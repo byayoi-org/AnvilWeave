@@ -26,6 +26,30 @@ function Get-AnvilHostReview([string]$Project) {
 | (?<word> [a-zA-Z_][a-zA-Z0-9_]* (?: \s* \. \s* [a-zA-Z_][a-zA-Z0-9_]* )* )
 | (?<symbol> [^\s] )
 '@)
+    # Only accept pcall(loader, literal) and xpcall(loader, namedHandler, literal).
+    # Inspect lexer tokens, not source text: comments may appear between arguments.
+    function Test-ProtectedImport($Tokens, [int]$At) {
+        $before = @()
+        for ($j=$At-1; $j -ge 0 -and $before.Count -lt 7; $j--) {
+            if (!$Tokens[$j].Groups['comment'].Success) { $before += $Tokens[$j].Value -replace '\s','' }
+        }
+        if ($before[0] -cne ',') { return $false }
+        $loader = 1
+        $wrapper = 'pcall'
+        if ($before[2] -ceq ',' -and $before[1] -cmatch '^[a-zA-Z_][a-zA-Z0-9_.]*$') {
+            $loader = 3
+            $wrapper = 'xpcall'
+        }
+        if ($before.Count -lt $loader+3 -or
+            $before[$loader] -cnotin 'require','reqscript','dfhack.script_environment' -or
+            $before[$loader+1] -cne '(' -or $before[$loader+2] -cne $wrapper -or
+            ($before.Count -gt $loader+3 -and $before[$loader+3] -cin ':','.')) { return $false }
+        # A concatenation such as 'plugins.' .. name is not a literal argument.
+        for ($j=$At+1; $j -lt $Tokens.Count; $j++) {
+            if (!$Tokens[$j].Groups['comment'].Success) { return $Tokens[$j].Value -cin ')',',' }
+        }
+        return $false
+    }
     $suggestions = @{
         DFHack='Prefer a public AW method. Put unavoidable Lua dependencies in feature checks.'
         DF='Use an AW snapshot or event when available. Verify raw DF structures per release.'
@@ -48,7 +72,10 @@ function Get-AnvilHostReview([string]$Project) {
         $line = 1
         $pos = 0
         $index = @{}
-        foreach ($token in $lexer.Matches($source)) {
+        $tokens = $lexer.Matches($source)
+        $at = -1
+        foreach ($token in $tokens) {
+            $at++
             if ($token.Groups['comment'].Success) { continue }
             $kind = $null
             if ($token.Groups['word'].Success) {
@@ -62,14 +89,15 @@ function Get-AnvilHostReview([string]$Project) {
                 $previous = $symbol
             } elseif ($token.Groups['string'].Success) {
                 $symbol = $token.Groups['body'].Value
-                if ($previous -cin 'require','reqscript','dfhack.script_environment') {
+                if ($previous -cin 'require','reqscript','dfhack.script_environment' -or
+                    ($previous -ceq ',' -and (Test-ProtectedImport $tokens $at))) {
                     if ($symbol -cmatch '^internal[./]anvilweave[./]') { $kind='Internal' }
                     elseif ($symbol -cmatch '^(plugins|gui|dfhack)([./]|$)') { $kind='Module' }
                     elseif ($symbol -ceq 'ffi') { $kind='Native' }
                 }
                 if ($symbol -cmatch '^(?:[<>=]*\d+\.\d+-r\d+[a-zA-Z0-9_.-]*\s*)+$') { $kind='Release' }
                 $previous = ''
-            } elseif ($token.Value -cne '(') { $previous = '' }
+            } elseif ($token.Value -cne '(') { $previous = $token.Value }
             if (!$kind) { continue }
             $key = "$kind/$symbol"
             if ($index.ContainsKey($key)) { $index[$key].Count++; continue }

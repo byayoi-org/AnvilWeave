@@ -87,19 +87,38 @@ DFHack 的窗口、纹理、界面网格和地图视口入口集中到 `host-ui.
 
 ## 从源码构建
 
+普通 Lua 模组作者只需标准包和 SDK。使用 PowerShell 7.3 或更高版本及 Lua 5.3，在 AW 源码根目录运行以下命令。每次构建使用新的输出目录。
+
+```powershell
+./tools/test-ci.ps1 -Lua lua -OutputDirectory ./dist/local-check
+./tools/build-sdk.ps1 -OutputDirectory ./dist/local-sdk
+```
+
+若要测试从已发布版本升级，请使用比基线更新的源码。将该版的全部 10 个发布文件放在同一目录，再运行以下命令。脚本会对照[仓库中记录的摘要](tests/fixtures/releases)验证下载文件，拒绝被替换的包和清单，在临时目录解压并对比 API、示例模组、模拟存档与回滚行为。原始下载目录保持只读。
+
+```powershell
+./tools/test-ci.ps1 -Lua lua -OutputDirectory ./dist/check-upgrade -BaselineDirectory ./inputs/aw-1.54.3
+```
+
+同一目录有多份已记录的基线时，应加上 `-BaselineVersion 1.54.3` 指定其中一份。维护新基线时，将核验过的发布记录加入 `tests/fixtures/releases`，并在 [API 升级测试](tests/upgrade/api.lua) 中独立记录旧版函数和常量数。真实存档的加载和退出仍需在隔离环境单独验证。
+
+### 可选的 Windows 组件
+
 完整候选包会从 [C 源码](native/audio/aw-audio.c) 构建 Windows 音频组件。请将 Zig 0.13.0 加入 PATH，或把环境变量 `AW_ZIG` 设为该版本的可执行文件路径。只编译该组件可以运行 `./tools/build-audio.ps1 -OutputDirectory ./dist/audio-build`。脚本将新生成文件的 COFF 时间戳归零。构建和加载组件时会分别核对 SHA-256。玩家无需安装 Zig。
+
+`-Mods` 需要包含渲染器和许可文件的构建输入。Actions 0.8.3 与 Walking 0.2.16 的玩家包只含 Lua 客户端，旧版 0.8.1 和 0.2.14 的 DLL 也不匹配。请按[渲染组件构建说明](https://github.com/byayoi-org/dwarf-fortress-animation-mods/blob/991bbef1df30b443015c5a2615d6fa00f1fb623e/RENDERERS.md#build-renderer-candidates)生成 `components/`，将其中的 `dwarf-actions` 和 `dwarf-walking` 两个目录放到 `./inputs/mods/`。也可以把下面的 `-Mods` 路径直接指向生成的 `components/`。构建器按固定路径和 SHA-256 校验组件与许可文件。校验失败时请核对输入版本与工具链，保留原有校验。
 
 完整候选包使用专用目录。第一条命令将 7 个 ZIP 和两份校验清单放进新目录。第二条命令从源码独立重建，再逐文件对照已有目录。第三条命令还会在临时目录模拟双向覆盖、标记丢失、组件缺失、内容损坏和同版本不同内容的构建冲突。测试需要 Lua 5.3，或指定 `-Runner` 和 `-LuaDll`。
 
 ```powershell
-./tools/build-candidate.ps1 -Mods ./inputs/mods -OutputDirectory ./dist/candidate-1.41.0
-./tools/build-candidate.ps1 -Mods ./inputs/mods -OutputDirectory ./dist/candidate-1.41.0 -VerifyOnly
-./tools/test-candidate.ps1 -Mods ./inputs/mods -OutputDirectory ./dist/candidate-1.41.0 -Lua lua
+./tools/build-candidate.ps1 -Mods ./inputs/mods -OutputDirectory ./dist/candidate
+./tools/build-candidate.ps1 -Mods ./inputs/mods -OutputDirectory ./dist/candidate -VerifyOnly
+./tools/test-candidate.ps1 -Mods ./inputs/mods -OutputDirectory ./dist/candidate -Lua lua
 ```
 
 在上面的完整测试命令中加上 `-BaselineDirectory ./dist/inputs/aw-1.29.0`，可以同时检查旧模组和存档升级。只需标准包时可使用 `-UpgradeOnly`，无需编译原生组件。旧包来源、命令和验证范围见[升级记录](UPGRADE-1.41.0.md)。
 
-`SHA256SUMS.txt` 列出全部 7 个 ZIP。`SHA256SUMS-1.41.0.txt` 兼容基础构建，只列标准包和两份示例。保留历史产物，遇到内容不同的同名文件请检查版本或改用新的测试目录。在相同 PowerShell 与 .NET 环境复现散列。
+`SHA256SUMS.txt` 列出全部 7 个 ZIP。`SHA256SUMS-<版本>.txt` 兼容基础构建，只列标准包和两份示例。保留历史产物，遇到内容不同的同名文件请检查版本或改用新的测试目录。在相同 PowerShell 与 .NET 环境复现散列。
 
 也可以单独构建所需的包。
 
@@ -110,4 +129,4 @@ DFHack 的窗口、纹理、界面网格和地图视口入口集中到 `host-ui.
 ./tools/build-worldgen.ps1
 ```
 
-`-Mods` 指向包含 `dwarf-actions` 和 `dwarf-walking` 的父目录。可从社团发布的 [Actions 0.8.1](https://github.com/byayoi-org/dwarf-fortress-animation-mods/releases/tag/dwarf-actions-v0.8.1) 和 [Walking 0.2.14](https://github.com/byayoi-org/dwarf-fortress-animation-mods/releases/tag/dwarf-walking-v0.2.14) 解压获得。构建器按固定文件和 SHA-256 校验组件与许可证。升级组件时先在独立环境验证，再更新清单和回归测试。游戏中只安装一个 AW 主包。Worldgen 实验包有单独的 ID，不需要 AW 主包。
+升级组件时先在独立环境验证，再更新清单和回归测试。游戏中只安装一个 AW 主包。Worldgen 实验包有单独的 ID，不需要 AW 主包。

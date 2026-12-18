@@ -233,8 +233,104 @@ assert(handles.provider:claim('pose',1))
 aw.register('provider',offline)
 pop('-dependent,-provider')
 assert(#aw.claims()==0 and not aw.check('dependent'))
+
+-- A duplicate temporarily removes an ID from the managed plan. The original
+-- source is still registered, so keep its stop and retry decisions, not its
+-- clients, callbacks, claims or timers.
+local other=assert(load('local fn,id,spec=...; fn(id,spec)','@other.lua'))
+local starts=0
+local paused={version='1.0.0',lifecycle={start=function(m)
+    starts=starts+1
+    assert(m:claim('slot',1))
+end}}
+aw.register('paused',paused)
+assert(aw.stop('paused').status=='stopped')
+other(aw.register,'paused',paused)
+assert(not aw.check('paused') and not aw.tryMod('paused'))
+aw.register('paused',paused)
+other(aw.unregister,'paused')
+assert(aw.check('paused') and status('paused').status=='stopped' and starts==1 and #aw.claims()==0)
+assert(aw.restart('paused').status=='running' and starts==2)
+local stale_client=aw.mod('paused')
+other(aw.register,'paused',paused)
+assert(#aw.claims()==0 and not pcall(stale_client.clear,stale_client))
+other(aw.unregister,'paused')
+assert(starts==3 and aw.mod('paused')~=stale_client and #aw.claims()==1)
+assert(aw.stop('paused').status=='stopped')
+other(aw.register,'paused',paused)
+assert(aw.unregister('paused')) -- only the replacement source remains
+assert(starts==4 and status('paused').attempts==1 and #aw.claims()==1)
+other(aw.unregister,'paused')
+
+-- Removing the original while two other sources still collide must forget
+-- its stop decision, even if the original file is registered again later.
+local third=assert(load('local fn,id,spec=...; fn(id,spec)','@third.lua'))
+local idle={version='1.0.0',lifecycle={start=noop}}
+aw.register('three',idle)
+assert(aw.stop('three').status=='stopped')
+other(aw.register,'three',idle)
+third(aw.register,'three',idle)
+assert(aw.unregister('three') and not aw.check('three'))
+aw.register('three',idle)
+third(aw.unregister,'three')
+other(aw.unregister,'three')
+assert(status('three').status=='running' and aw.unregister('three'))
+
+local runs=0
+local limited={version='1.0.0',lifecycle={retries=1,delay_ticks=13,start=function()
+    runs=runs+1
+    return false,'offline'
+end}}
+aw.register('limited',limited)
+local late_retry=fire(13,'ticks',true)
+other(aw.register,'limited',limited)
+assert(not pcall(fire,13,'ticks',true))
+other(aw.unregister,'limited')
+late_retry()
+assert(status('limited').status=='retrying' and runs==1)
+fire(13,'ticks')
+assert(status('limited').status=='failed' and runs==2)
+other(aw.register,'limited',limited)
+other(aw.unregister,'limited')
+assert(status('limited').status=='failed' and status('limited').retries_used==1 and runs==2)
+assert(not pcall(fire,13,'ticks',true))
+assert(aw.restart('limited').status=='retrying' and runs==3)
+assert(aw.unregister('limited'))
+
+-- A duplicate before the deferred recovery frame cannot erase a fault.
+local fault={version='1.0.0',lifecycle={recover=true,start=function(m)
+    m:on('map.unpaused','fault',function() error('broken') end)
+end}}
+aw.register('recover',fault)
+change(SC_UNPAUSED)
+assert(status('recover').pending)
+other(aw.register,'recover',fault)
+other(aw.unregister,'recover')
+assert(status('recover').status=='failed' and not pcall(fire,1,'frames',true))
+assert(aw.unregister('recover'))
+fault.lifecycle.retries,fault.lifecycle.delay_ticks=1,17
+aw.register('recover',fault)
+change(SC_UNPAUSED)
+other(aw.register,'recover',fault)
+assert(not pcall(fire,1,'frames',true) and not pcall(fire,17,'ticks',true))
+other(aw.unregister,'recover')
+assert(status('recover').status=='retrying' and status('recover').retries_used==1)
+fire(17,'ticks')
+assert(status('recover').status=='running' and status('recover').attempts==2)
+assert(aw.unregister('recover'))
+
+aw.register('paused',paused)
+assert(aw.stop('paused').status=='stopped' and starts==5)
+other(aw.register,'paused',paused)
 loaded=false
 change(SC_WORLD_UNLOADED)
 pop('-a,-z')
+assert(not next(timers))
+other(aw.unregister,'paused')
+loaded=true
+change(SC_MAP_LOADED)
+assert(status('paused').status=='running' and starts==6 and status('paused').attempts==1)
+loaded=false
+change(SC_WORLD_UNLOADED)
 assert(not next(timers))
 print('PASS lifecycle dependency order, partial cleanup, retry limits, command controls and map isolation')

@@ -63,6 +63,29 @@ local function install(aw)
     aw.register('child',{version='1.0.0',requires={town='^1.0.0'}})
 end
 local rule={profile='fortress-lua'}
+-- Broken session probes must not prevent title-screen diagnostics or let
+-- invalid truthy results start a managed client. Repeat with the old SDK.
+loaded=true
+for _,field in ipairs{'isMapLoaded','isFortressMode','isSiteLoaded'} do
+    local owner=field=='isFortressMode' and api.world or api
+    for _,probe in ipairs{false,function() error('unavailable') end,function() return 0 end} do
+        owner[field]=probe or nil
+        local core=boot(false)
+        pulse(true)
+        assert(core.check('fortress_pulse') and core.lifecycle('fortress_pulse').waiting==1)
+        assert(core.diagnostics('fortress_pulse').registered==1)
+        if field~='isSiteLoaded' then
+            assert(core.isFortressLoaded()==false and not core.tryMod('fortress_pulse'))
+        end
+        owner[field]=in_game
+        api.onStateChange.anvilweave(SC_MAP_LOADED)
+        assert(core.lifecycle('fortress_pulse').running==1)
+        loaded=false
+        api.onStateChange.anvilweave(SC_MAP_UNLOADED)
+        loaded=true
+    end
+end
+loaded=false
 local aw=boot(false)
 install(aw)
 local missing=aw.probe{profile='unit-renderer-v1'}

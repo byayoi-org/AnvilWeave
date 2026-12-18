@@ -1,4 +1,8 @@
-# AnvilWeave SDK 0.6.10
+# AnvilWeave SDK 0.6.13
+
+运行 `./aw.ps1 audit ./my-mod` 可检查模组直接使用的宿主接口。现在也能识别 `pcall(require, 'plugins.eventful')` 和 `xpcall(require, debug.traceback, 'gui.widgets')` 等写法。动态拼接的模块名、加载器别名和匿名错误处理函数仍需人工复核。详见[兼容性指南](COMPATIBILITY.md)。
+
+Run `./aw.ps1 audit ./my-mod` to review host dependencies, including literal imports wrapped in `pcall` or `xpcall` with a named error handler. Review dynamic names, aliases and anonymous error handlers manually.
 
 ## 只读小队查询 · AW 1.51+
 

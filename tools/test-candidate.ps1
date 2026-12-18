@@ -10,7 +10,7 @@ param(
     [Parameter(ParameterSetName='Lua')][string]$Lua='lua',
     [Parameter(Mandatory,ParameterSetName='DFHack')][string]$Runner,
     [Parameter(Mandatory,ParameterSetName='DFHack')][string]$LuaDll,
-    [ValidateSet('1.29.0','1.41.0','1.42.0','1.43.0','1.44.0','1.45.0','1.46.0','1.47.0','1.48.0','1.48.1','1.49.0','1.49.1')][string]$BaselineVersion='1.29.0'
+    [ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+\z')][string]$BaselineVersion='1.29.0'
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
@@ -90,11 +90,11 @@ function Test-AnvilUpgrade {
         }
     }[$BaselineVersion]
     if (!$frozen) {
-        $pins=Get-Content -LiteralPath "$root/tests/fixtures/releases/$BaselineVersion.json" -Raw | ConvertFrom-Json
-        if ($pins.version -cne $BaselineVersion) { throw 'Incorrect frozen release version' }
+        $pins=& "$PSScriptRoot/test-release-baseline.ps1" -CandidateDirectory $base -StandardOnly `
+            -BaselineVersion $BaselineVersion -PassThru
         $frozen=[ordered]@{}
         foreach ($name in 'anvilweave','anvilweave-demo','anvilweave-demo-fr') {
-            $frozen[$name]=$pins.candidate."$name-$BaselineVersion.zip"
+            $frozen[$name]=$pins.candidate["$name-$BaselineVersion.zip"]
         }
     }
     $upgrade=Join-Path $stage 'upgrade'

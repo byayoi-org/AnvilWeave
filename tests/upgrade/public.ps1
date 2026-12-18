@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Directory,
-    [ValidateSet('Auto','1.49.0','1.49.1')][string]$BaselineVersion='Auto'
+    [ValidateNotNullOrEmpty()][string]$BaselineVersion='Auto'
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -15,6 +15,25 @@ $scratch=[IO.Directory]::CreateTempSubdirectory('aw-pins-').FullName
 try {
     foreach ($name in $files.Keys) {
         [IO.File]::Copy((Join-Path $Directory $name),(Join-Path $scratch $name))
+    }
+    # Two recognized releases must never be chosen by directory order.
+    $other=Get-ChildItem -LiteralPath "$root/tests/fixtures/releases" -File -Filter '*.json' |
+        Where-Object { $_.BaseName -ne $version -and $_.BaseName -cmatch '^\d+\.\d+\.\d+$' } |
+        Select-Object -First 1 -ExpandProperty BaseName
+    if ($other) {
+        $extra=Join-Path $scratch "anvilweave-$other.zip"
+        try {
+            [IO.File]::WriteAllText($extra,'placeholder')
+            try {
+                & $check -CandidateDirectory $scratch -Published
+                throw 'Automatically chose an ambiguous baseline'
+            } catch {
+                if ($_.Exception.Message -cne 'Expected one release core. Select an explicit -BaselineVersion.') { throw }
+            }
+            $selected=& $check -CandidateDirectory $scratch -Published -BaselineVersion $version -PassThru
+            if ($selected.sourceCommit -cne $record.sourceCommit) { throw 'Wrong baseline selected' }
+            'PASS rejected ambiguous baseline and honored explicit choice'
+        } finally { [IO.File]::Delete($extra) }
     }
     $sums=Join-Path $scratch 'SHA256SUMS.txt'
     $original=[IO.File]::ReadAllText($sums)

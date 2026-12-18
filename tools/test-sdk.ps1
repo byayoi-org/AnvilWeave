@@ -114,13 +114,31 @@ try {
         'reqscript("internal/anvilweave/hosts")',
         'local version="53.17-r1"',
         'package.loadlib("never.dll","test")',
+        'pcall(require, "plugins.eventful")',
+        'pcall( reqscript, -- comment before module name',
+        '  [=[internal/anvilweave/hosts]=] )',
+        'xpcall(require, debug.traceback, "gui.widgets")',
+        'pcall(--[[ optional ]] require, "ffi" --[[ native ]])',
+        'pcall(reqscript, "anvilweave")',
+        'pcall(other, "plugins.unrelated")',
+        'pcall(require, "plugins." .. suffix)',
+        'pcall(loadSomething, require, "plugins.wrong_position")',
+        'xpcall(other, require, "plugins.not_loader")',
+        'obj:pcall(require, "plugins.method")',
+        '-- pcall(require, "plugins.comment")',
+        'local example=[=[xpcall(reqscript, handle, "internal/anvilweave/example")]=]',
         'error("review must not execute the file")'
     ) -join "`n"
     [IO.File]::WriteAllText("$reviewDir/sample.lua",$sample)
     [IO.File]::WriteAllText("$reviewDir/test.dll",'fixture')
     $review = & $tool audit $reviewDir
     $calls = @($review.Findings | Where-Object Kind -eq DFHack)
-    if ($review.Scripts -ne 1 -or $review.Findings.Count -ne 7 -or $calls.Count -ne 1 -or
+    $imports = @($review.Findings | Where-Object { $_.Kind -in 'Internal','Module' -or $_.Symbol -eq 'ffi' } |
+        ForEach-Object { '{0}/{1}/{2}/{3}' -f $_.Kind,$_.Symbol,$_.Line,$_.Count })
+    if (($imports -join ',') -cne 'Module/plugins.eventful/8/2,Internal/internal/anvilweave/hosts/9/2,Module/gui.widgets/15/1,Native/ffi/16/1') {
+        throw "Incorrect SDK literal imports: $imports"
+    }
+    if ($review.Scripts -ne 1 -or $review.Findings.Count -ne 9 -or $calls.Count -ne 1 -or
         $calls[0].Count -ne 2 -or $calls[0].Line -ne 5 -or $calls[0].Symbol -cne 'dfhack.units.getCitizens' -or
         $review.Findings.Kind -notcontains 'Internal' -or $review.Findings.Kind -notcontains 'Release' -or
         [IO.File]::ReadAllText("$reviewDir/sample.lua") -cne $sample) { throw 'Incorrect SDK host review' }

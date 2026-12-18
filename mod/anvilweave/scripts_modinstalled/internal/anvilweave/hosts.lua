@@ -70,7 +70,14 @@ function plugin_inventory()
         elseif line:find('%S') then
             local name,state,flag = line:match('^%s*(%S+)%s+(%S+)%s+%d+%s+(%S+)%s*$')
             if name and (flag=='enabled' or flag=='disabled' or flag=='n/a') then
-                rows[name] = {state=state,flag=flag}
+                local previous=rows[name]
+                if not previous then
+                    rows[name]={state=state,flag=flag}
+                elseif previous.state~=state or previous.flag~=flag then
+                    -- Never let a later row resolve contradictory evidence.
+                    rows[name]={state='unknown',flag='n/a'}
+                    incomplete=true
+                end
             else
                 incomplete = true
             end
@@ -79,7 +86,18 @@ function plugin_inventory()
     if header then return rows, incomplete end
 end
 
-function fortress_mode() return dfhack.world.isFortressMode() end
+-- Keep registration and diagnostics available if a host query disappears.
+-- Only explicit booleans establish a live session (0 is truthy in Lua).
+local function read_fortress(require_map)
+    return (not require_map or dfhack.isMapLoaded()==true) and dfhack.world.isFortressMode()==true
+end
+
+local function check_fortress(require_map)
+    local ok,active=pcall(read_fortress,require_map)
+    return ok and active
+end
+
+function fortress_mode() return check_fortress(false) end
 -- A process-local identity hint for a freshly looked-up object. Never
 -- dereference, serialize or return this value to a consumer.
 function instance_stamp(obj)
@@ -135,7 +153,7 @@ end
 -- Keep native calls behind one adapter. Missing reads must not turn into
 -- an empty population, bogus coordinates or a partially restored setting.
 function in_fortress()
-    return dfhack.isMapLoaded() and fortress_mode()
+    return check_fortress(true)
 end
 
 function citizens()

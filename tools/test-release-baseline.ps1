@@ -7,28 +7,33 @@ param(
     [string]$RelayDirectory,
     [switch]$StandardOnly,
     [switch]$Published,
-    [ValidateSet('Auto','1.48.1','1.49.0','1.49.1')][string]$BaselineVersion='Auto',
+    [ValidatePattern('\A(?:Auto|[0-9]+\.[0-9]+\.[0-9]+)\z')][string]$BaselineVersion='Auto',
     [switch]$PassThru
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 . "$root/sdk/Archive.ps1"
+$records = Join-Path $root 'tests/fixtures/releases'
+$versions = @(Get-ChildItem -LiteralPath $records -File -Filter '*.json' |
+    Where-Object BaseName -CMatch '\A[0-9]+\.[0-9]+\.[0-9]+\z' | ForEach-Object BaseName)
 if ($BaselineVersion -eq 'Auto') {
     # A filename selects a repository pin, never a checksum supplied by the caller.
-    $found=@('1.48.1','1.49.0','1.49.1' | Where-Object {
+    $found=@($versions | Where-Object {
         Test-Path -LiteralPath (Join-Path $CandidateDirectory "anvilweave-$_.zip") -PathType Leaf
     })
     if ($found.Count -ne 1) { throw 'Expected one release core. Select an explicit -BaselineVersion.' }
     $BaselineVersion=$found[0]
+} elseif ($BaselineVersion -cnotin $versions) {
+    throw "No pinned release record for $BaselineVersion"
 }
-if ($Published -and ($StandardOnly -or $BaselineVersion -eq '1.48.1')) {
-    throw 'Published requires the full 1.49.0 or 1.49.1 download set'
-}
-$record=Get-Content -Raw -LiteralPath "$root/tests/fixtures/releases/$BaselineVersion.json" |
+$record=Get-Content -Raw -LiteralPath "$records/$BaselineVersion.json" |
     ConvertFrom-Json -AsHashtable
 if ($record.version -cne $BaselineVersion -or $record.candidate.Count -ne 7 -or
         $record.relay.Count -ne 6 -or $record.sourceCommit -cnotmatch '^[a-f0-9]{40}$') {
     throw 'Invalid release record'
+}
+if ($Published -and ($StandardOnly -or !$record.extras)) {
+    throw 'Published requires a pinned full download set including the extra packages'
 }
 
 function Test-AnvilPinnedArchives([string]$directory, $pins, [string[]]$names) {

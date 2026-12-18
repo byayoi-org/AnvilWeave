@@ -6,7 +6,7 @@ param(
     [string]$Lua = 'lua',
     [Parameter(Mandatory)][string]$OutputDirectory,
     [ValidateNotNullOrEmpty()][string]$BaselineDirectory,
-    [ValidateSet('Auto','1.49.0','1.49.1')][string]$BaselineVersion='Auto'
+    [ValidateNotNullOrEmpty()][string]$BaselineVersion='Auto'
 )
 $ErrorActionPreference = 'Stop'
 # The SDK intentionally runs failing client processes and checks their errors.

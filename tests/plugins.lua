@@ -60,6 +60,23 @@ assert(aw.unregister('meal'))
 inventory=inventory:gsub('disabled','enabled')
 r=aw.plugins('brew')
 assert(r.conflicts==0 and r.errors==0 and r.warnings==0 and r.plugins[1].enabled)
+-- Duplicates must never make the last row win or poison unaffected plugins.
+local original=inventory
+local on,off,absent='brewery loaded 1 enabled\n','brewery loaded 1 disabled\n','brewery unloaded 0 n/a\n'
+local rule={plugins={brewery={enabled=true}}}
+aw.register('checker',{version='1.0.0',plugin_checks=rule.plugins,compatibility={features={brew=rule}}})
+for _,extra in ipairs{on..absent,absent..on,off..on,on..off..on} do
+    inventory=original..extra
+    local p=aw.pluginStatus('brewery')
+    assert(not p.ok and p.code=='plugin_unknown' and p.enabled==nil and not p.loaded)
+    local result=aw.plugins('checker')
+    assert(not result.complete and result.errors==1 and result.plugins[1].state=='unknown')
+    assert(aw.pluginStatus('stock').ok and not aw.probe(rule).ok)
+    assert(aw.compatibility('checker').degraded==1 and not aw.audit('checker').ok)
+end
+inventory=original..on..on
+assert(aw.plugins('checker').complete and aw.audit('checker').ok and aw.unregister('checker'))
+inventory=original
 inventory=inventory..'malformed entry\n'
 assert(not aw.plugins().complete and page()[1].detail:find('Incomplete'))
 inventory=nil

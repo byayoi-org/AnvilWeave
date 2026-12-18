@@ -6,13 +6,13 @@
 
 随包提供的 [GNU Unifont 16.0.04](https://unifoundry.com/pub/unifont/unifont-16.0.04/font-builds/) 点阵字体采用 [SIL Open Font License 1.1](FONT-LICENSE.txt)。保留该字体文件时请同时保留字体许可与署名。
 
-DFHack Lua 前置库，1.54.3。多个 Mod 可以交换消息、调用服务、协调绘制权限，共用计时器、要塞数据、配置界面、属性效果、物品、建筑、任务、地图格和农业查询。在 Windows 上已验证 DF 53.17 搭配 DFHack 53.17-r1 或 r2，以及 DF 53.18 搭配 DFHack 53.18-r1。
+DFHack Lua 前置库，1.54.4。多个 Mod 可以交换消息、调用服务、协调绘制权限，共用计时器、要塞数据、配置界面、属性效果、物品、建筑、任务、地图格和农业查询。在 Windows 上已验证 DF 53.17 搭配 DFHack 53.17-r1 或 r2，以及 DF 53.18 搭配 DFHack 53.18-r1。
 
 ## DF 53.18 与 DFHack 53.18-r1
 
-Windows 版已验证普通 Lua 模组、平滑移动状态读取、军队名册只读查询、受控物品操作与可选音效。1.54.3 的工坊版与 Windows x64 组件包可按需启用单位渲染，须通过宿主、组件和插件校验。标准包仅提供脚本能力。模组自行声明的版本限制会继续生效。重启游戏后运行 `anvilweave ui compat` 查看各项状态。
+Windows 版已验证普通 Lua 模组、平滑移动状态读取、军队名册只读查询、受控物品操作与可选音效。1.54.4 的工坊版与 Windows x64 组件包可按需启用单位渲染，须通过宿主、组件和插件校验。标准包仅提供脚本能力。模组自行声明的版本限制会继续生效。重启游戏后运行 `anvilweave ui compat` 查看各项状态。
 
-On Windows with DF 53.18 and DFHack 53.18-r1, AW supports the fortress Lua profile, movement status queries, read-only military rosters, controlled item operations and optional audio. The 1.54.3 Workshop and Windows x64 packages enable optional native unit rendering after host, component and plugin checks. The standard package remains Lua-only. API 1 keeps legacy plant and creature material tokens in snapshots.
+On Windows with DF 53.18 and DFHack 53.18-r1, AW supports the fortress Lua profile, movement status queries, read-only military rosters, controlled item operations and optional audio. The 1.54.4 Workshop and Windows x64 packages enable optional native unit rendering after host, component and plugin checks. The standard package remains Lua-only. API 1 keeps legacy plant and creature material tokens in snapshots.
 
 ## 1.54.0 · 批量战备预检
 
@@ -70,14 +70,14 @@ AWX2 增至 30 种普通材料，支持范围以双方和签发方的交集为�
 
 1. 安装与游戏匹配的 DFHack。在 DFHack 控制台运行 `lua ~dfhack.filesystem.getBaseDir()`，查看实际数据目录。
 2. 把核心包解压到该目录的 `mods` 下，确认文件为 `mods/anvilweave/info.txt`，重启游戏。
-3. 在标题界面运行 `anvilweave doctor` 检查游戏、DFHack、核心库版本和已登记的依赖。核心库应显示 `[OK] anvilweave 1.54.3`。进入要塞后可用 `gui/anvilweave` 打开管理中心，或用 `anvilweave status` 检查运行中的监听和任务。
+3. 在标题界面运行 `anvilweave doctor` 检查游戏、DFHack、核心库版本和已登记的依赖。核心库应显示 `[OK] anvilweave 1.54.4`。进入要塞后可用 `gui/anvilweave` 打开管理中心，或用 `anvilweave status` 检查运行中的监听和任务。
 
 本库使用 `scripts_modinstalled`。无需新建世界，也无需把它加入世界的 RAW 加载列表。更新时关闭游戏，替换旧版同名目录，避免同时保留多份。没有活跃效果时，核心库不会自行修改单位。
 
 ### 从旧版 1.x 或 0.5.0 升级
 
 1. 备份存档和正在使用的 Mod。若安装了示例，同步替换核心库和示例。只使用核心库的玩家可以继续单独安装。
-2. 启动后执行 `anvilweave doctor`。声明了 `^1.0.0` 或 `^1.2.0` 的 Mod 仍满足版本要求。声明 `^0.5.0`、`<1.0.0` 或精确限定为 `1.2.0` 的 Mod 会显示 BLOCKED。请检查该 Mod 是否已有支持 1.54.3 的版本。
+2. 启动后执行 `anvilweave doctor`。声明了 `^1.0.0` 或 `^1.2.0` 的 Mod 仍满足版本要求。声明 `^0.5.0`、`<1.0.0` 或精确限定为 `1.2.0` 的 Mod 会显示 BLOCKED。请检查该 Mod 是否已有支持 1.54.4 的版本。
 3. 在备份副本中读档并再次检查依赖。普通要塞数据、配置和已保存的属性效果沿用原记录。用 `anvilweave buffs` 核对剩余时间。示例需要重新执行 `anvilweave-demo start` 或 `anvilweave-demo monitor` 才会继续统计。
 
 若日志出现 `cannot initialize saved buffs`，说明属性记录未能载入。库会保留原记录并报告错误，其他模块可继续使用。请保留备份与错误日志，检查版本和存档，避免覆盖原存档或手动删除恢复记录。
@@ -2426,7 +2426,7 @@ m:buffMany(m:citizens(), 'focus', 'lecture', {add=100, duration='1d'})
 
 Use `anvilweave ui discovery` or `anvilweave discover [package_id]` for an on-demand, read-only inventory. Missing declarations do not imply broken mods.
 
-Install a matching DFHack build and one copy of AnvilWeave. Restart the game and run `anvilweave doctor`. Check for 1.54.3 at the title screen and again after loading a fortress. Other gameplay mods are optional. Left-click the anvil next to DFHack to open the manager, or right-click it to change icon and badge settings. You can also run `anvilweave icon` in DFHack.
+Install a matching DFHack build and one copy of AnvilWeave. Restart the game and run `anvilweave doctor`. Check for 1.54.4 at the title screen and again after loading a fortress. Other gameplay mods are optional. Left-click the anvil next to DFHack to open the manager, or right-click it to change icon and badge settings. You can also run `anvilweave icon` in DFHack.
 
 Run `gui/anvilweave` to open Home. Use Left/Right to switch groups, Up/Down to select a row and Enter to open it. Click a status count to inspect the corresponding mods. Click the magnifier or press Ctrl-F or / to search all shortcuts by mod ID or English page name. Esc collapses the search and restores your list. Ctrl-O returns from a detail page with your selection intact. On Home, Ctrl-L cycles through English, Simplified Chinese and Traditional Chinese. Ctrl-D follows the AW language again. Save the fortress to keep this preference. At the title screen the selection lasts only for the current window. Some detail text and native controls remain in English.
 
@@ -2696,7 +2696,7 @@ In a fortress, use `anvilweave ui packs`. On a pack, Enter toggles overrides, Ct
 
 Run `anvilweave diagnostics <reader_id>` for shared data link failures. Waiting for an absent optional provider does not block startup. AW 1.44 reports mod and interface mismatches separately and retains up to 32 fault summaries per fortress session. Lifecycle start, stop, migration and validation callbacks must return synchronously.
 
-Version 1.54.3 keeps API 1 and the 0.5 and 1.0 save records. Back up your saves, close the game and replace the library and optional demo together. Run `anvilweave doctor` before and after loading. A mod requiring `^0.5.0` or `<1.0.0` will be blocked until its author updates the declared range. For the new cooperation API, use `requires={anvilweave='^1.1.0'}` or check `aw.COOP_API == 1`. The optional adapter in `examples/optional` lets older mods keep their original behavior when the library is absent. Use only the documented public API. Internal Lua modules can change.
+Version 1.54.4 keeps API 1 and the 0.5 and 1.0 save records. Back up your saves, close the game and replace the library and optional demo together. Run `anvilweave doctor` before and after loading. A mod requiring `^0.5.0` or `<1.0.0` will be blocked until its author updates the declared range. For the new cooperation API, use `requires={anvilweave='^1.1.0'}` or check `aw.COOP_API == 1`. The optional adapter in `examples/optional` lets older mods keep their original behavior when the library is absent. Use only the documented public API. Internal Lua modules can change.
 
 Run `anvilweave-demo link` with the matching demo installed. Open Features to toggle production tracking and daily reports. Runtime shows resource owners and optional callback timings. Press Ctrl-R to refresh. Frame timers continue while paused. Reconnect listeners, services, timers, switches and claims after each map load.
 
