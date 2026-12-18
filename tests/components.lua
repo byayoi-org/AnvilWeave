@@ -13,8 +13,8 @@ assert(sha.digest('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')==
     '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1')
 local profile='unit-renderer-v1'
 local a,w='dwarf-actions-renderer.dll','dwarf-step-native.dll'
-local ok1='e809ac844d007f3fea62b1357e4f673392c12f98e0a4e67517e6fb3516e66a8f'
-local ok2='a07b940774429ea798142f1894dd0d3987189716468f9b2c85dfe672e912e6b8'
+local ok1='37b366b14cbf3ded4d2e7a0e499446cb515d1c50c6541f60b5b6808c850e4935'
+local ok2='c01410f783f58c752881fefc248f570cd2dd750aaa40a65bca02c03fff640be5'
 local function verify(files,expected,bad,marker)
     if marker==nil then marker=profile..'\n' end
     local opens,closes,reads=0,0,0
@@ -45,6 +45,14 @@ local function verify(files,expected,bad,marker)
     cache.components=module('components',env)
     local status=cache.components.report()
     assert(status[profile].state==expected and status[profile].file==bad)
+    if expected=='verified' then
+        local abi=status[profile].abi
+        assert(abi.actions=='0.8.2' and abi.walking=='0.2.15')
+        abi.actions='untrusted'
+        assert(cache.components.report()[profile].abi.actions=='0.8.2')
+    else
+        assert(status[profile].abi==nil)
+    end
     status[profile].state='mutated'
     assert(cache.components.status(profile)==expected and not cache.components.status('../untrusted'))
     cache['host-policies']=module('host-policies',{reqscript=resolve})
@@ -55,6 +63,11 @@ local function verify(files,expected,bad,marker)
     assert(hosts.accepts(profile,h,'53.17-r2')==(expected=='verified'))
     assert(not hosts.accepts(profile,h,'53.17-r3'))
     local newer={df='53.18',df_raw='v0.53.18 win64 STEAM',platform='windows'}
+    assert(hosts.accepts(profile,newer,'53.18-r1')==(expected=='verified'))
+    assert(not hosts.accepts(profile,newer,'53.18-r2'))
+    assert(not hosts.accepts(profile,newer,'53.17-r2'))
+    assert(not hosts.accepts(profile,h,'53.18-r1'))
+    newer.platform='linux'
     assert(not hosts.accepts(profile,newer,'53.18-r1'))
     assert(hosts.accepts('smooth-movement',h,'53.17-r2'))
     h.platform='linux'
@@ -69,6 +82,11 @@ for _,marker in ipairs{'standard\n',false,'',profile..'\nextra',profile..string.
     verify({[a]=ok1,[w]=ok2},'disabled',a,marker)
 end
 verify({[a]=ok1,[w]=ok2},'verified',nil,profile..'\r\n')
+verify({[a]='e809ac844d007f3fea62b1357e4f673392c12f98e0a4e67517e6fb3516e66a8f',[w]=ok2},'invalid',a)
+verify({[a]=ok1,[w]='a07b940774429ea798142f1894dd0d3987189716468f9b2c85dfe672e912e6b8'},'invalid',w)
+-- The previous pair has the same ABI but lacks the newer plugin layout.
+verify({[a]='01c8013eb652ce14d32bc9d3923d04dd66e409285c5259c2e219013483d792f0',[w]=ok2},'invalid',a)
+verify({[a]=ok1,[w]='ed1db4cbab4bc2ba6ea5560d3c99c86298e2fa42e51bc62249a1b4ad4e25b271'},'invalid',w)
 verify(false,'unreadable')
 verify({[a]=ok1},'incomplete')
 verify({[w]=ok2},'incomplete')

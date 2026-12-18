@@ -1,4 +1,4 @@
-# AnvilWeave SDK 0.6.9
+# AnvilWeave SDK 0.6.10
 
 ## 只读小队查询 · AW 1.51+
 

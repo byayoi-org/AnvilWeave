@@ -1,6 +1,6 @@
 # AnvilWeave 与 DF 53.18
 
-本轮用 Windows Steam 版 DF 53.18 和 [DFHack 53.18-r1](https://github.com/DFHack/dfhack/releases/tag/53.18-r1) 实测。AW 1.54.1 会阻止依赖 `fortress-lua` 的客户端启动。1.54.2增加了这组确切的版本配对，保留 DF 53.17 与 DFHack 53.17-r1、r2 的支持。API 1 和存档格式不变。
+本轮用 Windows Steam 版 DF 53.18 和 [DFHack 53.18-r1](https://github.com/DFHack/dfhack/releases/tag/53.18-r1) 实测。AW 1.54.1 会阻止依赖 `fortress-lua` 的客户端启动。1.54.2 增加了这组确切的版本配对，保留 DF 53.17 与 DFHack 53.17-r1、r2 的支持。API 1 和存档格式不变。
 
 ## 支持范围
 
@@ -11,9 +11,15 @@
 | `military-roster-v1` | 只读名册、装备和预检通过。未授予派遣或召回权限。 |
 | `delivery-iron-v1` | 两个世界均识别 30 种标准材料。在一个临时世界完成逐种实物校验。 |
 | `audio-v1` | 标准包保持无组件降级。另用通过哈希校验的 Windows 音频组件，验证静音、两个音源并发、独立停止和队列回收。 |
-| `unit-renderer-v1` | 保持关闭。旧版原生渲染器尚未完成新宿主验证。 |
+| `unit-renderer-v1` | 1.54.3 的工坊版和 Windows x64 组件包已验证渲染器。纯脚本标准包和 1.54.2 在这组宿主上保持关闭。 |
 
 游戏更新后完整重启，运行 `anvilweave ui compat` 检查各模组。AW 保留作者额外声明的限制。需要直接访问 DFHack 的模组仍应单独检查接口和插件。
+
+## 1.54.3 渲染与客户端联测
+
+用同一套 DwarfTalk 0.79.2-alpha.1、Dwarf Actions 0.8.3 和 Dwarf Walking 0.2.16 客户端在三套 Windows 环境联测。53.17-r1、53.17-r2 各运行 240 刻，53.18-r1 在 7 人与 176 人要塞各运行 360 刻。两款动画模组同装时仅 Actions 持有姿态与平滑移动资源，切换步态后恢复，退回标题画面复核插件设置。另在 53.18-r1 单独验证 Walking 原生步态 240 刻。测试检查渲染调用、资源归属与设置还原，未逐项审查所有动画画面。
+
+渲染器需通过文件摘要、接口版本、宿主策略和插件校验。旧客户端自带的 DLL 不会自动升级，请一并更新依赖模组后重启游戏。未来版本仍需验证。
 
 ## 材料标识
 

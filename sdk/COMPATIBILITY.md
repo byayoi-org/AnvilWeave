@@ -12,6 +12,8 @@ client:watch('drinks', client:cachedCountItems{type='DRINK'})
 
 ## 可选的共享原生组件
 
+调用 `aw.components()['unit-renderer-v1']` 可以查询组件集合。支持接口版本报告的 AW 仅在整组文件通过校验时返回 `abi`，其中 `actions`、`walking` 表示各自的原生接口版本。调用方应在加载前核对需要的接口版本、AW 宿主清单和实际插件状态。缺少字段、版本不匹配或宿主未通过时使用基础模式。接口版本独立于游戏、DFHack 和客户端版本。
+
 AW 1.30 的 `COMPONENT_API` 只报告已登记的组件。标准 Lua 包不需要 DLL。组件文件有缺失、内容不符或未验证当前主机时，可选功能应降级。把下面的声明合并到已有的 `compatibility.features` 中，保留原有的主机检查。
 
 ```lua

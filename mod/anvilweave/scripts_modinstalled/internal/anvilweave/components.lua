@@ -6,8 +6,8 @@ local catalog={
         ['aw-audio.dll']='690baf3a7992d0987671944adb860c0b78c8bdc923f8595f4cc86319fbbefc0c',
     },
     ['unit-renderer-v1']={
-        ['dwarf-actions-renderer.dll']='e809ac844d007f3fea62b1357e4f673392c12f98e0a4e67517e6fb3516e66a8f',
-        ['dwarf-step-native.dll']='a07b940774429ea798142f1894dd0d3987189716468f9b2c85dfe672e912e6b8',
+        ['dwarf-actions-renderer.dll']='37b366b14cbf3ded4d2e7a0e499446cb515d1c50c6541f60b5b6808c850e4935',
+        ['dwarf-step-native.dll']='c01410f783f58c752881fefc248f570cd2dd750aaa40a65bca02c03fff640be5',
     },
 }
 local cache={}
@@ -78,6 +78,11 @@ function report()
     for profile in pairs(catalog) do
         local state,file=status(profile)
         result[profile]={state=state,file=file}
+        -- ABI describes the reviewed pair above, independently of the client
+        -- release. A file match alone never grants permission to load it.
+        if state=='verified' and profile=='unit-renderer-v1' then
+            result[profile].abi={actions='0.8.2',walking='0.2.15'}
+        end
     end
     return result
 end

@@ -11,6 +11,7 @@ function list()
         } or {},
         ['unit-renderer-v1']=state=='verified' and {
             {df='53.17',platform='windows',releases={'53.17-r1','53.17-r2'}},
+            {df='53.18',platform='windows',releases={'53.18-r1'}},
         } or {},
         ['fortress-lua']={
             {df='53.17',platform='windows',releases={'53.17-r1','53.17-r2'}},

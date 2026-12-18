@@ -220,6 +220,7 @@
 ---@class AW.Component
 ---@field state 'absent'|'disabled'|'incomplete'|'invalid'|'unreadable'|'verified'
 ---@field file? string
+---@field abi? table<string,string> Verified component interface versions. Check the host profile separately.
 
 ---@class AW.HostPolicy
 ---@field df string
