@@ -6,7 +6,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'dist' }
 $sdk = Join-Path $root 'sdk'
 . (Join-Path $sdk 'Archive.ps1')
-$version = '0.6.8'
+$version = '0.6.9'
 $playerVersion = '0.3.0'
 $samples = @(& (Join-Path $sdk 'aw.ps1') templates)
 [string[]]$paths = @('aw.ps1','Archive.ps1','HostReview.ps1','COMPATIBILITY.md',

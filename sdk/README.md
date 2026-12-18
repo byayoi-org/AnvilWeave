@@ -1,4 +1,4 @@
-# AnvilWeave SDK 0.6.8
+# AnvilWeave SDK 0.6.9
 
 ## 只读小队查询 · AW 1.51+
 
@@ -115,7 +115,7 @@ m:log(('Food: %d servings in %d stacks.'):format(servings, stacks))
 
 ## 编辑器补全
 
-运行 `./aw.ps1 new map_reader compat` 生成兼容性示例。输入 `aw.probe({df='53.17'}).` 查看结果字段。模板把版本范围和 Lua 函数写在 `compatibility.features.dimensions` 中。请根据实测环境调整范围。只有整个模组都无法运行时，才将版本限制放在 `compatibility` 顶层。执行 `anvilweave compat map_reader 53.17-r1` 可以对比 DFHack 升级前后的版本匹配结果。
+运行 `./aw.ps1 new map_reader compat` 生成兼容性示例。输入 `aw.probe({df='53.17'}).` 查看结果字段。模板在 `compatibility.features.dimensions` 中使用 AW 维护的 `fortress-lua` 清单，并检查需要的 Lua 函数。AW 1.28 和 1.29 会回退到原来的版本范围。只有整个模组都无法运行时，才将版本限制放在 `compatibility` 顶层。执行 `anvilweave compat map_reader 53.17-r1` 可以对比 DFHack 升级前后的版本匹配结果。
 
 在 AW 1.27 项目中使用 `m:onFarm('crop.mature', 'ripe', function(e) m:log(e.species) end)` 记录成熟的作物。输入 `m:watchPlants('grove', m:mapFocus(), function(e) m:log(e.species) end)` 试用野生植物变化。编辑器提供作物筛选、区域监听、季节和种植条件提示。使用这些接口时，将核心依赖下限设为 `^1.27.0`。
 
@@ -169,7 +169,7 @@ On AW 1.54+, check `cap.batch_planning == true` before using `m:planExpeditions(
 
 [Exercise your original ZIP files offline](CLIENT-TEST.md#english) in both registration orders. Try the [two independent sharing examples](COMPATIBILITY.md#interop) together and the board alone. In AW 1.44 use `anvilweave diagnostics stock_board` to see why a link is waiting. Lifecycle start, stop, migration and validation callbacks must return synchronously.
 
-Run `./aw.ps1 templates` to list nine starters with their minimum AW version and sample command. The new `notices` starter sends bilingual population reports (AW 1.18+), `panel` builds a stock dashboard (1.19+) and `debug` watches the daily population (1.20+). The `compat` starter (1.28+) checks a host version range and a Lua function. Run `map-reader status` and `anvilweave compat map_reader` to see the chosen path and all checks. The `lifecycle` starter (1.29+) starts a pause counter on each fortress load. See `anvilweave lifecycle pause_counter` and `anvilweave ui debug pause_counter`. The `portable` starter (1.30+) uses the managed fortress Lua profile. Run `./aw.ps1 audit ./fortress-pulse` to review direct host dependencies. See [migration and verification](COMPATIBILITY.md). All target the 1.x API.
+Run `./aw.ps1 templates` to list nine starters with their minimum AW version and sample command. The new `notices` starter sends bilingual population reports (AW 1.18+), `panel` builds a stock dashboard (1.19+) and `debug` watches the daily population (1.20+). The `compat` starter (1.28+) checks the managed fortress profile and a Lua function. On AW 1.28 and 1.29 it uses the original DFHack range. Run `map-reader status` and `anvilweave compat map_reader` to see the chosen path and all checks. The `lifecycle` starter (1.29+) starts a pause counter on each fortress load. See `anvilweave lifecycle pause_counter` and `anvilweave ui debug pause_counter`. The `portable` starter (1.30+) uses the managed fortress Lua profile. Run `./aw.ps1 audit ./fortress-pulse` to review direct host dependencies. See [migration and verification](COMPATIBILITY.md). All target the 1.x API.
 
 Open the generated project folder in a LuaLS editor. Try `aw.`, `m:sl`, `m:slider(` and `m:on('`. The declarations cover AW 1.54.0. Check your minimum dependency when adopting a newer method. Use `./aw.ps1 editor river_cellar` to add missing editor files to an existing SDK project. Existing files are preserved. Merge `.anvilweave` into your own `workspace.library` if needed. The generator accepts `-Version 0.2.0 -Build 1001` and `-NoEditor`. Packaging excludes `.luarc.json` and `.anvilweave/api.lua`.
 

@@ -26,9 +26,27 @@ function wear(obj) return obj.getWear and obj:getWear() end
 function material_type(obj) return obj:getActualMaterial() end
 function material_index(obj) return obj:getActualMaterialIndex() end
 function caste_material(kind) return dfhack.items.isCasteMaterial(kind) end
-function find_material(token) return dfhack.matinfo.find(token) end
+-- DFHack 53.18 emits *_MAT. Keep API 1 snapshots and previously recorded
+-- material identities independent of the host's preferred spelling.
+local legacy={PLANT_MAT='PLANT', CREATURE_MAT='CREATURE'}
+local modern={PLANT='PLANT_MAT', CREATURE='CREATURE_MAT'}
+local function alternate(token, prefixes)
+    if type(token)~='string' then return end
+    local kind,rest=token:match('^([^:]+)(:[^:]+:[^:]+)$')
+    if prefixes[kind] then return prefixes[kind]..rest end
+end
+function stable_token(token)
+    return alternate(token,legacy) or token
+end
+function find_material(token)
+    local mat=dfhack.matinfo.find(token)
+    if mat then return mat end
+    local alias=alternate(token,legacy) or alternate(token,modern)
+    if alias then return dfhack.matinfo.find(alias) end
+    return mat
+end
 function decode(...) return dfhack.matinfo.decode(...) end
-function material_token(t,i) return dfhack.matinfo.getToken(t,i) end
+function material_token(t,i) return stable_token(dfhack.matinfo.getToken(t,i)) end
 function subtype_count(kind) return dfhack.items.getSubtypeCount(kind) end
 function subtype_def(kind,i) return dfhack.items.getSubtypeDef(kind,i) end
 

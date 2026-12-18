@@ -2,6 +2,7 @@
 -- production files stay intact. No game, plugin, timer or file mutations.
 SC_MAP_LOADED,SC_MAP_UNLOADED,SC_WORLD_UNLOADED,SC_PAUSED,SC_UNPAUSED=1,2,3,4,5
 local r1,r2,next_release='53.17-r1','53.17-r2','53.17-r3'
+local current='53.18-r1'
 local dfver,platform,release='v0.53.17 win64 STEAM','windows',r1
 local loaded=false
 local function in_game() return loaded end
@@ -31,8 +32,8 @@ local function boot(update)
                 local list=env.list
                 env.list=function()
                     local rows=list()
-                    table.insert(rows['fortress-lua'][1].releases,next_release)
-                    table.insert(rows['fortress-lua'],{platform='windows',df='53.18',releases={'53.18-r1'}})
+                    table.insert(rows['fortress-lua'],{platform='windows',df='53.17',releases={next_release}})
+                    table.insert(rows['fortress-lua'],{platform='windows',df='53.19',releases={'53.19-r1'}})
                     return rows
                 end
             elseif update and key=='internal/anvilweave/hosts' then
@@ -76,6 +77,7 @@ p['smooth-movement'][1].platform='linux'
 assert(not aw.hostProfiles()['fortress-lua'][1].releases[3])
 assert(not aw.isFortressLoaded() and not aw.mapSize())
 assert(aw.check('child') and aw.probe(rule).host.platform=='windows')
+assert(aw.probe{profile='smooth-movement'}.ok)
 assert(not aw.probe{profile='fortress-lua',dfhack=r2}.ok)
 for _,bad in ipairs{'missing',true,{},'../x',false} do
     assert(not pcall(aw.probe,{profile=bad}))
@@ -133,6 +135,33 @@ local function sample(core)
     api.onStateChange.anvilweave(SC_MAP_UNLOADED)
 end
 sample(aw)
+-- Exercise the new pair against the real policy and the unchanged SDK client.
+dfver,platform,release='v0.53.18 win64 STEAM','windows',current
+rc,output=0,good
+assert(aw.check('child') and aw.probe{profile='smooth-movement'}.ok)
+assert(not aw.probe{profile='fortress-lua',df='53.17'}.ok)
+assert(aw.probe{profile='military-roster-v1'}.ok and aw.probe{profile='delivery-iron-v1'}.ok)
+assert(not aw.probe{profile='unit-renderer-v1'}.ok and not aw.probe{profile='audio-v1'}.ok)
+local before=reads
+movement=assert(aw.smoothMovement())
+assert(not movement.enabled and movement.flip and not movement.zlevel and reads==before+1)
+sample(aw)
+dfver,platform='53.18','win64'
+assert(aw.check('child') and aw.probe{profile='smooth-movement'}.ok)
+for _,bad in ipairs{
+    {'53.18','windows',r1}, {'53.18','windows',r2}, {'53.17','windows',current},
+    {'53.18','windows','53.18-r01'}, {'53.18','windows','53.18-r1-dev'},
+    {'53.18','windows','53.18-r2'}, {'53.19','windows','53.19-r1'},
+    {'53.18','linux',current}, {'53.18','osx',current},
+    {'v0.53.18 win64 STEAM experimental','windows',current},
+} do
+    dfver,platform,release=table.unpack(bad)
+    assert(not aw.check('town') and not aw.check('child'))
+    assert(not aw.probe{profile='smooth-movement'}.ok and not aw.smoothMovement())
+    assert(not aw.probe{profile='military-roster-v1'}.ok and not aw.probe{profile='delivery-iron-v1'}.ok)
+    assert(reads==before+1,'Unsupported pair read the plugin')
+end
+dfver,platform='53.17','windows'
 api.units.getCitizens=nil
 api.maps.getTileSize=nil
 api.units.roster=function() return {{id=10},{id=20}} end
@@ -149,9 +178,9 @@ assert(aw.check('child') and not aw.smoothMovement())
 local report=aw.compatibility('town',r2)
 assert(report.degraded==1 and #report.changes==1 and report.changes[1].feature=='motion')
 sample(aw)
-dfver='53.18'
+dfver='53.19'
 assert(not aw.check('town'))
-release='53.18-r1'
+release='53.19-r1'
 assert(aw.check('town') and not aw.probe{profile='fortress-lua',df='53.17'}.ok)
 sample(aw)
 print('PASS exact profiles, cached host changes, adapter errors and unchanged Lua client across simulated upgrade')

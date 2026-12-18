@@ -42,7 +42,7 @@ function material(target)
     end
     if not info then return nil end
     return {
-        token=info:getToken(), type=info.type, index=info.index,
+        token=host_items.stable_token(info:getToken()), type=info.type, index=info.index,
         mode=info.mode, name=info:toString(),
     }
 end
@@ -52,7 +52,7 @@ end
 local function material_token(obj,tokens)
     if not tokens then
         local mat=decode(obj)
-        return mat and mat:getToken()
+        return mat and host_items.stable_token(mat:getToken())
     end
     if host_items.caste_material(host_items.kind(obj)) then return end
     local mt,mi=host_items.material_type(obj),host_items.material_index(obj)
@@ -60,7 +60,7 @@ local function material_token(obj,tokens)
     local by_index=tokens[mt]
     if by_index[mi]==nil then
         local mat=host_items.decode(obj)
-        by_index[mi]=mat and mat:getToken() or false
+        by_index[mi]=mat and host_items.stable_token(mat:getToken()) or false
     end
     return by_index[mi] or nil
 end

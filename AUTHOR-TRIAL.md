@@ -1,10 +1,10 @@
-# AnvilWeave 独立作者试用 · 1.54.1
+# AnvilWeave 独立作者试用 · 1.54.2
 
 从打开这份说明开始计时。选一个方向即可。第一次卡住时记下正在做的步骤和第一条错误，未完成的结果同样有用。无需阅读 AW 内部代码，也无需提交私人存档。
 
 ## 准备
 
-- 使用隔离的《矮人要塞》测试安装和测试存档。推荐 Windows、DF 53.17、DFHack 53.17-r1 / r2。使用本包中的 AW、SDK 和示例代码时请遵循 [CC BY-NC-SA 4.0](LICENSE)，保留原署名与许可链接并标明改动。
+- 使用隔离的《矮人要塞》测试安装和测试存档。推荐 Windows、DF 53.18、DFHack 53.18-r1。使用本包中的 AW、SDK 和示例代码时请遵循 [CC BY-NC-SA 4.0](LICENSE)，保留原署名与许可链接并标明改动。
 - 核对 SHA256SUMS.txt。把核心 ZIP 解压进测试安装的 `mods/`，检查 `mods/anvilweave/info.txt`。只安装一份 AW。
 - 将 SDK ZIP 解压到单独的开发目录。在 `anvilweave-sdk/` 打开 PowerShell。无需安装通信服务、额外 DLL 或启用网络。
 - 复制模组、替换前置或切换依赖后完整重启游戏。标题界面运行 `anvilweave doctor`，核对生效版本和依赖。

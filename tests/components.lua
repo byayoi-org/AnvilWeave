@@ -54,6 +54,8 @@ local function verify(files,expected,bad,marker)
     assert(hosts.accepts(profile,h,'53.17-r1')==(expected=='verified'))
     assert(hosts.accepts(profile,h,'53.17-r2')==(expected=='verified'))
     assert(not hosts.accepts(profile,h,'53.17-r3'))
+    local newer={df='53.18',df_raw='v0.53.18 win64 STEAM',platform='windows'}
+    assert(not hosts.accepts(profile,newer,'53.18-r1'))
     assert(hosts.accepts('smooth-movement',h,'53.17-r2'))
     h.platform='linux'
     assert(not hosts.accepts(profile,h,'53.17-r1'))

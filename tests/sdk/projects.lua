@@ -158,10 +158,19 @@ if aw.COMPAT_API==1 then
     dfhack.maps={getTileSize=function() calls=calls+1;return 10,20,3 end}
     assert(run('map-reader',false,'status'):find('Map size 10 x 20 x 3',1,true))
     dfhack.getDFHackVersion=function() return '53.18-r1' end
-    assert(run('map-reader',false):find('Map dimensions unavailable. DFHack',1,true))
+    -- A mismatched pair must fail before the raw Lua call. Older cores
+    -- without host profiles still use the original DFHack range.
+    assert(run('map-reader',false):find('Map dimensions unavailable.',1,true) and calls==1)
+    dfhack.getDFVersion=function() return '53.18' end
+    local supported=aw.HOST_API==1 and aw.probe{profile='fortress-lua'}.ok
+    local message=run('map-reader',false)
+    assert(message:find(supported and 'Map size 10 x 20 x 3' or 'Map dimensions unavailable.',1,true))
+    local expected=supported and 2 or 1
+    assert(calls==expected)
+    dfhack.getDFVersion=function() return '53.17' end
     dfhack.maps=nil
     dfhack.getDFHackVersion=function() return '53.17-r2' end
-    assert(run('map-reader',false):find('Unavailable Lua function',1,true) and calls==1)
+    assert(run('map-reader',false):find('Unavailable Lua function',1,true) and calls==expected)
     reject('usage','map-reader',false,'start')
 end
 if aw.LOCALIZATION_API==1 then

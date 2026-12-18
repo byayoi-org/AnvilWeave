@@ -1,3 +1,5 @@
     compatibility=aw.COMPAT_API==1 and {features={
-        dimensions={dfhack='>=53.17-r1 <53.18-r1',lua={'dfhack.maps.getTileSize'}},
+        dimensions=aw.HOST_API==1
+            and {profile='fortress-lua',lua={'dfhack.maps.getTileSize'}}
+            or {dfhack='>=53.17-r1 <53.18-r1',lua={'dfhack.maps.getTileSize'}},
     }} or nil,

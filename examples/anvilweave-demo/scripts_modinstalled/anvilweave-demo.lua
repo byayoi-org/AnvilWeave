@@ -158,8 +158,8 @@ local function talkSettings(m)
 end
 
 aw.register(ID, {
-    version='1.54.1',
-    requires={anvilweave='^1.54.1'},
+    version='1.54.2',
+    requires={anvilweave='^1.54.2'},
     resources={
         images={badge={path='art/03.png',tile_width=17,tile_height=17,tiles=4,fallback='03'}},
         sounds={notice={path='sounds/chime.wav',bus='ui',volume=0.45,cooldown=350}},
@@ -180,7 +180,7 @@ aw.register(ID, {
     },
     plugin_checks={eventful={optional=true}}, -- job and production events
     compatibility=aw.COMPAT_API==1 and {features={
-        dimensions={dfhack='>=53.17-r1 <53.18-r1',lua={'dfhack.maps.getTileSize'}},
+        dimensions={profile='fortress-lua'},
     }} or nil,
     records={
         industry={version=2,default={count=0},
@@ -336,8 +336,8 @@ elseif command=='lifecycle' then
 elseif command=='compat' then
     if id then qerror('Usage: anvilweave-demo compat') end
     demo:withFeature('dimensions',function(m)
-        local w,h,z=dfhack.maps.getTileSize()
-        m:log(('Map size %d x %d x %d'):format(w,h,z))
+        local size=assert(aw.mapSize())
+        m:log(('Map size %d x %d x %d'):format(size.x,size.y,size.z))
     end,function(m,why)
         m:log('Map dimensions unavailable. '..why)
     end)

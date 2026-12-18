@@ -54,6 +54,11 @@ function reqscript(name)
     return modules[name]
 end
 local aw=reqscript('anvilweave')
+local hosts=reqscript('internal/anvilweave/hosts')
+local newer={df='53.18',df_raw='53.18',platform='windows'}
+assert(hosts.accepts('audio-v1',newer,'53.18-r1'))
+assert(not hosts.accepts('audio-v1',newer,'53.18-r2'))
+assert(not hosts.accepts('audio-v1',newer,'53.17-r2'))
 local open=io.open
 local file=assert(open('examples/anvilweave-demo/scripts_modinstalled/sounds/chime.wav','rb'))
 local chime=file:read('a')

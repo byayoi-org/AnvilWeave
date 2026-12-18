@@ -1,10 +1,12 @@
--- Run at the title or on the paused QA_panels copy in a portable installation.
-local guard,phase=...
+-- Run at the title or on a paused QA_panels (or explicitly QA_A / QA_B)
+-- copy in a portable installation with anvilweave-demo installed.
+local guard,phase,side=...
 local root=dfhack.getDFPath():gsub('\\','/'):gsub('/+$','')
 assert(guard=='test-copy' and root==dfhack.filesystem.getBaseDir():gsub('\\','/'):gsub('/+$',''))
 if phase=='check' then
     assert(dfhack.isSiteLoaded() and df.global.pause_state and dfhack.gui.matchFocusString('dwarfmode/Default'))
-    assert(dfhack.getSavePath():gsub('\\','/')==root..'/save/QA_panels')
+    assert(side==nil or side=='A' or side=='B')
+    assert(dfhack.getSavePath():gsub('\\','/')==root..'/save/QA_'..(side or 'panels'))
 else
     assert(phase=='title' and not dfhack.isMapLoaded())
 end
@@ -14,18 +16,32 @@ assert(not manager.view and aw.COMPAT_API==1 and aw.HOST_API==1)
 assert(aw.isFortressLoaded()==(phase=='check'))
 local host=aw.probe{profile='fortress-lua'}
 assert(host.ok and host.host.platform=='windows')
+local current=dfhack.getDFHackVersion()
+local supported={['53.17-r1']='53.17',['53.17-r2']='53.17',['53.18-r1']='53.18'}
+local version=assert(supported[current],'Unexpected DFHack release')
+assert(host.host.df==version and host.host.dfhack==current)
 assert(aw.probe{profile='smooth-movement'}.ok)
 if phase=='check' then
     local size=assert(aw.mapSize())
     local x,y,z=dfhack.maps.getTileSize()
     assert(size.x==x and size.y==y and size.z==z)
+    local movement=assert(aw.smoothMovement())
+    local raw,rc=dfhack.run_command_silent('smooth-movement')
+    assert(rc==0 and type(raw)=='string')
+    local function verify(label,value,on,off)
+        assert(type(value)=='boolean')
+        assert(raw:match(label..'%s*:%s*(%a+)')==(value and on or off),label)
+    end
+    verify('smooth%-movement',movement.enabled,'enabled','disabled')
+    verify('sprite flipping',movement.flip,'on','off')
+    verify('lower z%-level animation',movement.zlevel,'on','off')
 else assert(not aw.mapSize()) end
-local r1,r2='53.17-r1','53.17-r2'
-local current=dfhack.getDFHackVersion()
-assert(current==r1 or current==r2)
+-- r2 is only a comparison target on 53.18, never an accepted host above.
+local r1,r2=version..'-r1',version..'-r2'
 local other=current==r2 and r1 or r2
 local id,blocked,child='qa_compat','qa_host_blocked','qa_host_child'
 local initial=#aw.diagnose()
+local baseline=aw.compatibility(nil,other)
 for _,key in ipairs{id,blocked,child} do assert(#aw.compatibility(key).mods==0) end
 local function inspect()
     local view=assert(manager.view)
@@ -36,7 +52,7 @@ local function inspect()
     view:onInput{LEAVESCREEN=true}
 end
 local function check()
-    aw.register(id,{version='1.0.0',compatibility={df='53.17',dfhack='>=53.17-r1 <53.18-r1',
+    aw.register(id,{version='1.0.0',compatibility={df=version,dfhack='>='..r1..' <='..r2,
         features={map={lua={'dfhack.maps.getTileSize'}},missing={lua={'dfhack.noSuchAWFunction'}},
             native_r1={plugins={eventful={dfhack=r1}}},native_r2={plugins={eventful={dfhack=r2}}}}}})
     aw.register(blocked,{version='1.0.0',compatibility={dfhack=other}})
@@ -48,7 +64,7 @@ local function check()
     assert(r.changes[1].after==(current==r1) and r.changes[2].after==(current==r2))
     assert(aw.audit(id).compatibility.unavailable==2)
     local all=aw.compatibility(nil,other)
-    assert(all.blocked==2 and #all.changes>=3)
+    assert(all.blocked==baseline.blocked+2 and #all.changes>=#baseline.changes+3)
     aw.show('compat',id)
     inspect()
     if phase=='check' then
@@ -61,6 +77,7 @@ local function check()
             return c==m and reason:find('noSuchAWFunction',1,true)~=nil
         end))
         assert(dfhack.run_command('anvilweave-demo compat')==0)
+        assert(aw.mod('anvilweave_demo'):canUse('dimensions'))
         inspect()
         assert(df.global.pause_state)
     end

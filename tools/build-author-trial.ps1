@@ -9,8 +9,8 @@ $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent $PSScriptRoot
 . (Join-Path $repo 'sdk/Archive.ps1')
 $pins=@{
-    'anvilweave-1.54.1.zip'='b5cb80f7806fc00e35bb46acdd22e22652bed0fdc8c5eba46db44174584124e7'
-    'anvilweave-sdk-0.6.8.zip'='8cda5483b69e35a31eb2e9e199f0dd839900a1deff1c51d4384dc4eb70abddff'
+    'anvilweave-1.54.2.zip'='f41f8152cf20de979040a76bbd89e6f2c5e502854a667e1545601ab2ded9f049'
+    'anvilweave-sdk-0.6.9.zip'='12e000aa1b2fdf35956abf9948e86f8fc1158dbf927dc6a10872cdc7ee4edfe2'
 }
 $out=(New-Item -ItemType Directory -Path $OutputDirectory).FullName
 $stage=(New-Item -ItemType Directory -Path "$out/inputs").FullName
@@ -39,4 +39,4 @@ $lines=foreach ($path in $paths) {
 }
 [IO.File]::WriteAllText("$stage/SHA256SUMS.txt",($lines -join [char]10)+[char]10)
 $package=@{Name='AW-Author-Trial';Source=$stage;Paths=$paths+@('SHA256SUMS.txt')}
-Publish-AnvilArchive $package "$out/AnvilWeave-1.54.1-author-trial.zip"
+Publish-AnvilArchive $package "$out/AnvilWeave-1.54.2-author-trial.zip"

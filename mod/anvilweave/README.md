@@ -6,7 +6,13 @@
 
 随包提供的 [GNU Unifont 16.0.04](https://unifoundry.com/pub/unifont/unifont-16.0.04/font-builds/) 点阵字体采用 [SIL Open Font License 1.1](FONT-LICENSE.txt)。保留该字体文件时请同时保留字体许可与署名。
 
-DFHack Lua 前置库，1.54.1。多个 Mod 可以交换消息、调用服务、协调绘制权限，共用计时器、要塞数据、配置界面、属性效果、物品、建筑、任务、地图格和农业查询。已在 Windows 的 DF 53.17 上分别使用 DFHack 53.17-r1 和 53.17-r2 测试。
+DFHack Lua 前置库，1.54.2。多个 Mod 可以交换消息、调用服务、协调绘制权限，共用计时器、要塞数据、配置界面、属性效果、物品、建筑、任务、地图格和农业查询。在 Windows 上已验证 DF 53.17 搭配 DFHack 53.17-r1 或 r2，以及 DF 53.18 搭配 DFHack 53.18-r1。
+
+## DF 53.18 与 DFHack 53.18-r1
+
+Windows 版已验证普通 Lua 模组、平滑移动状态读取、军队名册只读查询、受控物品操作与可选音效。单位渲染组件仍限旧版组合。模组自行声明的版本限制会继续生效。重启游戏后运行 `anvilweave ui compat` 查看各项状态。
+
+On Windows with DF 53.18 and DFHack 53.18-r1, AW supports the fortress Lua profile, movement status queries, read-only military rosters, controlled item operations and optional audio. Native unit rendering remains disabled on this pair. API 1 keeps legacy plant and creature material tokens in snapshots.
 
 ## 1.54.0 · 批量战备预检
 
@@ -64,14 +70,14 @@ AWX2 增至 30 种普通材料，支持范围以双方和签发方的交集为�
 
 1. 安装与游戏匹配的 DFHack。在 DFHack 控制台运行 `lua ~dfhack.filesystem.getBaseDir()`，查看实际数据目录。
 2. 把核心包解压到该目录的 `mods` 下，确认文件为 `mods/anvilweave/info.txt`，重启游戏。
-3. 在标题界面运行 `anvilweave doctor` 检查游戏、DFHack、核心库版本和已登记的依赖。核心库应显示 `[OK] anvilweave 1.54.1`。进入要塞后可用 `gui/anvilweave` 打开管理中心，或用 `anvilweave status` 检查运行中的监听和任务。
+3. 在标题界面运行 `anvilweave doctor` 检查游戏、DFHack、核心库版本和已登记的依赖。核心库应显示 `[OK] anvilweave 1.54.2`。进入要塞后可用 `gui/anvilweave` 打开管理中心，或用 `anvilweave status` 检查运行中的监听和任务。
 
 本库使用 `scripts_modinstalled`。无需新建世界，也无需把它加入世界的 RAW 加载列表。更新时关闭游戏，替换旧版同名目录，避免同时保留多份。没有活跃效果时，核心库不会自行修改单位。
 
 ### 从旧版 1.x 或 0.5.0 升级
 
 1. 备份存档和正在使用的 Mod。若安装了示例，同步替换核心库和示例。只使用核心库的玩家可以继续单独安装。
-2. 启动后执行 `anvilweave doctor`。声明了 `^1.0.0` 或 `^1.2.0` 的 Mod 仍满足版本要求。声明 `^0.5.0`、`<1.0.0` 或精确限定为 `1.2.0` 的 Mod 会显示 BLOCKED。请检查该 Mod 是否已有支持 1.54.1 的版本。
+2. 启动后执行 `anvilweave doctor`。声明了 `^1.0.0` 或 `^1.2.0` 的 Mod 仍满足版本要求。声明 `^0.5.0`、`<1.0.0` 或精确限定为 `1.2.0` 的 Mod 会显示 BLOCKED。请检查该 Mod 是否已有支持 1.54.2 的版本。
 3. 在备份副本中读档并再次检查依赖。普通要塞数据、配置和已保存的属性效果沿用原记录。用 `anvilweave buffs` 核对剩余时间。示例需要重新执行 `anvilweave-demo start` 或 `anvilweave-demo monitor` 才会继续统计。
 
 若日志出现 `cannot initialize saved buffs`，说明属性记录未能载入。库会保留原记录并报告错误，其他模块可继续使用。请保留备份与错误日志，检查版本和存档，避免覆盖原存档或手动删除恢复记录。
@@ -223,7 +229,7 @@ aw.register('copper_bells',{
 
 ## 1.39 自定义短音效
 
-运行 `anvilweave-demo sound` 试听提示音，`anvilweave-demo sound pause` 启用暂停提示，`anvilweave-demo sound off` 关闭。标准包可以注册并检查声音文件。实际播放需要 Windows x64 组件包、DF 53.17、DFHack 53.17-r1 或 r2、系统 XAudio2 2.9 和可用音频设备。游戏静音时不会打开设备。请用 `anvilweave audio [id]` 查看当前状态。
+运行 `anvilweave-demo sound` 试听提示音，`anvilweave-demo sound pause` 启用暂停提示，`anvilweave-demo sound off` 关闭。标准包可以注册并检查声音文件。实际播放需要 Windows x64 组件包、系统 XAudio2 2.9 和可用音频设备。支持 DF 53.17 配 DFHack 53.17-r1 或 r2，以及 DF 53.18 配 DFHack 53.18-r1。游戏静音时不会打开设备。请用 `anvilweave audio [id]` 查看当前状态。
 
 在要塞启动函数中，用当前客户端 `m` 注册一次，再从任意合适的游戏事件或界面操作播放。文件路径以声明模组的 Lua 文件为起点。下例使用演示包里的半秒提示音。
 
@@ -303,7 +309,7 @@ m:onRender('brand',function(f) f:image(-1,-1,'logo') end)
 - **交互**　`f:imageButton('about',5,3,'logo',onInput,{keyboard=true})` 复用文字按钮的事件和提示。最后还可传一项图块序号。点击范围跟随实际可见的图片或替代文字。
 - **错误处理**　首次注册失败返回 `false, reason`，缺图时显示 1 至 32 个可打印 ASCII 字符，默认 `?`。再次注册同名键可重试或更换图片。替换失败保留可用旧图。绘制时若纹理暂不可用，整张图回退，下帧重试。请在绘制回调之外注册和移除图片。
 - **作用域**　同一模组内每个键独立。多个模组的文件字节和切图尺寸一致时共享纹理。用 `m:offRender('brand')` 和 `m:removeImage('logo')` 关闭示例。清理客户端或卸载要塞也会撤销绑定，最后一个使用者退出两帧后从活动缓存移除。
-- **宿主兼容性**　DFHack 53.17-r2 使用延迟释放。53.17-r1 在删除纹理时可能崩溃，AW 在该版本及未验证版本中保留可复用的纹理，直到进程退出。用 `anvilweave assets` 查看 `dynamic` 或 `process` 策略。闲置图块和像素分别显示在 `retained_tiles` 和 `retained_pixels` 中，仍占用总额度。额度用尽时，同内容仍可复用，新图片返回 `limit`。
+- **宿主兼容性**　DFHack 53.17-r2 使用延迟释放。53.17-r1 在删除纹理时可能崩溃，AW 在该版本、53.18-r1 及未验证版本中保留可复用的纹理，直到进程退出。用 `anvilweave assets` 查看 `dynamic` 或 `process` 策略。闲置图块和像素分别显示在 `retained_tiles` 和 `retained_pixels` 中，仍占用总额度。额度用尽时，同内容仍可复用，新图片返回 `limit`。
 - **检查**　运行 `anvilweave assets [id]`，或读 `aw.assetStatus(id)`。列表 `entries` 按模组和键排序，`reason` 记录初次加载失败，`reload_error` 记录替换失败，`last_fallback` 记录最近一次绘制回退。共享缓存 `cache` 统计全部使用者，含等待释放的图集和释放错误。
 - **限制**　仅支持本地相对 PNG 路径，最长 240 字节。禁止绝对路径、上级目录、设备名和控制字符。已登记模组以声明文件为基准，未登记客户端以调用脚本为基准。每张最多 512 KiB、每边最多 1024 像素，切图须整除且最多 256 格。共享缓存最多 4096 格、4194304 像素。图像只用于 AW 的界面图层。
 
@@ -495,7 +501,7 @@ local held, owner, err = m:claimMany({'pose', 'layer'}, 20, {
 
 ## 1.30 可选原生组件
 
-标准包只含脚本和资源。Windows x64 组件包包含同一套 AW、两个经过验证的原生渲染器和一个短音效组件，两个安装包选一个即可。安装或更换组件包后请完整退出并重启游戏。该功能面向 Steam DF 53.17、DFHack 53.17-r1 / r2、SDL 2D，已联测 Dwarf Actions 0.8.1 与 Dwarf Walking 0.2.14。AW 只接受本版本清单内明确指定且校验通过的组件，不复制文件到 DFHack。
+标准包只含脚本和资源。Windows x64 组件包包含同一套 AW、两个经过验证的原生渲染器和一个短音效组件，两个安装包选一个即可。安装或更换组件包后请完整退出并重启游戏。原生单位渲染仅面向 Steam DF 53.17、DFHack 53.17-r1 / r2、SDL 2D，已联测 Dwarf Actions 0.8.1 与 Dwarf Walking 0.2.14。AW 只接受本版本清单内明确指定且校验通过的组件，不复制文件到 DFHack。
 
 `aw.COMPONENT_API==1` 时，`aw.components()['unit-renderer-v1'].state` 报告文件状态。可用值为 `verified`、`absent`、`disabled`、`incomplete`、`invalid`、`unreadable`。标准包覆盖安装后，残留的组件会显示为 `disabled`。缺失或错误的组件标记也会关闭这些文件。建议关掉游戏、移走旧目录后完整安装一种版本。检查结果在当前脚本环境内缓存。哈希只能用于核对内容，请从可信来源安装整个包。可在 `anvilweave ui compat` 查看组件缺失或损坏的提示。脚本应先查询 `aw.probe{profile='unit-renderer-v1'}.ok` 并核对所需的插件和功能。组件通过检查不代表插件已启动，也不保证适配任意 DLL。
 
@@ -517,7 +523,7 @@ compatibility=aw.HOST_API==1 and {profile='fortress-lua'} or nil,
 | `aw.mapSize()` | 读取地图格数 `{x,y,z}`，失败返回 `nil, reason`。 |
 | `aw.smoothMovement()` | 显式读取平滑移动状态 `{enabled,flip,zlevel}`。命令失败、输出不完整或版本未验证时返回 `nil, reason`。不会修改配置。 |
 
-`fortress-lua` 和 `smooth-movement` 分开验证。本版均覆盖 Windows 上 DF 53.17 与 DFHack 53.17-r1 或 r2。前者适合仅通过 AW 操作游戏的模组。后者限定平滑移动命令的版本范围，使用时应另查插件是否已加载，例如 `features={motion={profile='smooth-movement',plugins={['smooth-movement']={}}}}`。可选功能通过 `m:canUse('motion')` 或 `m:withFeature` 选择备用逻辑。两份清单都不批准加载任何 DLL。
+`fortress-lua` 和 `smooth-movement` 分开验证。两项均已在 Windows 上验证 DF 53.17 配 DFHack 53.17-r1 或 r2，以及 DF 53.18 配 DFHack 53.18-r1。前者适合仅通过 AW 操作游戏的模组。后者限定平滑移动命令的版本范围，使用时应另查插件是否已加载，例如 `features={motion={profile='smooth-movement',plugins={['smooth-movement']={}}}}`。可选功能通过 `m:canUse('motion')` 或 `m:withFeature` 选择备用逻辑。两份清单都不批准加载任何 DLL。
 
 运行 `anvilweave ui compat` 查看当前清单。运行 `anvilweave compat * 53.17-r1` 比较同一平台、同一 DF 构建下的版本匹配变化。比较使用当前 AW 的清单，无法还原旧 AW 的实现和当时的插件状态。DFHack 更新后请重启。尚未验证的版本不会自动放行。
 
@@ -2125,7 +2131,7 @@ local stills = m:buildings{type='Workshop', subtype='Still', complete=true}
 | `m:items(filter)` | 返回匹配的物品数组。可按 type、material、minQuality、maxQuality、rotten 筛选，以正整数 limit 限制返回对象数。例如 `m:items{type='BLOCKS',material='INORGANIC:GRANITE',limit=5}`。 |
 | `m:countItems(filter)` | 依次返回堆叠总量、对象数。筛选条件同上，不接受 limit。 |
 | `m:itemInfo(item)` | 返回包含 id、type、stack、quality、rotten 以及可用时的 material、pos、wear、container_id的快照。quality 取 0 至 5，神器为 6。 |
-| `m:material(itemOrToken)` | 接受物品或 DFHack 材料令牌。返回 token、type、index、mode 和 name。令牌未知、物品不存在或物品用种族和种姓代替材料时返回 nil。 |
+| `m:material(itemOrToken)` | 接受物品或 DFHack 材料令牌。返回 token、type、index、mode 和 name。植物、生物的查询支持 `PLANT_MAT`、`CREATURE_MAT` 和旧前缀。API 1 的查询结果与物品快照沿用 `PLANT`、`CREATURE`，例如 `PLANT:OAK:WOOD`。令牌未知、物品不存在或物品用种族和种姓代替材料时返回 nil。 |
 | `m:building(id)`、`m:selectedBuilding()` | 按 ID 查找或读取选中的建筑。找不到时返回 nil。 |
 | `m:buildingAt(pos)` | 按 `{x=10,y=20,z=3}` 或 df.coord 查询占用这个地块的建筑。越界或无匹配时返回 nil，不用于查找活动区。 |
 | `m:jobBuilding(job)` | 从原生工作对象查找所属建筑。可用于 job.completed 的回调，找不到时返回 nil。 |
@@ -2420,7 +2426,7 @@ m:buffMany(m:citizens(), 'focus', 'lecture', {add=100, duration='1d'})
 
 Use `anvilweave ui discovery` or `anvilweave discover [package_id]` for an on-demand, read-only inventory. Missing declarations do not imply broken mods.
 
-Install a matching DFHack build and one copy of AnvilWeave. Restart the game and run `anvilweave doctor`. Check for 1.54.1 at the title screen and again after loading a fortress. Other gameplay mods are optional. Left-click the anvil next to DFHack to open the manager, or right-click it to change icon and badge settings. You can also run `anvilweave icon` in DFHack.
+Install a matching DFHack build and one copy of AnvilWeave. Restart the game and run `anvilweave doctor`. Check for 1.54.2 at the title screen and again after loading a fortress. Other gameplay mods are optional. Left-click the anvil next to DFHack to open the manager, or right-click it to change icon and badge settings. You can also run `anvilweave icon` in DFHack.
 
 Run `gui/anvilweave` to open Home. Use Left/Right to switch groups, Up/Down to select a row and Enter to open it. Click a status count to inspect the corresponding mods. Click the magnifier or press Ctrl-F or / to search all shortcuts by mod ID or English page name. Esc collapses the search and restores your list. Ctrl-O returns from a detail page with your selection intact. On Home, Ctrl-L cycles through English, Simplified Chinese and Traditional Chinese. Ctrl-D follows the AW language again. Save the fortress to keep this preference. At the title screen the selection lasts only for the current window. Some detail text and native controls remain in English.
 
@@ -2434,7 +2440,7 @@ Check `aw.INTEROP_API == 1`. In a registered mod, publish a snapshot with `m:sha
 
 ### Short sound effects in 1.39
 
-Register a relative WAV once with `m:registerSound('cue','sounds/chime.wav',{bus='ui',volume=0.45})`. Call `m:playSound('cue')` from an event or input callback. The standard edition validates files. Playback requires the Windows x64 edition, DF 53.17, DFHack 53.17-r1 or r2 and XAudio2 2.9. Check `aw.AUDIO_API == 1` and `aw.audioStatus().backend == 'ready'` for optional use. Check the playback result too. The audio device opens on demand. Player mute and fortress UI or SFX settings are respected.
+Register a relative WAV once with `m:registerSound('cue','sounds/chime.wav',{bus='ui',volume=0.45})`. Call `m:playSound('cue')` from an event or input callback. The standard edition validates files. Playback requires the Windows x64 edition, XAudio2 2.9 and either DF 53.17 with DFHack 53.17-r1/r2 or DF 53.18 with DFHack 53.18-r1. Check `aw.AUDIO_API == 1` and `aw.audioStatus().backend == 'ready'` for optional use. Check the playback result too. The audio device opens on demand. Player mute and fortress UI or SFX settings are respected.
 
 Use 16-bit little-endian PCM WAV, 8–48 kHz, mono or stereo, at most 5 seconds and 1 MiB. Use `stopSound` to interrupt a cue, `setSoundVolume` for a client multiplier and `removeSound` to unregister. A cue can play once at a time with a default 150 ms cooldown. Each mod gets up to three simultaneous voices and six starts per second. The global limits are eight voices and sixteen starts per second. Inspect `anvilweave audio [id]` for rejection reasons.
 
@@ -2448,7 +2454,7 @@ Use `pauseAnimation`, `seekAnimation`, `resumeAnimation` and `stopAnimation` out
 
 In a fortress, register a PNG relative to your declaring script with `m:registerImage('logo','art/03.png',{tile_width=17,tile_height=17,fallback='03'})`. Call `f:image(x,y,'logo')` from your render layer to draw the full grid. Pass a fourth argument for a single cell, numbered from 1 in row-major order. Omit both dimensions for a one-cell image. For a clickable icon use `f:imageButton('about',x,y,'logo',onInput,{keyboard=true})`. The optional final index selects a cell.
 
-Register outside render callbacks. Use files up to 512 KiB and 1024 pixels per side with up to 256 evenly divided cells. Identical bytes with the same grid share textures across mods. A failed first load returns `false, reason` and draws ASCII. Failed replacements keep the working image. Retry registration after fixing the file. Inspect `anvilweave assets [id]` and call `m:removeImage('logo')` when finished. Unloading the fortress clears all bindings. DFHack 53.17-r2 uses deferred deletion. On 53.17-r1 and unverified builds, AW retains idle textures for reuse until process exit to avoid a crash during native deletion. Retained textures count towards the shared limits.
+Register outside render callbacks. Use files up to 512 KiB and 1024 pixels per side with up to 256 evenly divided cells. Identical bytes with the same grid share textures across mods. A failed first load returns `false, reason` and draws ASCII. Failed replacements keep the working image. Retry registration after fixing the file. Inspect `anvilweave assets [id]` and call `m:removeImage('logo')` when finished. Unloading the fortress clears all bindings. DFHack 53.17-r2 uses deferred deletion. On 53.17-r1, 53.18-r1 and unverified builds, AW retains idle textures for reuse until process exit to avoid a crash during native deletion. Retained textures count towards the shared limits.
 
 ### Non-modal windows in 1.36
 
@@ -2690,7 +2696,7 @@ In a fortress, use `anvilweave ui packs`. On a pack, Enter toggles overrides, Ct
 
 Run `anvilweave diagnostics <reader_id>` for shared data link failures. Waiting for an absent optional provider does not block startup. AW 1.44 reports mod and interface mismatches separately and retains up to 32 fault summaries per fortress session. Lifecycle start, stop, migration and validation callbacks must return synchronously.
 
-Version 1.54.1 keeps API 1 and the 0.5 and 1.0 save records. Back up your saves, close the game and replace the library and optional demo together. Run `anvilweave doctor` before and after loading. A mod requiring `^0.5.0` or `<1.0.0` will be blocked until its author updates the declared range. For the new cooperation API, use `requires={anvilweave='^1.1.0'}` or check `aw.COOP_API == 1`. The optional adapter in `examples/optional` lets older mods keep their original behavior when the library is absent. Use only the documented public API. Internal Lua modules can change.
+Version 1.54.2 keeps API 1 and the 0.5 and 1.0 save records. Back up your saves, close the game and replace the library and optional demo together. Run `anvilweave doctor` before and after loading. A mod requiring `^0.5.0` or `<1.0.0` will be blocked until its author updates the declared range. For the new cooperation API, use `requires={anvilweave='^1.1.0'}` or check `aw.COOP_API == 1`. The optional adapter in `examples/optional` lets older mods keep their original behavior when the library is absent. Use only the documented public API. Internal Lua modules can change.
 
 Run `anvilweave-demo link` with the matching demo installed. Open Features to toggle production tracking and daily reports. Runtime shows resource owners and optional callback timings. Press Ctrl-R to refresh. Frame timers continue while paused. Reconnect listeners, services, timers, switches and claims after each map load.
 
