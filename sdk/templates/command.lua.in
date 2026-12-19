@@ -1,0 +1,11 @@
+local ready, why = aw.check(ID)
+if not ready then qerror(tostring(why)..' Run anvilweave doctor.') end
+local m, reason = aw.tryMod(ID, 1)
+if not m then qerror(reason or 'Load a fortress first.') end
+---@cast m AW.Client
+local action, extra = ...
+local usage = 'Usage: @@COMMAND@@ @@USAGE@@'
+if extra then qerror(usage) end
+
+-- Your mod starts here. Use public methods on m for this fortress only.
+@@BODY@@

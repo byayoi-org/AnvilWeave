@@ -584,7 +584,7 @@ local function item(self,dc,b,hub,bg,row,i,over,label,text,names)
     local pen=(selected or over) and COLOR_YELLOW or COLOR_WHITE
     local available=endx-x-1
     local key=row.extension and 'extension' or row.page
-    local help='help_'..key
+    local help=row.notice and 'watch_notice' or 'help_'..key
     local english=self.state.lang=='en' or not self.supported
     if row.caption then
         -- Lead with the actual mod, keeping its status or destination visible
@@ -609,7 +609,7 @@ local function item(self,dc,b,hub,bg,row,i,over,label,text,names)
             local need=english and #names[hint][1] or 2*utf8.len(names[hint][2])
             if available<span+need then hint=nil end
         end
-        label(self,dc,x,y,key,row.locked and COLOR_GREY or pen,hint and span-1 or available,bg)
+        label(self,dc,x,y,key,row.locked and COLOR_GREY or row.notice and COLOR_YELLOW or pen,hint and span-1 or available,bg)
         if hint then label(self,dc,x+span,y,hint,COLOR_GREY,available-span,bg)
         elseif row.locked then text(dc,endx-2,y,'-',COLOR_GREY,1,bg) end
     end

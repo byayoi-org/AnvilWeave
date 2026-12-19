@@ -45,12 +45,12 @@ end
 local groups={
     {'overview','mods','diagnostics','settings','panels','notifications','buffs'},
     {'configure','settings','panels','features','hotkeys','languages'},
-    {'health','diagnostics','discovery','compat','plugins','lifecycle','storage'},
+    {'health','conflicts','repair','plans','impact','watch','diagnostics','discovery','compat','plugins','lifecycle','storage'},
     {'resources','packs','runtime','performance'},
     {'fortress','world','behavior','inventory','buildings','jobs','terrain','farms','interactions'},
     {'developer','debug','events','triggers','work','performance','runtime'},
 }
-local at_title={mods=true,diagnostics=true,discovery=true,compat=true,
+local at_title={plans=true,repair=true,impact=true,conflicts=true,mods=true,diagnostics=true,discovery=true,compat=true,
     plugins=true,lifecycle=true,storage=true}
 
 local function add(group,page,owner,key,caption,state)
@@ -93,6 +93,9 @@ function snapshot()
     local overview,settings=info.groups[1],info.groups[2]
     -- Keep shortcuts reachable even when many mods are blocked.
     local priority={rows={}}
+    if loaded and reqscript('internal/anvilweave/compat-watch').pending(false) then
+        add(priority,'watch').notice=true
+    end
     for i=1,math.min(#issues,3) do
         local r=issues[i]
         add(priority,'diagnostics',r.id,nil,r.id,r.ok and 'WARNING' or 'BLOCKED')

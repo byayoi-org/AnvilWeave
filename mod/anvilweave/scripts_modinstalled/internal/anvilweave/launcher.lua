@@ -9,10 +9,11 @@ local data=reqscript('internal/anvilweave/data')
 local registry=reqscript('internal/anvilweave/registry')
 local art=reqscript('internal/anvilweave/launcher-art')
 local path='anvilweave.ui/launcher'
-local prefs,atlas,blocked
+local watch=reqscript('internal/anvilweave/compat-watch')
+local prefs,atlas,blocked,changed
 local function reset()
     release()
-    prefs,atlas,blocked=nil,nil,false
+    prefs,atlas,blocked,changed=nil,nil,false,false
 end
 events.on_state('anvilweave_launcher',function(event)
     if event=='map_loaded' or event=='map_unloaded' or event=='world_unloaded' then reset() end
@@ -48,7 +49,7 @@ function set(key,value)
     if not ok then return nil,tostring(err) end
     prefs=changed
     if not prefs.shown then release() end
-    blocked=false
+    blocked,changed=false,false
     return true
 end
 
@@ -166,7 +167,11 @@ end
 
 function update(widget)
     local p=read()
-    if not p or not p.shown then return end
+    if not p then return end
+    -- Reuse the existing half-second overlay update. No new frame, game
+    -- timer or IO on draw. A hidden icon still has a session reference.
+    changed=watch.pending(true)
+    if not p.shown then return end
     arrange(widget)
     if p.badge then
         local ok,result=pcall(registry.has_blocked)
@@ -193,5 +198,5 @@ end
 function draw(widget,dc)
     if not visible() then return end
     if atlas==nil then atlas=art.resolve() or false end
-    art.paint(dc,atlas,widget:getMousePos()~=nil,prefs.badge and blocked)
+    art.paint(dc,atlas,widget:getMousePos()~=nil,prefs.badge and blocked,prefs.badge and changed and not blocked)
 end

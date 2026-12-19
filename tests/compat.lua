@@ -7,6 +7,7 @@ local listing='Name  State   Cmds Enabled\neventful loaded 0 n/a\ntest loaded 1 
 local calls=0
 dfhack={onStateChange={},isMapLoaded=ready,isSiteLoaded=ready,world={isFortressMode=ready},
     printerr=function() end,persistent={getSiteData=function(_,d) return d end},
+    getOSType=function() return 'windows' end,
     getDFHackVersion=function() return version end,
     getDFVersion=function() return 'v0.53.17 win64 STEAM' end,
     maps=setmetatable({getTileSize=function() calls=calls+1 end},
@@ -68,15 +69,18 @@ assert(mod.ok and mod.status=='degraded' and mod.features[1].checks[2].code=='pl
 assert(mod.features[3].ok and calls==0)
 local a=aw.audit('lib')
 assert(scans==2 and #a.plugins==1 and a.compatibility.degraded==1 and a.warnings==2)
+assert(a.compatibility.mods[1].action=='fallback' and mod.action=='plugin')
 assert(a.issues[1].code=='feature_unavailable' and a.issues[1].severity=='warning')
 local catalog=reqscript('internal/anvilweave/catalog')
 local page=catalog.pages()[26]
 local items=catalog.content(page,'lib')
 assert(page.id=='compat' and items[1].id=='summary' and items[2].detail:find('UNAVAILABLE'))
+assert(items[2].detail:find(mod.advice,1,true))
 script('anvilweave','compat','*',r1)
 script('anvilweave','doctor','lib')
 script('anvilweave','compat','absent')
 local text=table.concat(output,'\n')
+assert(text:find(mod.advice,1,true))
 assert(text:find('NO LONGER MATCHES') and text:find('NOW MATCHES') and text:find('WARN lib/old'))
 assert(text:find('No registration for absent') and not pcall(script,'anvilweave','compat','lib',r1,'extra'))
 
@@ -117,4 +121,39 @@ assert(fresh~=m and aw.check('consumer'))
 loaded=false
 dfhack.onStateChange.anvilweave(SC_MAP_UNLOADED)
 assert(not pcall(fresh.canUse,fresh,'native'))
+-- Advice is detached and never starts a native inventory just to resolve a
+-- top-level plugin_checks declaration. An audit reuses its one inventory.
+local function row(id) return aw.compatibility(id).mods[1] end
+local before=scans
+local rule={profile='fortress-lua'}
+aw.register('features_only',{version='1.0.0',compatibility={features={old={dfhack=r1}}}})
+assert(row('features_only').action=='fallback' and aw.check('features_only'))
+version=r1
+assert(row('features_only').action=='unverified')
+version='unknown'
+assert(row('lib').action=='unverified')
+version=r2
+aw.register('bridge',{version='1.0.0',compatibility=rule,plugin_checks={eventful={}}})
+aw.register('optional',{version='1.0.0',compatibility=rule,plugin_checks={missing={optional=true}}})
+local bridge=row('bridge')
+assert(bridge.ok and bridge.action=='plugin' and scans==before)
+bridge.action,bridge.advice='declared_match',''
+assert(row('bridge').action=='plugin' and row('bridge').advice:find('anvilweave plugins bridge'))
+assert(aw.audit('bridge').compatibility.mods[1].action=='plugin')
+listing='Name  State   Cmds Enabled\neventful loaded 0 n/a\n'
+assert(aw.audit('bridge').compatibility.mods[1].action=='declared_match')
+assert(aw.audit('optional').compatibility.mods[1].action=='fallback' and scans==before+3)
+aw.register('missing_dep',{version='1.0.0',requires={other='^1.0.0'},compatibility=rule})
+assert(row('missing_dep').action=='dependencies')
+aw.register('left',{version='1.0.0',compatibility=rule,conflicts={right='^1.0.0'}})
+aw.register('right',{version='1.0.0',compatibility=rule})
+assert(row('left').action=='conflict' and row('right').action=='conflict')
+aw.register('right',{version='1.0.0',compatibility={dfhack=r1}})
+local mixed=row('right')
+assert(mixed.action=='multiple' and mixed.advice:find('mod release') and mixed.advice:find('conflicting'))
+assert(aw.unregister('left') and row('right').action=='check_mod')
+aw.register('startup',{version='1.0.0',compatibility=rule,lifecycle={start=function() error('failed') end}})
+loaded=true
+dfhack.onStateChange.anvilweave(SC_MAP_LOADED)
+assert(row('startup').action=='lifecycle' and scans==before+3)
 print('PASS host ranges, plugin and Lua checks, fallback, dependency blocks and upgrade comparison')

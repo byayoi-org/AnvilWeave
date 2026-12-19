@@ -2,10 +2,14 @@
 --@ module=true
 local host_api=reqscript('internal/anvilweave/hosts')
 
-VERSION = '1.54.4'
+VERSION = '1.54.15'
 API = 1
 BUFF_API = 1
 REGISTRY_API = 1
+IMPACT_API = 1
+WATCH_API = 1
+REPAIR_API = 1
+REPAIR_PLANS_API = 1
 UI_API = 1
 INDUSTRY_API = 1
 COOP_API = 1
@@ -63,6 +67,7 @@ DELIVERY_API = 1
 REMOTE_API = 1
 MESSAGE_API = 1
 DISCOVERY_API = 1
+CONFLICTS_API = 1
 SCRIPT_INFO_API = 1
 CARGO_API = 1
 MILITARY_API = 1
@@ -101,8 +106,30 @@ function check(id, range)
     return registry.check(id, range)
 end
 
+function compatibilityWatch()
+    local report,why=reqscript('internal/anvilweave/compat-watch').report()
+    return report,why
+end
+
+function repairPlans(candidates)
+    return reqscript('internal/anvilweave/repair-plans').report(candidates)
+end
+
+function repairAdvice(candidates)
+    return reqscript('internal/anvilweave/repair').report(candidates)
+end
+
+function updateImpact(changes)
+    return registry.update_impact(changes)
+end
+
 function diagnose()
     return registry.diagnose()
+end
+
+-- On demand only. A package filter never grants access or implies an AW ID.
+function conflicts(id)
+    return reqscript('internal/anvilweave/conflict-center').snapshot(id)
 end
 
 function discovery(id)
@@ -791,6 +818,50 @@ elseif command=='script-info' then
     print(('%s %s  build=%s  %s/%s  %s  %d bytes'):format(
         r.id,r.version or '?',r.numeric_version or '?',r.scope,r.name,r.state,r.bytes))
     print('SHA-256  '..r.sha256)
+elseif command=='plans' then
+    local plans=reqscript('internal/anvilweave/repair-plans')
+    local candidates=plans.parse(select(2,...))
+    if not candidates then qerror('Usage: anvilweave plans [<id> <x.y.z> ...]') end
+    local report,code,subject=repairPlans(candidates)
+    if not report then qerror('Repair plans: '..code..(subject and ' ('..subject..')' or '')) end
+    print(plans.format(report))
+elseif command=='repair' then
+    local repair=reqscript('internal/anvilweave/repair')
+    local candidates=repair.parse(select(2,...))
+    if not candidates then qerror('Usage: anvilweave repair [<id> <x.y.z> ...]') end
+    local report,code,subject=repairAdvice(candidates)
+    if not report then qerror('Repair advice: '..code..(subject and ' ('..subject..')' or '')) end
+    print(repair.format(report))
+elseif command=='version-watch' then
+    if select('#',...)>2 or (id and id~='accept' and id~='forget') then
+        qerror('Usage: anvilweave version-watch [accept|forget]')
+    end
+    local watch=reqscript('internal/anvilweave/compat-watch')
+    if id then
+        local ok,why=watch[id]()
+        if not ok then qerror('Version watch: '..why) end
+        print('Save this fortress to retain the change.')
+    end
+    local r,why=compatibilityWatch()
+    if not r then qerror('Version watch: '..why) end
+    print(reqscript('internal/anvilweave/watch-view').format(r))
+elseif command=='impact' then
+    local preview=reqscript('internal/anvilweave/impact')
+    local changes=preview.parse(select(2,...))
+    if not changes then qerror('Usage: anvilweave impact <id> <x.y.z|remove> [<id> <x.y.z|remove> ...]') end
+    local report,code,subject=updateImpact(changes)
+    if not report then qerror('Impact: '..code..(subject and ' ('..subject..')' or '')) end
+    print(preview.format(report))
+elseif command=='review-export' then
+    if select('#',...)~=1 then qerror('Usage: anvilweave review-export') end
+    local name=reqscript('internal/anvilweave/conflict-center').export(VERSION)
+    print('Saved '..name..' in the game directory. Review package IDs before sharing.')
+elseif command=='review' then
+    if key then qerror('Usage: anvilweave review [package_id]') end
+    print(reqscript('internal/anvilweave/conflict-center').format(conflicts(id)))
+elseif command=='conflicts' then
+    if key then qerror('Usage: anvilweave conflicts [package_id]') end
+    print(reqscript('internal/anvilweave/discovery').format(discovery(id),true))
 elseif command=='discover' then
     if key then qerror('Usage: anvilweave discover [package_id]') end
     local view=reqscript('internal/anvilweave/discovery')
@@ -897,7 +968,7 @@ elseif (command == 'config' or command == 'reset-config') and id then
 else
     print('Usage: anvilweave [status | doctor [id] | clear <id> | buffs | purge <id|--all>]')
     print('       anvilweave script-info package_id entry')
-    print('       anvilweave ui [home | mods | settings | buffs | features | runtime | diagnostics | performance | work | behavior | events | triggers | interactions | plugins | storage | notifications | hotkeys | languages | panels | debug | world | inventory | buildings | jobs | terrain | farms | compat | lifecycle | packs | discovery] [id]')
+    print('       anvilweave ui [home | mods | settings | buffs | features | runtime | diagnostics | performance | work | behavior | events | triggers | interactions | plugins | storage | notifications | hotkeys | languages | panels | debug | world | inventory | buildings | jobs | terrain | farms | compat | lifecycle | packs | discovery | conflicts | impact | watch | repair | plans] [id]')
     print('       anvilweave world | inventory | buildings')
     print('       anvilweave jobs [id]')
     print('       anvilweave terrain [x y z]')
@@ -920,6 +991,13 @@ else
     print('       anvilweave work')
     print('       anvilweave performance [id]')
     print('       anvilweave discover [package_id]')
+    print('       anvilweave conflicts [package_id]')
+    print('       anvilweave review [package_id]')
+    print('       anvilweave plans [<id> <x.y.z> ...]')
+    print('       anvilweave repair [<id> <x.y.z> ...]')
+    print('       anvilweave version-watch [accept|forget]')
+    print('       anvilweave impact <id> <x.y.z|remove> [<id> <x.y.z|remove> ...]')
+    print('       anvilweave review-export')
     print('       anvilweave diagnostics [id]')
     print('       anvilweave render [id]')
     print('       anvilweave input [id]')

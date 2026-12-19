@@ -48,6 +48,12 @@ try {
     # Includes host boundary lint, frozen client digests, SDK generation and client ordering.
     & ./tools/test.ps1 -Lua $exe
     & ./tests/portability/run.ps1 -Lua $exe -Trusted
+    $trial = @{
+        SdkDirectory='./sdk'; BaselineCoreDirectory='./mod/anvilweave'; CandidateCoreDirectory='./mod/anvilweave'
+        Orchard='./tests/fixtures/clients/orchard-2.0.0.zip'
+        OutputDirectory=(Join-Path $out 'trial-reports')
+    }
+    & ./tests/portability/independent/verify.ps1 @trial -Lua $exe -Trusted
     & ./tools/build.ps1 -OutputDirectory $out
     & ./tools/build.ps1 -OutputDirectory $out -VerifyOnly
     if ($BaselineDirectory) {

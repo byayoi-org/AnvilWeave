@@ -12,7 +12,7 @@ local captions={
     open={'Open manager','打开管理中心','開啟管理中心'},
     blocked={'Blocked mods','受阻模组','受阻模組'},
     shown={'Show toolbar icon','显示工具栏图标','顯示工具列圖示'},
-    badge={'Blocked badge','显示受阻红点','顯示受阻紅點'},
+    badge={'Status badge','显示状态标记','顯示狀態標記'},
     on={'On','开启','開啟'},off={'Off','关闭','關閉'},
     hint={'Quick menu from Home','在首页打开此菜单','在首頁開啟此選單'},
     failed={'Could not save setting','无法保存设置','無法儲存設定'},

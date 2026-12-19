@@ -26,6 +26,17 @@ local known={
     ['1.54.1']={core=57,methods=274,flags=64},
     ['1.54.2']={core=57,methods=274,flags=64},
     ['1.54.3']={core=57,methods=274,flags=64},
+    ['1.54.4']={core=57,methods=274,flags=64},
+    ['1.54.5']={core=57,methods=274,flags=64},
+    ['1.54.6']={core=57,methods=274,flags=64},
+    ['1.54.7']={core=57,methods=274,flags=64},
+    ['1.54.8']={core=58,methods=274,flags=65},
+    ['1.54.9']={core=58,methods=274,flags=65},
+    ['1.54.10']={core=59,methods=274,flags=66},
+    ['1.54.11']={core=59,methods=274,flags=66},
+    ['1.54.12']={core=60,methods=274,flags=67},
+    ['1.54.13']={core=61,methods=274,flags=68},
+    ['1.54.14']={core=62,methods=274,flags=69},
 }
 local expected=assert(old.API==1 and known[old.VERSION],'Expected a frozen AW baseline')
 local upgrade=('AW %s -> %s'):format(old.VERSION,tostring(new.VERSION))

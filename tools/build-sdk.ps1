@@ -6,13 +6,17 @@ $root = Split-Path -Parent $PSScriptRoot
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'dist' }
 $sdk = Join-Path $root 'sdk'
 . (Join-Path $sdk 'Archive.ps1')
-$version = '0.6.13'
+$version = '0.6.31'
 $playerVersion = '0.3.0'
+if ((Get-Content -LiteralPath "$sdk/README.md" -TotalCount 1) -cne "# AnvilWeave SDK $version") {
+    throw 'SDK README version must match the SDK archive'
+}
 $samples = @(& (Join-Path $sdk 'aw.ps1') templates)
-[string[]]$paths = @('aw.ps1','Archive.ps1','HostReview.ps1','COMPATIBILITY.md',
-    'DISCOVERY.md','SCRIPT-INFO.md','CARGO.md','REMOTE.md','MESSAGING.md','CLIENT-TEST.md','test-clients.lua','test-clients.ps1','README.md','LICENSE',
+[string[]]$paths = @('aw.ps1','Archive.ps1','HostReview.ps1','PackageReview.ps1','PACKAGE-REVIEW.md','CenterReport.ps1','CENTER-REPORT.md','CONFLICTS.md','Compare-Conflicts.ps1','COMPARE-CONFLICTS.md',
+    'RawReview.ps1','RAW-REVIEW.md','BindingReview.ps1','BINDING-REVIEW.md','COMPATIBILITY.md',
+    'DISCOVERY.md','SCRIPT-INFO.md','CARGO.md','REMOTE.md','MESSAGING.md','CLIENT-TEST.md','UPGRADE.md','client-state.lua','upgrade-probe.lua','new-upgrade-probe.ps1','test-portability.ps1','diagnose-update.ps1','UpdateDiagnosis.ps1','update-evidence.lua','UPDATE.md','IMPACT.md','WATCH.md','REPAIR.md','PLANS.md','Compare-Updates.ps1','test-clients.lua','test-clients.ps1','README.md','LICENSE',
     'Pack-AnvilPlugin.ps1','PluginPackage.ps1','AnvilPlugins.ps1','NATIVE.md','PLUGINS.md',
-    'templates/info.txt.in','templates/main.lua.in','templates/README.md.in',
+    'templates/info.txt.in','templates/main.lua.in','templates/command.lua.in','templates/alias.lua.in','ALIASES.md','templates/README.md.in',
     'templates/translations.lua.in','templates/compat.lua.in','templates/lifecycle.lua.in','templates/portable.lua.in',
     'editor/.luarc.json','editor/api.lua',
     'MILITARY.md','military/read-only.lua','military/fixtures.lua','military/example.lua',

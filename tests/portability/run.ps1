@@ -64,26 +64,64 @@ function New-OrchardVariant([string]$Label,[string]$Replacement) {
     $path
 }
 
-function Assert-Case([string]$Name,[string[]]$Clients,[string]$Before,[string]$After,[string]$Reason,[string]$Probe) {
+function Assert-UpgradeEvidence($Result) {
+    $transfers = $Result.transfers
+    if ($transfers -isnot [array] -or $transfers.Count -ne 2 -or
+        (($transfers.order | Sort-Object) -join ',') -cne 'forward,reverse' -or
+        $transfers[0].sha256 -eq $transfers[1].sha256) { throw 'Expected distinct forward and reverse saves' }
+    foreach ($transfer in $transfers) {
+        if ($transfer.sha256 -notmatch '\A[0-9a-f]{64}\z' -or $transfer.bytes -le 0) {
+            throw "Invalid save metadata for $($transfer.order)"
+        }
+    }
+    foreach ($side in 'baseline','candidate') {
+        $rows = $Result.$side.lifecycle
+        if ($rows -isnot [array] -or $rows.Count -ne 4) { throw "Missing lifecycle records for $side" }
+        foreach ($order in 'forward','reverse') {
+            foreach ($id in 'orchard','stock_board') {
+                $match = @($rows | Where-Object { $_.id -ceq $id -and $_.order -ceq $order })
+                if ($match.Count -ne 1 -or $match[0].managed -ne $true -or
+                    $match[0].loads -ne 3 -or $match[0].unloads -ne 3) {
+                    throw "Invalid lifecycle evidence for $side $order $id"
+                }
+            }
+        }
+    }
+}
+
+function Assert-Case([string]$Name,[string[]]$Clients,[string]$Before,[string]$After,[string]$Reason,[string]$Probe,
+                     [switch]$CarrySaves,[string]$CandidateCore) {
     $inputs = @{LockFile="$work/$Name.lock.json"; Package=$Clients; Probe=$Probe}
     $report = "$work/$Name.json"
-    $origin = if ($Name -in 'original','optional') { 'example' } else { 'local' }
+    $origin = if ($Name -in 'original','optional','upgrade') { 'example' } else { 'local' }
     & $tool @inputs -CreateLock -Origin $origin
-    if ($Before -eq 'passed' -and $After -eq 'passed') {
-        & $tool @inputs @options -Trusted -Report $report | Out-Null
+    $run = $options.Clone()
+    if ($CarrySaves) { $run.CarrySaves = $true }
+    if ($CandidateCore) { $run.CandidateCoreDirectory = $CandidateCore }
+    $expectPass = $Before -eq 'passed' -and $After -eq 'passed'
+    if ($expectPass) {
+        & $tool @inputs @run -Trusted -Report $report | Out-Null
     } else {
-        Assert-Refusal "baseline=$Before candidate=$After" { & $tool @inputs @options -Trusted -Report $report }
+        Assert-Refusal "baseline=$Before candidate=$After" { & $tool @inputs @run -Trusted -Report $report }
     }
     $result = Get-Content -LiteralPath $report -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($result.standalone -ne [bool]$Lua -or $result.baseline.status -ne $Before -or $result.candidate.status -ne $After -or
+        $result.bothPassed -ne $expectPass -or ($CarrySaves -and $result.carrySaves -ne $true) -or
         $result.candidate.reason -ne $Reason -or $result.inputs.origin -ne $origin -or
         $result.realGameVerified -ne $false -or $result.independentAuthorVerified -ne $false -or
         $result.lockSha256 -ne (Get-FileHash -LiteralPath $inputs.LockFile).Hash) { throw "Bad evidence for $Name" }
-    if ($Name -eq 'original' -and (!$result.bothPassed -or
-        ($result.baseline.passedOrders -join ',') -ne 'forward,reverse' -or
+    if ($Name -in 'original','upgrade' -and (($result.baseline.passedOrders -join ',') -ne 'forward,reverse' -or
         ($result.candidate.passedOrders -join ',') -ne 'forward,reverse' -or
         $result.baseline.luaSha256 -ne (Get-FileHash -LiteralPath $beforeFile).Hash -or
         $result.candidate.luaSha256 -ne (Get-FileHash -LiteralPath $afterFile).Hash)) { throw 'Missing order or runtime evidence' }
+    if ($Name -eq 'upgrade') { Assert-UpgradeEvidence $result }
+    if ($Name -eq 'empty' -and $result.baseline.reason -ne 'empty_sites') { throw 'Empty baseline was not rejected' }
+    if ($Name -eq 'inconclusive' -and $result.baseline.reason -ne 'probe_inconclusive') {
+        throw 'Expected an inconclusive baseline probe'
+    }
+    if ($Name -eq 'readback' -and ($result.candidate.evidence -join "`n") -notmatch 'expected default, got 31') {
+        throw 'Expected the candidate to read the target set by the baseline'
+    }
     if ($Name -eq 'optional' -and $result.candidate.evidence -notcontains 'stock_board optional orchard: absent') {
         throw 'Expected successful fallback without Orchard'
     }
@@ -103,6 +141,7 @@ try {
     $probe = "$work/stock.lua"
     [IO.File]::WriteAllText($probe,@'
 local aw, ctx = ...
+assert(ctx.stage=='fresh')
 if ctx.phase~='loaded' then return end
 local orchard=aw.mod('orchard')
 assert(orchard:config('target')==(ctx.index==3 and 31 or 20))
@@ -126,6 +165,107 @@ if ctx.index==1 then orchard:configure{target=31} end
     if (Test-Path -LiteralPath "$work/blocked.json") { throw 'Unexpected report after refusal' }
 
     Assert-Case optional @($board) passed passed simulated_load_unload
+    $withoutProbe = @{LockFile="$work/optional.lock.json"; Package=@($board)}
+    Assert-Refusal 'requires -Probe' { & $tool @withoutProbe @options -Trusted -CarrySaves -Report "$work/blocked.json" }
+    $upgrade = Join-Path $repo 'sdk/upgrade-probe.lua'
+    Assert-Case upgrade @($orchard,$board) passed passed simulated_save_upgrade $upgrade -CarrySaves
+    Assert-Case isolated @($orchard,$board) passed passed simulated_save_upgrade (Join-Path $PSScriptRoot 'isolated-orders.lua') -CarrySaves
+    $withProbe = @{LockFile="$work/upgrade.lock.json"; Package=@($orchard,$board); Probe=$upgrade}
+    Assert-Refusal '-Trusted' { & $tool @withProbe @options -CarrySaves -Report "$work/blocked.json" }
+    try {
+        & $tool -Package $orchard,$board -Probe $upgrade -LockFile "$work/blocked.json" -CreateLock -Origin example -CarrySaves
+        throw 'Expected -CreateLock to reject -CarrySaves'
+    } catch [System.Management.Automation.ParameterBindingException] {
+        'PASS rejected -CarrySaves with -CreateLock'
+    }
+    if (Test-Path -LiteralPath "$work/blocked.json") { throw 'Unexpected output after upgrade refusal' }
+
+    $inconclusive = "$work/inconclusive.lua"
+    [IO.File]::WriteAllText($inconclusive,@'
+local aw, ctx = ...
+assert(ctx.stage=='baseline')
+if ctx.phase~='loaded' then return end
+if ctx.index<=2 then aw.mod('orchard'):configure{target=30+ctx.index} end
+-- Withhold confirmation only on the last visit of the second order.
+if ctx.order=='reverse' and ctx.index==3 then return end
+return true
+'@)
+    Assert-Case inconclusive @($orchard,$board) unverified unverified baseline_failed $inconclusive -CarrySaves
+
+    $readback = "$work/readback.lua"
+    [IO.File]::WriteAllText($readback,@'
+local aw, ctx = ...
+if ctx.phase~='loaded' then return end
+local orchard=aw.mod('orchard')
+if ctx.stage=='baseline' then
+    if ctx.index<=2 then orchard:configure{target=30+ctx.index} end
+else
+    assert(ctx.stage=='candidate')
+    local target=orchard:config('target')
+    assert(target==20, 'expected default, got '..tostring(target))
+end
+return true
+'@)
+    Assert-Case readback @($orchard,$board) passed intervention client_test_failed $readback -CarrySaves
+
+    # Exercise replay failures after an otherwise successful upgrade. The
+    # candidate's output is reopened separately by each version.
+    function Assert-ReplayFailure($name,$body,$phase,$status,$reason) {
+        $probePath="$work/$name.lua"
+        $report="$work/$name.json"
+        $case=@{Package=@($orchard);Probe=$probePath;LockFile="$work/$name.lock.json"}
+        [IO.File]::WriteAllText($probePath,$body)
+        & $tool @case -CreateLock -Origin example
+        Assert-Refusal 'baseline=passed' { & $tool @case @options -Trusted -CheckDowngrade -Report $report }
+        $r=Get-Content -LiteralPath $report -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($r.allPassed -ne $false -or $r.$phase.status -cne $status -or $r.$phase.reason -cne $reason) {
+            throw "Incorrect replay verdict for $name"
+        }
+        if ($phase -eq 'candidate') {
+            if ($r.restart.reason -ne 'candidate_failed' -or $r.downgrade.reason -ne 'candidate_failed') {
+                throw 'Reopened a missing candidate save'
+            }
+        } elseif (!$r.bothPassed -or ($phase -eq 'restart' -and $r.downgrade.status -ne 'passed') -or
+                ($phase -eq 'downgrade' -and $r.restart.status -ne 'passed')) {
+            throw 'Restart and downgrade results must be independent'
+        }
+        "PASS $name $phase / $status ($reason)"
+    }
+    $template=[IO.File]::ReadAllText($upgrade)
+    $ack='return true,ctx.stage'
+    Assert-ReplayFailure nochange $template.Replace('if ctx.index==1 then','if false then').Replace('a,b,a+1','a,b,a') candidate unverified missing_save_change
+    Assert-ReplayFailure noack $template.Replace($ack,"if ctx.stage=='restart' and ctx.index==3 then return true end; $ack") restart unverified probe_inconclusive
+    Assert-ReplayFailure attempted $template.Replace($ack,"if ctx.stage=='downgrade' then pcall(dfhack.persistent.deleteSiteData,'probe') end; $ack") downgrade intervention replay_write
+    Assert-ReplayFailure lostvalue $template.Replace($ack,"if ctx.stage=='downgrade' and ctx.site=='B' then expect(999) end; $ack") downgrade intervention client_test_failed
+
+    $futureCore = Join-Path $work 'future-core'
+    [void][IO.Directory]::CreateDirectory($futureCore)
+    Copy-Item -LiteralPath (Join-Path $repo 'mod/anvilweave/scripts_modinstalled') -Destination $futureCore -Recurse
+    $entry = Join-Path $futureCore 'scripts_modinstalled/anvilweave.lua'
+    $source = [IO.File]::ReadAllText($entry)
+    if (!$source.Contains('LIFECYCLE_API = 1')) { throw 'Missing lifecycle API marker' }
+    [IO.File]::WriteAllText($entry,$source.Replace('LIFECYCLE_API = 1','LIFECYCLE_API = 2'))
+    Assert-Case lifecycle @($orchard,$board) passed unverified lifecycle_api -CandidateCore $futureCore
+    # Even with a known API, losing the lifecycle row must not count as a pass.
+    $body = 'return runtime.lifecycle_report(id)'
+    if (!$source.Contains($body)) { throw 'Missing lifecycle report marker' }
+    [IO.File]::WriteAllText($entry,$source.Replace($body,"if id=='orchard' then return {mods={}} end; $body"))
+    Assert-Case lostrow @($orchard,$board) passed intervention lifecycle_changed -CandidateCore $futureCore
+    [IO.File]::WriteAllText($entry,$source)
+    # A lost first notification and a detached hook both used to go unnoticed.
+    $events = Join-Path $futureCore 'scripts_modinstalled/internal/anvilweave/host-events.lua'
+    $normal = [IO.File]::ReadAllText($events)
+    $load = "then callback('map_loaded')"
+    $unload = "then callback('map_unloaded')"
+    if (!$normal.Contains($load) -or !$normal.Contains($unload)) { throw 'Missing event fixture markers' }
+    [IO.File]::WriteAllText($events,$normal.Replace($load,"then skipped=not skipped; if not skipped then callback('map_loaded') end"))
+    Assert-Case delayed @($orchard,$board) passed intervention client_test_failed -CandidateCore $futureCore
+    [IO.File]::WriteAllText($events,$normal.Replace($unload,"$unload; dfhack.onStateChange[tag]=nil"))
+    Assert-Case detached @($orchard,$board) passed intervention client_test_failed -CandidateCore $futureCore
+    $emptyProbe = "$work/empty.lua"
+    [IO.File]::WriteAllText($emptyProbe,'return true')
+    Assert-Case empty @($board) unverified unverified baseline_failed $emptyProbe -CarrySaves
+
     $missing = New-OrchardVariant missing "requires={anvilweave='^1.42.0',missing_mod='*'},"
     Assert-Case missing @($missing) unverified unverified missing_dependency
     $restricted = New-OrchardVariant restricted "requires={anvilweave='^1.42.0'}, compatibility={dfhack='53.17-r1'},"

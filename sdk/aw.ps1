@@ -1,20 +1,25 @@
 # Run ./aw.ps1 new river_cellar stock from the SDK directory.
 [CmdletBinding()]
 param(
-    [Parameter(Position=0)][ValidateSet('new','check','pack','editor','templates','audit','help')][string]$Action='help',
+    [Parameter(Position=0)][ValidateSet('new','alias','check','pack','editor','templates','audit','help')][string]$Action='help',
     [Parameter(Position=1)][string]$Id,
     [Parameter(Position=2)][string]$Template='stock',
     [switch]$NoEditor,
+    [string[]]$Aliases,
     [ValidatePattern('\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z')][string]$Version='0.1.0',
     [ValidateRange(1,2147483647)][int]$Build=1000,
     [string]$Root = (Get-Location).ProviderPath
 )
 $ErrorActionPreference = 'Stop'
+if ($PSBoundParameters.ContainsKey('Aliases') -and
+    ($Action -notin 'new','alias' -or !$Aliases.Count)) { throw 'Use -Aliases with new or alias and specify at least one command.' }
+if ($Action -eq 'alias' -and !$Aliases.Count) { throw 'Specify -Aliases, e.g. -Aliases rc,cellar-quick.' }
 if ($Action -eq 'help') {
     Write-Output @'
 AnvilWeave starter projects
   ./aw.ps1 templates
-  ./aw.ps1 new river_cellar [template] [-Version 0.1.0] [-Build 1000] [-NoEditor]
+  ./aw.ps1 new river_cellar [template] [-Version 0.1.0] [-Build 1000] [-NoEditor] [-Aliases rc,cellar-quick]
+  ./aw.ps1 alias river_cellar -Aliases rc    # existing main module exports command(...)
   ./aw.ps1 editor river_cellar
   ./aw.ps1 check river_cellar
   ./aw.ps1 audit ./river-cellar    # read-only, also accepts non-SDK folders
@@ -93,6 +98,81 @@ function Read-StarterFile([string]$Name) {
     return [IO.File]::ReadAllText($path).Replace("`r`n","`n").TrimEnd()
 }
 
+# Treat names as commands only. Never interpret an alias as a path or a registration.
+$aliasFile = 'aw-aliases.txt'
+function Get-AliasFiles([string[]]$Names) {
+    if ($Names.Count -notin 1..16) { throw 'Expected 1 to 16 command aliases.' }
+    $files = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+    $wrapper = (Read-StarterFile 'alias.lua.in').Replace('@@COMMAND@@',$command)
+    foreach ($name in $Names) {
+        if ($name.Length -gt 64 -or $name -cnotmatch '\A[a-z][a-z0-9]*(?:-[a-z0-9]+)*\z' -or
+            $name -match '^(anvilweave(-demo(-fr)?)?|aux|con|prn|nul|com[1-9]|lpt[1-9])$' -or $name -eq $command) {
+            throw "Invalid or reserved command alias '$name'. Use a short lowercase command distinct from '$command'."
+        }
+        $relative = "scripts_modinstalled/$name.lua"
+        if ($files.Contains($relative)) { throw "Duplicate command alias '$name'." }
+        $files[$relative] = $wrapper
+    }
+    $files[$aliasFile] = $Names -join "`n"
+    return $files
+}
+
+function Assert-AliasMain([string]$Source) {
+    . (Join-Path $PSScriptRoot 'HostReview.ps1')
+    # Ignore examples in strings and comments. The client runner separately
+    # verifies that the exported function is present in module mode.
+    $Source = (Get-AnvilLuaLexer -LiteralsOnly).Replace($Source,' ')
+    if ([regex]::Matches($Source,'(?m)^[ \t]*function[ \t]+command[ \t]*\(').Count -ne 1 -or
+        $Source -cnotmatch '(?m)^\s*aw\.register\(ID,\s*\{' -or
+        [regex]::Matches($Source,'\baw\s*\.\s*register\s*\(').Count -ne 1) {
+        throw 'Aliases require one aw.register call and one exported function command(...) in the main script.'
+    }
+}
+
+function Test-AliasFiles([string[]]$Paths) {
+    if ([array]::IndexOf($Paths,$aliasFile) -lt 0) { return @{} }
+    $manifest = Join-Path $folder $aliasFile
+    if ((Get-Item -LiteralPath $manifest).Length -gt 1056) { throw 'Alias manifest too large.' }
+    $lines = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($manifest))
+    $names = ($lines -creplace '\r?\n\z','') -csplit '\r?\n'
+    $expected = Get-AliasFiles $names
+    foreach ($relative in $expected.Keys) {
+        if ($relative -ceq $aliasFile) { continue }
+        if ([array]::IndexOf($Paths,$relative) -lt 0) { throw "Missing declared alias $relative." }
+        $path = Join-Path $folder $relative
+        if ((Get-Item -LiteralPath $path).Length -gt 8KB -or
+            ![string]::Equals([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($path)).Replace("`r`n","`n"),
+                ($expected[$relative]+"`n"),[StringComparison]::Ordinal)) {
+            throw "Modified alias $relative. Use the generated forwarding script without additional code."
+        }
+    }
+    return $expected
+}
+
+function Add-StarterAliases {
+    if (Test-Path -LiteralPath (Join-Path $folder $aliasFile)) { throw 'This project already has an alias manifest.' }
+    Assert-AliasMain ([IO.File]::ReadAllText((Join-Path $folder $entry)))
+    $extra = Get-AliasFiles $Aliases
+    # Create only new files, with the declaration last. Never overwrite an existing script.
+    $created = [Collections.Generic.List[string]]::new()
+    try {
+        foreach ($relative in $extra.Keys) {
+            $path = Join-Path $folder $relative
+            $stream = [IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write)
+            try {
+                $created.Add($path)
+                $bytes = [Text.Encoding]::ASCII.GetBytes($extra[$relative]+"`n")
+                $stream.Write($bytes,0,$bytes.Length)
+            } finally { $stream.Dispose() }
+        }
+        Get-StarterPackage | Out-Null
+    } catch {
+        foreach ($file in $created) { [IO.File]::Delete($file) }
+        throw
+    }
+    Write-Output "Added aliases for $command ($($Aliases -join ', '))."
+}
+
 function New-StarterProject {
     if (Test-Path -LiteralPath $folder) { throw "Project already exists: $folder" }
     $kind = $Template.ToLowerInvariant()
@@ -102,8 +182,16 @@ function New-StarterProject {
     $spec = if ($kind -eq 'notices') { (Read-StarterFile 'translations.lua.in') + "`n" }
             elseif ($kind -in 'compat','lifecycle','portable') { (Read-StarterFile "$kind.lua.in") + "`n" }
             else { '' }
+    $body = Read-StarterFile "$kind.lua"
+    $dispatch = (Read-StarterFile 'command.lua.in').Replace('@@BODY@@',$body)
+    if ($Aliases.Count) {
+        $indented = ($dispatch -split "`n" | ForEach-Object { if ($_) { "    $_" } else { '' } }) -join "`n"
+        $dispatch = "function command(...)`n$indented`nend`nif dfhack_flags.module then return end`nreturn command(...)"
+    } else {
+        $dispatch = "if dfhack_flags.module then return end`n`n$dispatch"
+    }
     $values = [ordered]@{
-        BODY=Read-StarterFile "$kind.lua"
+        DISPATCH=$dispatch
         DESCRIPTION=$guide[0]
         GUIDE=$guide[1]
         SPEC=$spec
@@ -118,6 +206,11 @@ function New-StarterProject {
         'info.txt'=Read-StarterFile 'info.txt.in'
         'README.md'=Read-StarterFile 'README.md.in'
         $entry=Read-StarterFile 'main.lua.in'
+    }
+    if ($Aliases.Count) {
+        $extra = Get-AliasFiles $Aliases
+        foreach ($relative in $extra.Keys) { $files[$relative] = $extra[$relative] }
+        $files['README.md'] += "`n`nAliases / 命令别名  " + ($Aliases -join ', ')
     }
     $stage = Join-Path $parent.FullName ('.aw-' + [guid]::NewGuid().ToString('N'))
     foreach ($path in @($folder, $stage)) {
@@ -219,8 +312,9 @@ function Get-StarterPackage {
     foreach ($file in $required) {
         if ($file -cnotin $paths) { throw "Missing $file in $folder" }
     }
+    $aliasFiles = Test-AliasFiles $paths
     foreach ($file in $paths) {
-        if ($file -cin $required -or $file -ceq 'preview.png') { continue }
+        if ($aliasFiles.Contains($file) -or $file -cin $required -or $file -ceq 'preview.png') { continue }
         if ($file -cmatch '^scripts_modinstalled/art/([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.png$') {
             Assert-StarterImage $file
             continue
@@ -254,6 +348,7 @@ function Get-StarterPackage {
         $source -cnotmatch "(?m)^\s*requires\s*=\s*\{\s*anvilweave\s*=\s*'\^1\.([2-9]|[1-9][0-9]+)\.(0|[1-9][0-9]*)'\s*[,}]") {
         throw "Expected --@ module=true, aw.register(ID, { and a separate requires dependency line starting with anvilweave (e.g. ^1.30.0) in $entry. See the SDK examples."
     }
+    if ($aliasFiles.Count) { Assert-AliasMain $source }
     return @{ Name=$command; Source=$folder; Paths=$paths; Version=$version }
 }
 
@@ -262,6 +357,7 @@ if ($Action -eq 'new') {
 } else {
     $package = Get-StarterPackage
     Write-Output "Checked $Id $($package.Version) ($($package.Paths.Count) files)."
+    if ($Action -eq 'alias') { Add-StarterAliases }
     if ($Action -eq 'editor') {
         Add-AnvilEditorFiles $folder
         Write-Output "Open $folder as the workspace folder in a LuaLS editor."

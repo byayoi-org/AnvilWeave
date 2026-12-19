@@ -80,6 +80,7 @@ h.addKeybind('Ctrl-J@dwarfmode/DefaultOther','external-two')
 local n=#bindings
 local r=a:hotkey('taken','Shift+CTRL+p',noop)
 assert(r.state=='conflict' and r.reason:find('gui/launcher',1,true))
+assert(not r.reason:find('minimal',1,true),'Do not expose native arguments')
 assert(a:hotkey('nested','Ctrl+J',noop,{focus='dwarfmode/ViewSheets/UNIT'}).state=='conflict')
 assert(a:hotkey('whole','Ctrl+J',noop,{focus='dwarfmode'}).state=='conflict')
 assert(#bindings==n and aw.hotkeys().conflicts==3)

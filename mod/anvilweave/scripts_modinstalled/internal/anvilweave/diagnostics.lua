@@ -31,8 +31,8 @@ local function advice(f)
         return ('Check %s %s with anvilweave compat %s. Use a matching mod release.'):format(
             f.target,f.range,owner)
     elseif code=='missing' then
-        return ('Check that %s %s is installed, enabled and registered. Restart DF after changing mods.'):
-            format(f.target, f.range)
+        return ('Check that %s %s is installed, enabled and registered. Compare same-name packages with anvilweave conflicts %s. A DF ID alone is insufficient.'):
+            format(f.target, f.range, f.target)
     elseif code=='version' or code=='optional_version' then
         return ('Use %s %s or update %s to a compatible release.'):format(f.target, f.range, owner)
     elseif code=='duplicate_id' then
@@ -282,7 +282,7 @@ end
 
 function summary(report)
     if report.registered==0 then
-        return 'No registration for '..report.scope..'. Check the mod ID and startup log.'
+        return 'No registration for '..report.scope..'. Check the mod ID and startup log. Inspect compares the same DF package ID only.'
     end
     return 'No blocking dependencies or declared conflicts. Only registered mods are checked.'
         ..('\n\nDependency checks   %d'):format(#report.dependencies)

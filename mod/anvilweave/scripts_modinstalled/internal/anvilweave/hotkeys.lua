@@ -5,8 +5,8 @@ local ui=reqscript('internal/anvilweave/host-ui')
 local modifiers={'Ctrl','Alt','Super','Shift'}
 local known={CTRL=true,ALT=true,SUPER=true,SHIFT=true}
 
--- Only modified chords. Unmodified typing and DF navigation stay with DF.
-local function chord(text)
+-- Registration only accepts modified chords. Inspection may also see plain SDL keys.
+local function chord(text,inspect)
     assert(type(text)=='string' and #text<=40,'expected a key combination')
     local s=text:upper():gsub('%+','-')
     local mods={}
@@ -15,8 +15,9 @@ local function chord(text)
         assert(known[part] and not mods[part],'invalid or repeated modifier')
         mods[part],s=true,rest
     end
-    assert(mods.CTRL or mods.ALT or mods.SUPER,'use Ctrl, Alt or Super')
-    assert(s:match('^[A-Z0-9]$') or s:match('^F[1-9]$') or s:match('^F1[012]$'),
+    assert(inspect or mods.CTRL or mods.ALT or mods.SUPER,'use Ctrl, Alt or Super')
+    assert(s:match('^[A-Z0-9]$') or s:match('^F[1-9]$') or s:match('^F1[012]$') or
+        (inspect and s:match('^[A-Z][A-Z0-9_]*$')),
         'use a letter, digit or F1 to F12')
     local parts={}
     for _,m in ipairs(modifiers) do
@@ -28,13 +29,82 @@ end
 
 local function overlaps(a,b)
     if not a or not b then return true end
+    a,b=a:lower(),b:lower()
     return a==b or a:sub(1,#b+1)==b..'/' or b:sub(1,#a+1)==a..'/'
 end
 
-local function split(spec)
+local function split(spec,inspect)
     local raw,focus=spec:match('^([^@]+)@(.*)$')
-    local ok,combo=pcall(chord,raw or spec)
+    local ok,combo=pcall(chord,raw or spec,inspect)
     if ok then return combo,focus end
+end
+
+-- Take only literal command names. Do not copy arguments, script paths or
+-- arbitrary command lines into a diagnostic snapshot.
+local function command_name(cmd)
+    if type(cmd)~='string' or #cmd>4096 or cmd:find('%c') then return end
+    local name=cmd:match('^%s*(%S+)')
+    if name and #name<=255 and name:match('^[%w_%-][%w_/%-]*$')
+            and not name:find('//',1,true) and name:sub(-1)~='/' then return name end
+end
+
+local function contexts(s)
+    if not s then return {''} end
+    if #s>255 or s:find('[^%w_./|%-]') or s:find('||',1,true)
+            or s:sub(1,1)=='|' or s:sub(-1)=='|' or s=='' then return end
+    local out={}
+    for v in s:gmatch('[^|]+') do
+        if #out>=16 or v:find('//',1,true) or v:sub(1,1)=='/' or v:sub(-1)=='/' then return end
+        out[#out+1]=v:lower()
+    end
+    return out
+end
+
+-- Used by Discovery only. Missing write/dispatch APIs do not prevent a
+-- read-only comparison. The supplied names are unique script resolutions.
+function inspect_bindings(targets)
+    local h=ui.hotkeys()
+    if not h or type(h.listAllKeybinds)~='function' then return end
+    local list=h.listAllKeybinds()
+    if type(list)~='table' then return end
+    local matches,reason={},#list>4096 and 'truncated' or nil
+    for i=1,math.min(#list,4096) do
+        local row=list[i]
+        if type(row)~='table' or type(row.command)~='string' or type(row.spec)~='string' then
+            reason=reason or 'invalid_binding'
+        else
+            local name=command_name(row.command)
+            local target=name and targets[name]
+            if target and not (name=='anvilweave' and row.command:match('^%s*anvilweave%s+_hotkey%s')) then
+                local combo,focus
+                if #row.spec<=300 then combo,focus=split(row.spec,true) end
+                local paths=combo and contexts(focus)
+                if paths then
+                    -- Sort copies only. Choosing one common focus must not
+                    -- depend on host enumeration or focus-alternative order.
+                    table.sort(paths)
+                    matches[#matches+1]={name=name,combo=combo,paths=paths,order=table.concat(paths,'|')}
+                else reason=reason or 'unsupported_binding' end
+            end
+        end
+    end
+    table.sort(matches,function(a,b)
+        if a.combo~=b.combo then return a.combo<b.combo end
+        if a.name~=b.name then return a.name<b.name end
+        return a.order<b.order
+    end)
+    return matches,reason
+end
+
+-- Return one common focus as a witness. Empty focus means global.
+function shared_focus(left,right)
+    for _,a in ipairs(left) do
+        for _,b in ipairs(right) do
+            if a=='' or b=='' or overlaps(a,b) then
+                return #a>=#b and a or b
+            end
+        end
+    end
 end
 
 local function conflict(occupied,combo,focus)
@@ -113,7 +183,10 @@ function new(name,invoke)
                 present[b]=true
             else
                 local combo,focus=split(v.spec)
-                if combo then reserve(occupied,combo,focus,'DFHack  '..v.command..'  ['..v.spec..']') end
+                if combo then
+                    local label=command_name(v.command) or 'other command'
+                    reserve(occupied,combo,focus,'DFHack  '..label..'  ['..(contexts(focus) and v.spec or combo)..']')
+                end
             end
         end
         return occupied,present

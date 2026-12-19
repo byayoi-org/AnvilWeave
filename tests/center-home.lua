@@ -208,6 +208,7 @@ local function check_header(b)
 end
 assert(not h.info.loaded and h.info.registered==3 and h.info.blocked==1 and h.info.warnings==1)
 assert(h.rows[1].owner=='missing_mod' and h.rows[1].state=='BLOCKED' and h.rows[2].state=='WARNING')
+assert(h.info.groups[3].rows[1].page=='conflicts' and not h.info.groups[3].rows[1].locked)
 assert(select_row('settings').locked)
 press('SELECT')
 assert(h.error and h==dashboard())
@@ -215,6 +216,11 @@ assert(not select_row('diagnostics','missing_mod').locked)
 press('SELECT')
 local diag=detail('diagnostics')
 assert(diag.scope=='missing_mod' and diag.item.state=='BLOCKED' and diag.item.detail:find('missing_lib',1,true))
+diag.subviews.repair_open.on_activate()
+local advice=detail('repair')
+assert(advice.item.issue.target=='missing_lib' and advice.item.action=='Diagnose')
+advice:submit()
+assert(detail('diagnostics').scope=='missing_mod' and writes==0 and calls==0)
 h=back()
 press('CUSTOM_CTRL_L')
 assert(h.state.lang=='zh-cn' and not h.supported)
@@ -246,7 +252,7 @@ local n=0
 for _,p in ipairs(reqscript('internal/anvilweave/catalog').pages()) do
     if not p.owner then assert(paths[p.id],p.id);n=n+1 end
 end
-assert(n==29 and #h.info.groups==6)
+assert(n==34 and paths.plans and paths.repair and paths.watch and paths.conflicts and paths.impact and #h.info.groups==6)
 press('KEYBOARD_CURSOR_LEFT')
 assert(h.state.group==6)
 press('CUSTOM_CTRL_T')
@@ -657,7 +663,7 @@ do
         assert(tiles[d.bar*width]==hub.rule[1][1])
         tab.frame_body={width=width-20,height=2}
         tab:onRenderBody(painter(width-20,2))
-        for _,key in ipairs{v.refresh,v.diagnose,v.home_link,v.exit} do
+        for _,key in ipairs{v.refresh,v.diagnose,v.impact_open,v.exit} do
             local f=key.frame
             assert(key.visible and f.l+f.w<=width and f.h==2)
             key.frame_body={width=f.w,height=f.h}
@@ -679,6 +685,364 @@ do
     d:describe(d.item)
     assert(not v.reset.visible and not v.reset_all.visible and v.diagnose.visible)
 end
+-- Real manager callbacks with a simulated modal and list selection.
+do
+    local prev_writes,prev_calls=writes,calls
+    local dialogs=package.loaded['gui.dialogs']
+    local opened
+    dialogs.showInputPrompt=function(title,prompt,color,input,submit,cancel)
+        opened={initial=input,submit=submit,cancel=cancel,isActive=function() return false end}
+        return opened
+    end
+    local v=d.subviews
+    d:selectPage(d.page,'helper')
+    d:describe(d.item)
+    assert(v.impact_open.visible and v.impact_open:onInput{CUSTOM_CTRL_P=true})
+    assert(detail('impact')==d and d.item.id=='helper')
+    local function show()
+        d:describe(d.item)
+        assert(v.mod_report.visible and v.action.visible and not v.impact_open.visible)
+        d:onRenderBody(painter(d.frame_body.width,d.frame_body.height))
+    end
+    show()
+    d:find()
+    opened.submit('helper')
+    assert(d.item.id=='helper' and d.query=='helper')
+    show()
+    assert(v.action:onInput{SELECT=true})
+    assert(opened.initial=='')
+    opened.submit(' 2.0.0 ')
+    assert(d.item.target=='2.0.0' and d.impact_plan.helper=='2.0.0' and not d.query)
+    assert(d.counts[1]==1 and d.counts[2]==0 and d.counts[3]==0)
+    show()
+    d:submit()
+    assert(opened.initial=='2.0.0')
+    opened.submit('2.beta')
+    assert(d.impact_plan.helper=='2.0.0' and v.message.visible)
+    d:submit()
+    opened.cancel()
+    assert(d.impact_plan.helper=='2.0.0')
+    d:selectPage(d.page,nil,'alpha')
+    show()
+    v.impact_remove.x=1
+    assert(v.impact_remove.visible and v.impact_remove:onInput{_MOUSE_L=true})
+    assert(d.impact_plan.alpha==false and d.impact_plan.helper=='2.0.0' and d.counts[1]==2)
+    show()
+    assert(not v.impact_remove.visible and v.impact_undo.visible)
+    v.refresh.on_activate()
+    assert(d.item.id=='alpha' and d.item.target==false)
+    show()
+    assert(v.impact_undo:onInput{CUSTOM_CTRL_D=true})
+    assert(d.impact_plan.alpha==nil and d.impact_plan.helper=='2.0.0')
+    d:selectPage(d.page,nil,'anvilweave')
+    show()
+    assert(not v.impact_remove.visible and not v.impact_undo.visible and v.impact_clear.visible)
+    v.impact_clear.on_activate()
+    assert(not d.impact_plan and not d.item.impact)
+    d:selectPage(d.page,nil,'helper')
+    d:changePlan(false)
+    d:changePlan('1.0.0')
+    assert(not d.impact_plan and d.item.id=='helper')
+    -- A stale or ambiguous target must never display the old answers.
+    d:changePlan(false)
+    local registry=reqscript('internal/anvilweave/registry')
+    assert(registry.declare('helper',{version='2.0.0'},'@private/test-copy'))
+    v.refresh.on_activate()
+    assert(not d.item and d.empty:find('ambiguous_mod',1,true))
+    d:describe(nil)
+    assert(v.impact_clear.visible and not v.impact_remove.visible and not v.action.visible)
+    v.impact_clear.on_activate()
+    d:selectPage(d.page,nil,'helper')
+    local show_duplicate=d.item
+    assert(not show_duplicate.action and not show_duplicate.detail:find('private',1,true))
+    assert(registry.forget('helper','@private/test-copy'))
+    v.refresh.on_activate()
+    d:changePlan(false)
+    d:submit()
+    d:selectPage(1)
+    opened.submit('3.0.0')
+    assert(not d.impact_plan and detail('mods')==d)
+    assert(calls==prev_calls and writes==prev_writes and aw.check('helper','1.0.0'))
+    print('PASS impact controls, validation, search, multiple changes, undo, refresh and disposal')
+end
+-- Only explicit, current confirmations may update the fortress baseline.
+do
+    local accepted,cancelled
+    local dialog=package.loaded['gui.dialogs']
+    dialog.showYesNoPrompt=function(_,_,_,yes,no)
+        accepted,cancelled=yes,no
+        return {isActive=function() return false end}
+    end
+    local prior,callbacks=writes,calls
+    dfhack.getDFVersion=function() return 'v0.53.18 win64 STEAM' end
+    dfhack.getDFHackVersion=function() return '53.18-r1' end
+    local registry=reqscript('internal/anvilweave/registry')
+    local function provider(version)
+        assert(registry.declare('example_watch',{version=version},'@test/watch'))
+    end
+    local function monitor()
+        local w=detail('watch')
+        w:describe(w.item)
+        assert(w.subviews.mod_report.visible and w.item.id=='watch/summary')
+        assert(w.counts[1]==#w.item.watch.mods+#w.item.watch.host)
+        w:onRenderBody(painter(w.frame_body.width,w.frame_body.height))
+        return w.subviews
+    end
+    center:refresh('watch')
+    assert(monitor().action.visible)
+    d:submit()
+    cancelled()
+    assert(writes==prior)
+    d:submit()
+    provider('1.0.0')
+    accepted()
+    assert(writes==prior and d.item.watch.changed)
+    monitor()
+    d:submit()
+    accepted()
+    assert(writes==prior+1 and not d.item.watch.changed and d.item.watch.mode=='saved')
+    provider('2.0.0')
+    for _=1,2 do
+        local notices=0
+        local rows=model.snapshot().groups[1].rows
+        for _,row in ipairs(rows) do if row.page=='watch' then notices=notices+1 end end
+        assert(notices==1 and rows[1].notice)
+    end
+    center:refresh('watch')
+    local v=monitor()
+    assert(v.watch_dismiss.visible and v.watch_forget.visible)
+    v.watch_dismiss.on_activate()
+    assert(not d.item.watch.pending and d.item.watch.changed)
+    assert(not model.snapshot().groups[1].rows[1].notice and writes==prior+1)
+    v=monitor()
+    assert(not v.watch_dismiss.visible)
+    v.watch_forget.on_activate()
+    cancelled()
+    assert(d.item.watch.mode=='saved')
+    v.watch_forget.on_activate()
+    accepted()
+    assert(d.item.watch.mode=='session' and not d.item.watch.changed)
+    assert(not site['anvilweave.ui/compat-watch'] and calls==callbacks)
+    assert(registry.forget('example_watch','@test/watch'))
+    center:refresh('mods')
+    print('PASS version watch UI, single notice, accept, stale and canceled dialogs, dismiss and forget')
+end
+-- Compare each recommendation independently. The prior session baseline
+-- remembers example_watch 2.0.0, before registration of the following mods.
+do
+    local prior,callbacks,lang=writes,calls,d.lang
+    local registry=reqscript('internal/anvilweave/registry')
+    local function add(id,spec)
+        spec.version=spec.version or '1.0.0'
+        assert(registry.declare(id,spec,'@test/advice'))
+    end
+    local function forget(id) assert(registry.forget(id,'@test/advice')) end
+    add('example_watch',{version='3.0.0'})
+    add('legacy',{requires={example_watch='^2.0.0'}})
+    add('current',{requires={example_watch='^3.0.0'}})
+    add('bonus',{optional={example_watch='^3.0.0'}})
+    add('left',{exclusive={'shared'}})
+    add('right',{exclusive={'shared'}})
+    local v=d.subviews
+    local function enter_from(id)
+        center:refresh(id)
+        d:describe(d.item)
+        assert(v.repair_open.visible and v.repair_open:onInput{CUSTOM_CTRL_H=true})
+        assert(detail('repair')==d and not d.impact_plan and not d.query)
+    end
+    local function select_preview(id)
+        local rows=reqscript('internal/anvilweave/catalog').content(d.pages[d.page])
+        local distinct={}
+        local selected
+        for _,item in ipairs(rows) do
+            assert(not distinct[item.id])
+            distinct[item.id]=true
+            if item.preview and item.preview.id==id then selected=item.id end
+        end
+        d:selectPage(d.page,nil,assert(selected,id))
+        d:describe(d.item)
+        assert(d.item.action=='Preview' and v.action.visible and not v.repair_open.visible)
+        assert(v.mod_report.visible and not v.detail.visible and v.list.row_height==4)
+        assert(d.counts[1]==#d.item.repair.items and d.counts[2]==d.item.repair.blocked)
+        return d.item
+    end
+    enter_from('watch')
+    local alternatives=reqscript('internal/anvilweave/catalog').content({id='plans'})
+    assert(alternatives[1].plan.status=='isolation' and alternatives[1].detail:find('Removal preview',1,true))
+    local from_baseline=false
+    for _,a in ipairs(alternatives) do
+        assert(a.plan.status~='recommended')
+        if a.detail:find('Baseline version  example_watch',1,true) then
+            assert(a.plan.status=='risk')
+            from_baseline=true
+        end
+    end
+    assert(from_baseline)
+    for _,locale in ipairs{'en','zh-cn','zh-tw'} do
+        d.lang=locale
+        local row=select_preview('example_watch')
+        assert(row.preview.source=='baseline' and row.preview.fits==false)
+        assert(row.detail:find('Outside the common range.',1,true))
+        assert(row.detail:find('Restored / new blocks  1 / 1',1,true))
+        assert(row.detail:find('Optional loss / gain  1 / 0',1,true))
+        assert(row.detail:find('Newly blocked  current',1,true))
+        assert(row.detail:find('Restored  legacy',1,true))
+        assert(row.detail:find('Optional loss  bonus',1,true))
+        d.frame_body={width=66,height=25}
+        d:postComputeFrame(d.frame_body)
+        d:onRenderBody(painter(66,25))
+        v.tabs.frame_body={width=46,height=2}
+        v.tabs:onRenderBody(painter(46,2))
+        local list=v.list
+        list.selected,list.page_top,list.page_size,list.choices=1,1,1,{{item=row}}
+        list:onRenderBody(painter(30,4))
+    end
+    d.lang=lang
+    assert(v.action:onInput{SELECT=true})
+    assert(detail('impact')==d and d.item.target=='2.0.0' and d.impact_plan.example_watch=='2.0.0')
+    assert(d.counts[1]==1 and d.counts[2]==1 and d.counts[3]==1)
+    enter_from('diagnostics')
+    local removal=select_preview('left')
+    assert(removal.preview.version==false and removal.detail:find('Removal preview  left',1,true))
+    assert(removal.detail:find('Exclusive  shared',1,true))
+    d:submit()
+    assert(detail('impact')==d and d.item.id=='left' and d.item.target==false)
+    assert(d.impact_plan.left==false and d.counts[1]==1 and d.impact_plan.example_watch==nil)
+    enter_from('diagnostics')
+    select_preview('right')
+    forget('right')
+    d:submit()
+    assert(detail('impact')==d and not d.item and d.empty:find('unknown_mod',1,true))
+    d:describe(nil)
+    assert(v.impact_clear.visible and not v.action.visible)
+    v.impact_clear.on_activate()
+    assert(not d.impact_plan and aw.check('example_watch','3.0.0') and aw.check('left','1.0.0'))
+    forget('current')
+    center:refresh('repair')
+    local older=select_preview('example_watch')
+    assert(older.detail:find('Check for an older release within the range.',1,true))
+    older.detail=older.detail..string.rep('x',4097)
+    d:describe(older)
+    assert(not v.mod_report.visible and v.detail.visible and v.detail.text_to_wrap==older.detail)
+    forget('legacy')
+    add('future',{requires={example_watch='^4.0.0'}})
+    center:refresh('repair')
+    local newer=select_preview('example_watch')
+    assert(newer.detail:find('Check for a newer release within the range.',1,true))
+    forget('future')
+    add('veto',{conflicts={example_watch='3.0.0'}})
+    center:refresh('repair')
+    local other=select_preview('example_watch')
+    assert(other.detail:find('Check for another release within the range.',1,true))
+    for _,id in ipairs{'left','bonus','veto','example_watch'} do forget(id) end
+
+    -- The first owner has a warning. The working client also has a required
+    -- range, but only z_required must change to unblock this registration.
+    add('library',{version='3.0.0'})
+    add('a_optional',{optional={library='^2.0.0'}})
+    add('b_working',{requires={library='>=2.0.0'},conflicts={library='1.0.0'}})
+    add('z_required',{requires={library='^2.0.0'}})
+    center:refresh('repair')
+    local catalog=reqscript('internal/anvilweave/catalog')
+    local selected
+    for _,row in ipairs(catalog.content(d.pages[d.page])) do
+        if row.issue and row.issue.target=='library' then selected=row.id end
+    end
+    d:selectPage(d.page,nil,assert(selected))
+    assert(d.item.action=='Diagnose' and d.item.issue.owners[1]=='a_optional')
+    d:submit()
+    assert(detail('diagnostics').scope=='z_required' and aw.diagnostics(d.scope).blocked==1)
+
+    -- An unavailable declaration has a version but cannot be changed or
+    -- removed in previews. A dependency blocker alone must stay editable.
+    add('offline',{unavailable='private startup reason'})
+    center:refresh('impact','offline')
+    d:describe(d.item)
+    assert(d.item.unavailable and d.item.sub=='Mod unavailable')
+    assert(not v.action.visible and not v.impact_remove.visible)
+    assert(not d.item.detail:find('private startup reason',1,true))
+    center:refresh('impact','z_required')
+    d:describe(d.item)
+    assert(v.action.visible and v.impact_remove.visible)
+    d:changePlan('1.1.0')
+    d:selectPage(d.page,nil,'offline')
+    d:describe(d.item)
+    assert(not v.action.visible and not v.impact_remove.visible)
+    for _,id in ipairs{'offline','z_required','b_working','a_optional','library'} do forget(id) end
+    center:refresh('mods')
+    assert(writes==prior and calls==callbacks)
+    print('PASS repair advice, baseline risks, three locales, independent removal previews and stale targets')
+end
+-- Repair plans accept several version inputs at once. Ctrl-P keeps the
+-- original draft, while Enter creates a new, independently checked preview.
+do
+    local prior,callbacks,lang=writes,calls,d.lang
+    local registry=reqscript('internal/anvilweave/registry')
+    local origin='@test/combination'
+    assert(registry.declare('library_a',{version='1.0.0'},origin))
+    assert(registry.declare('library_b',{version='1.0.0'},origin))
+    assert(registry.declare('joint_client',{version='1.0.0',requires={
+        library_a='^2.0.0',library_b='^3.0.0'}},origin))
+    local v=d.subviews
+    local function compare(target)
+        d:describe(d.item)
+        assert(v.plans_open.visible and not v.impact_open.visible)
+        assert(v.plans_open:onInput{CUSTOM_CTRL_P=true} and detail(target)==d)
+        d:describe(d.item)
+    end
+    center:refresh('repair')
+    compare('plans')
+    assert(not d.item.plan and not v.action.visible and v.mod_report.visible)
+    compare('impact')
+    for _,step in ipairs{{'library_a','2.0.0'},{'library_b','3.1.0'},{'alpha',false}} do
+        d:selectPage(d.page,nil,step[1])
+        d:changePlan(step[2])
+    end
+    assert(d.impact_plan.alpha==false and d.counts[1]==3)
+    compare('plans')
+    local plan=d.item.plan
+    assert(plan.status=='recommended' and plan.restored[1]=='joint_client')
+    assert(plan.changes.library_a=='2.0.0' and plan.changes.library_b=='3.1.0' and plan.changes.alpha==nil)
+    assert(#plan.steps==2 and d.counts[1]==1 and d.item.detail:find('Manual removals were ignored.',1,true))
+    assert(d.item.detail:find('Preview input  library_a  1.0.0 -> 2.0.0',1,true))
+    assert(d.item.detail:find('Preview input  library_b  1.0.0 -> 3.1.0',1,true))
+    v.refresh.on_activate()
+    assert(d.item.plan.status=='recommended')
+    for _,locale in ipairs{'en','zh-cn','zh-tw'} do
+        d.lang=locale
+        d:describe(d.item)
+        assert(v.mod_report.visible and v.action.visible and not v.impact_clear.visible)
+        d.frame_body={width=66,height=25}
+        d:postComputeFrame(d.frame_body)
+        d:onRenderBody(painter(66,25))
+        local list=v.list
+        list.selected,list.page_top,list.page_size,list.choices=1,1,1,{{item=d.item}}
+        list:onRenderBody(painter(30,4))
+        local f=v.plans_open.frame
+        v.plans_open.frame_body={width=f.w,height=f.h}
+        v.plans_open:onRenderBody(painter(f.w,f.h))
+    end
+    d.lang=lang
+    compare('impact')
+    assert(d.impact_plan.alpha==false and d.counts[1]==3)
+    compare('plans')
+    assert(v.action:onInput{SELECT=true} and detail('impact')==d)
+    assert(d.counts[1]==2 and d.impact_plan.alpha==nil and d.item.summary.restored==1)
+    compare('plans')
+    assert(registry.forget('library_b',origin))
+    d:submit()
+    assert(detail('impact')==d and not d.item and d.empty:find('unknown_mod',1,true))
+    compare('plans')
+    assert(d.item.failure:find('unknown_mod',1,true) and not v.action.visible)
+    compare('impact')
+    assert(not d.item and v.impact_clear.visible)
+    v.impact_clear.on_activate()
+    assert(not d.impact_plan and aw.check('library_a','1.0.0') and not aw.check('joint_client'))
+    assert(registry.forget('library_a',origin) and registry.forget('joint_client',origin))
+    center:refresh('mods')
+    assert(writes==prior and calls==callbacks)
+    print('PASS repair plans, draft restoration, joint preview, stale inputs and three locales')
+end
 local backtab=d.subviews.back_button
 backtab.x,backtab.y=1,1
 assert(backtab:onInput{_MOUSE_L=true})
@@ -692,5 +1056,13 @@ center=aw.show()
 assert(not dashboard().atlas and not dashboard():geometry().native)
 footer(4)
 assert(not manager.view)
+center=aw.show('impact','helper')
+assert(not detail('impact').impact_plan)
+detail('impact'):changePlan(false)
+assert(detail('impact').item.target==false)
 change(nil)
-print('PASS AW sidebar, status shortcuts, search, scroll, 29 page links, blocked mods, CJK layout and site preferences')
+assert(not manager.view)
+center=aw.show('impact','helper')
+assert(not detail('impact').impact_plan and not detail('impact').item.impact)
+center:dismiss()
+print('PASS AW sidebar, status shortcuts, search, scroll, 34 page links, blocked mods, CJK layout and site preferences')

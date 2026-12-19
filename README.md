@@ -12,13 +12,23 @@
 
 AnvilWeave 让多个 Mod 共用事件监听、定时器、配置界面和存档数据。作者也可以用它叠加单位属性效果、查询物品与建筑、追踪工坊生产。
 
-1.54.4 在 Windows 上支持 DF 53.17 与 DFHack 53.17-r1 或 r2，以及 DF 53.18 与 DFHack 53.18-r1。详见[兼容范围与测试结果](HOST-53.18.md)。
+Windows 上历次验证覆盖 DF 53.17 与 DFHack 53.17-r1 或 r2，以及 DF 53.18 与 DFHack 53.18-r1。详见[兼容范围与测试结果](HOST-53.18.md)。
 
-**[下载 1.54.4（9082）](https://github.com/byayoi-org/AnvilWeave/releases/tag/v1.54.4)** · [安装与升级](#下载安装-1544) · [English quick start](mod/anvilweave/README.md#english-quick-start)
+**[下载 1.54.15（9107）](https://github.com/byayoi-org/AnvilWeave/releases/tag/v1.54.15)** · [安装与升级](#下载安装-15415) · [English quick start](mod/anvilweave/README.md#english-quick-start)
 
-**升级到 1.54.4**　先备份存档并关闭游戏。工坊订阅者等 Steam 下载完成后重启。手动安装时替换旧核心，只保留一份。运行 `anvilweave doctor` 确认版本和依赖。API 1 保持兼容，普通模组可离线使用，联网默认关闭。
+**升级到 1.54.15**　先备份存档并关闭游戏。工坊订阅者等 Steam 下载完成后重启。手动安装时替换旧核心，只保留一份。运行 `anvilweave doctor` 确认版本和依赖。API 1 保持兼容，普通模组可离线使用，联网默认关闭。
 
-**1.54.4 for players**　Back up your saves and restart after updating. Keep one copy of AW. Left-click the anvil next to DFHack or run `gui/anvilweave` to open the manager. Right-click the anvil for icon and badge settings. Press Ctrl-L to switch the home screen language. API 1 is retained. Networking is opt-in.
+**1.54.15 for players**　Back up your saves and restart after updating. Keep one copy of AW. Left-click the anvil next to DFHack or run `gui/anvilweave` to open the manager. Right-click the anvil for icon and badge settings. Press Ctrl-L to switch the home screen language. API 1 is retained. Networking is opt-in.
+
+## 1.54.15 · 兼容性检查与更新预演
+
+当一个前置变动导致多个模组受阻时，点击铁砧或运行 `gui/anvilweave`，打开「兼容检查」。先在[版本巡检](sdk/WATCH.md)查看改动，再用[更新预演](sdk/IMPACT.md)比较受影响的模组。[修复建议](sdk/REPAIR.md)会优先定位必需依赖，[联合修复](sdk/PLANS.md)可以比较多个前置一起调整的结果。预演只修改草稿，不会安装、替换或停用模组。
+
+[SDK 0.6.31](sdk/README.md) 提供[只读包检查](sdk/PACKAGE-REVIEW.md)、[更新诊断](sdk/UPDATE.md)和[跨版本回放](sdk/UPGRADE.md)。已有模组可以继续使用 API 1。新接口请先检查相应的能力标志。
+
+Open Compatibility in the manager to review version changes, trace blocked dependencies and compare changes to several mods at once. Previews use the current declarations and leave installed files untouched. Verify the target packages before updating. SDK 0.6.31 includes read-only package checks and replay tools for mod authors.
+
+**诊断入口**　[升级自动诊断 · Update diagnosis](sdk/UPDATE.md) 介绍如何用 `anvilweave compat` 查阻塞原因，并通过 `diagnose-update.ps1` 验证是否只升级 AW 就能继续使用原包。
 
 ## 1.54.4 · 模组启停与兼容诊断
 
@@ -60,6 +70,18 @@ AWX2 现在可识别 30 种普通材料。每批仍限 5 行、8 件，实际支
 
 后续验证已固定 1.48.1 原包，并复测单件、批量交付、回档冻结、保存前中断和两个示例仅升级 AW 的行为。查看[发布与实机记录](RELIABILITY-1.48.1.md)、[原包跨宿主验证](PORTABILITY.md)及[独立作者试用任务](AUTHOR-TRIAL.md)。
 
+## 跨模组冲突核对
+
+冲突中心会区分 AW 阻塞、可观测的入口和版本变化、需验证的线索、参考信息与证据不足。用 `anvilweave review-export` 将一次游戏内检查导出为新文件，再通过 [SDK](sdk/COMPARE-CONFLICTS.md) 比较更新前后的变化。
+
+`anvilweave ui conflicts` 打开[冲突中心](sdk/CONFLICTS.md)，统一查看 AW 声明、当前脚本和快捷键、可选的离线样本。`anvilweave review [package_id]` 按包输出同样的证据。无需安装 SDK 即可查看游戏内诊断。
+
+运行 `anvilweave conflicts` 查看未登记模组间的潜在快捷键重叠，核对命令和适用界面。用 SDK [离线对照](sdk/PACKAGE-REVIEW.md) 的 `-Summary` 检查多个模组的 [RAW 定义](sdk/RAW-REVIEW.md)、[状态回调键和按键声明](sdk/BINDING-REVIEW.md)，按文件和行号复核。游戏内扫描不会读取脚本正文，离线工具也不会执行待查脚本。
+
+## 未登记模组的只读诊断
+
+`anvilweave conflicts [package_id]` 查看跨包同名命令、遮蔽方向和版本差异。`anvilweave ui discovery` 可从依赖诊断跳转，按实际挂载来源判断。检查不执行第三方脚本，不主动修改加载顺序或存档。详见[接口与判据](sdk/DISCOVERY.md)及[离线多目录对照](sdk/PACKAGE-REVIEW.md)。
+
 ## 1.48.0 · 未登记模组的兼容适配
 
 用 `anvilweave script-info 包ID 入口名` 查看 DFHack 实际选中的顶层脚本版本、挂载范围、字节数与 SHA-256。核心只做读取。SDK 的 `lab/` 提供一个独立适配器与两个无需 AW 的示例。经过审阅且能读回状态的脚本可在玩家确认后启停和恢复。没有控制接口的命令只能查看诊断。
@@ -76,7 +98,7 @@ AWX2 现在可识别 30 种普通材料。每批仍限 5 行、8 件，实际支
 
 使用 `anvilweave ui discovery` 或 `anvilweave discover [package_id]` 查看 DFHack 选中的模组包、已挂载的顶层 Lua 脚本与当前世界启用状态。AW 按实际脚本来源匹配声明，提示同名入口被遮蔽、同名包未满足依赖等情况。仅在查询时读取，不修改模组或注册状态。
 
-[SDK 0.6.13 接入说明](sdk/DISCOVERY.md) · [验证范围与接管边界](DISCOVERY-1.46.0.md)
+[SDK 0.6.31 接入说明](sdk/DISCOVERY.md) · [验证范围与接管边界](DISCOVERY-1.46.0.md)
 
 ## 1.45.0 · 跨安装交付与可选消息
 
@@ -92,7 +114,7 @@ AWX2 现在可识别 30 种普通材料。每批仍限 5 行、8 件，实际支
 
 ## 1.43.0 · 单件物品交接
 
-面向仓库、任务等模组提供库存可交付性检查、货单预检、软预留和受控交接。首个标准物品为普通铁锭。主包保持离线，跨世界确认依赖同一安装目录内独立于存档的记录。模组自行决定业务规则和本地确认流程。请参阅 [SDK 0.6.13 调用示例及失败原因](sdk/COMPATIBILITY.md#delivery)、[物品交接说明](mod/anvilweave/README.md#143-单件物品交接)及[验收范围](DELIVERY-1.43.0.md)。
+面向仓库、任务等模组提供库存可交付性检查、货单预检、软预留和受控交接。首个标准物品为普通铁锭。主包保持离线，跨世界确认依赖同一安装目录内独立于存档的记录。模组自行决定业务规则和本地确认流程。请参阅 [SDK 0.6.31 调用示例及失败原因](sdk/COMPATIBILITY.md#delivery)、[物品交接说明](mod/anvilweave/README.md#143-单件物品交接)及[验收范围](DELIVERY-1.43.0.md)。
 
 ## 1.42.0 · 跨模组只读数据与配置订阅
 
@@ -393,7 +415,9 @@ m:toggle('enabled', 'Enable Mod')
 
 `aw.pluginStatus('eventful')` 查询 DFHack 的加载状态。SDK 支持将作者自己的 Windows x64 `.plug.dll` 打成带 SHA-256 清单的独立压缩包。玩家手动安装，DFHack 负责加载。详见[原生插件指南](sdk/NATIVE.md)。
 
-## 开发第一个 Mod · SDK 0.6.13
+## 开发第一个 Mod · SDK 0.6.31
+
+SDK 0.6.31 支持[为设置项生成升级测试](sdk/UPGRADE.md)。保留原模组 ZIP，检查两个模拟要塞在升级、重启和旧版回读后的值。
 
 在源码目录打开 PowerShell，用下面的命令创建一个饮品库存查询模组。只运行第一行就能得到独立目录。运行第二行会检查文件和版本，生成可解压到 `mods/` 的 ZIP。
 
@@ -404,7 +428,7 @@ m:toggle('enabled', 'Enable Mod')
 
 运行 `./sdk/aw.ps1 templates` 查看 `stock`（库存查询）、`census`（每日人口报告）、`production`（生产计数）、`notices`（双语通知）、`panel`（库存面板）、`debug`（调试监视）、`compat`（兼容性检查）、`lifecycle`（自动启动）和 `portable`（版本托管）的版本要求及命令。开发工具单独分发。[中文教程](sdk/README.md) · [English SDK guide](sdk/README.md#english)
 
-SDK 0.6.13 压缩包内的 `examples/` 提供九个模板生成的目录和八个独立示例。想先看到运行效果时，复制 `river-cellar` 到 `mods/`，重启后运行 `anvilweave doctor`，载入要塞后运行 `river-cellar`。玩家只需安装所选模组与前置库。
+SDK 0.6.31 压缩包内的 `examples/` 提供可运行的模板和独立示例。想先看到运行效果时，复制 `river-cellar` 到 `mods/`，重启后运行 `anvilweave doctor`，载入要塞后运行 `river-cellar`。玩家只需安装所选模组与前置库。
 
 ## 1.12.0 · 公民互动协调
 
@@ -792,17 +816,17 @@ m:listen('anvilweave_demo', 'produced', 'log', function(e) m:log(e.job) end)
 
 使用消息、服务或基本资源申请时声明 `requires={anvilweave='^1.1.0'}`。依赖同步交接回调时使用 `requires={anvilweave='^1.1.1'}`。参见[协作接口参考](mod/anvilweave/README.md#11-跨-mod-协作)和[示例操作](examples/anvilweave-demo/README.md)。使用 1.0.0 的玩家请更新前置库后再启用联动。
 
-## 下载安装 1.54.4
+## 下载安装 1.54.15
 
 **[在 Steam 创意工坊订阅核心库](https://steamcommunity.com/sharedfiles/filedetails/?id=3855339161)**，安装与游戏版本匹配的 DFHack，下载完成后重启游戏。已有手动安装版本时先备份，避免同时加载两份核心库。下方 ZIP 用于手动安装，示例模组独立分发。
 
-[标准版 1.54.4](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.4/anvilweave-1.54.4.zip) · [可选示例 1.54.4](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.4/anvilweave-demo-1.54.4.zip) · [SHA-256 清单](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.4/SHA256SUMS.txt)
+[标准版 1.54.15](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.15/anvilweave-1.54.15.zip) · [可选示例 1.54.15](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.15/anvilweave-demo-1.54.15.zip) · [SHA-256 清单](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.15/SHA256SUMS.txt)
 
-[示例法语包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.4/anvilweave-demo-fr-1.54.4.zip) · [作者 SDK 0.6.13](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.4/anvilweave-sdk-0.6.13.zip) · [可选原生插件管理工具 0.3.0](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.4/anvilweave-plugins-0.3.0.zip)
+[示例法语包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.15/anvilweave-demo-fr-1.54.15.zip) · [作者 SDK 0.6.31](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.15/anvilweave-sdk-0.6.31.zip) · [可选原生插件管理工具 0.3.0](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.15/anvilweave-plugins-0.3.0.zip)
 
-[Windows x64 组件版](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.4/anvilweave-1.54.4-windows-x64.zip) 包含核心库、短音效和可选渲染器。工坊订阅已包含这些组件。手动安装时仅保留一份 AW。纯 Lua 标准版适合无需原生渲染和音效的玩家。[Worldgen 0.1.2](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.4/anvilweave-worldgen-0.1.2.zip) 是用于新世界语言生成的独立实验，普通玩家无需安装。
+[Windows x64 组件版](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.15/anvilweave-1.54.15-windows-x64.zip) 包含核心库、短音效和可选渲染器。工坊订阅已包含这些组件。手动安装时仅保留一份 AW。纯 Lua 标准版适合无需原生渲染和音效的玩家。[Worldgen 0.1.2](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.15/anvilweave-worldgen-0.1.2.zip) 是用于新世界语言生成的独立实验，普通玩家无需安装。
 
-[作者试用包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.4/AnvilWeave-1.54.4-author-trial.zip)包含标准核心、SDK、示例与[独立接入任务](AUTHOR-TRIAL.md)。[通信联调包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.4/anvilweave-relay-test-kit-1.54.4.zip)只供开发者在隔离环境中测试，普通玩家无需安装。请勿将[模拟签发服务](relay/README.md)或本地测试目录暴露到公网。
+[作者试用包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.15/AnvilWeave-1.54.15-author-trial.zip)包含标准核心、SDK、示例与[独立接入任务](AUTHOR-TRIAL.md)。[通信联调包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.15/anvilweave-relay-test-kit-1.54.15.zip)只供开发者在隔离环境中测试，普通玩家无需安装。请勿将[模拟签发服务](relay/README.md)或本地测试目录暴露到公网。
 
 **从 0.5 升级请先备份。** 关闭游戏，替换核心库和已安装的示例。执行 `anvilweave doctor` 检查依赖，进入要塞后再检查一次。旧版示例的依赖上限是 `<1.0.0`，只换核心库会使示例被阻止。第三方 Mod 也需要符合各自声明的范围。
 
@@ -844,7 +868,44 @@ pwsh -File tools/build.ps1 -VerifyOnly
 pwsh -File tools/build-sdk.ps1
 ```
 
-`tools/build-sdk.ps1` 生成含九个生成示例和八个独立示例、LuaLS 声明和原生打包工具的 `dist/anvilweave-sdk-0.6.13.zip`，同时生成独立的 `dist/anvilweave-plugins-0.3.0.zip` 玩家工具。`tools/test.ps1` 在核心库离线测试后运行 SDK 测试，解压 SDK 并在临时目录联测九个示例和两个额外生成的项目。可用 `tools/test-sdk.ps1 -Lua lua -CoreDirectory <核心库目录>` 单独检查其他版本。
+
+## 联合修复 · Repair plans
+
+在「兼容检查 → 联合修复」或 `anvilweave ui plans` 中比较多个前置的组合。从「修复建议」按 Ctrl-P 可直达。若没有巡检基准，先在「更新预演」输入候选版本，再按 Ctrl-P 比较。再次按 Ctrl-P 可返回手填草稿，按 Enter 则把选中的整份方案带回预演。
+
+命令 `anvilweave plans orchard 2.0.0 mill 2.0.0` 会按当前声明分别试算单项与组合。先看新增受阻和可选损失。搜索最多计算 64 种组合并显示最多 8 项有恢复效果的方案。AW 不会联网查版本、写入基准或更改模组。
+
+Run `anvilweave ui plans` or press Ctrl-P in Update preview to compare version inputs together. Press Ctrl-P again to return to the draft, or Enter to preview the selected plan. Check the search limit, new blocks and optional losses. Release availability and gameplay require separate verification.
+
+## 修复建议 · Repair advice
+
+运行 `anvilweave ui repair`，或在「版本巡检」「依赖诊断」按 Ctrl-H。AW 会合并同一前置的要求，提示查找较新或较旧的版本。若无共同范围，先核对依赖方的兼容版本。预演里可看到预计恢复、新增受阻和可选功能变化。按 Enter 查看单项预演或诊断。
+
+`anvilweave repair` 仅查看已登记模组。`anvilweave repair orchard 2.0.0` 可单独试算一个假设版本。结果基于当前声明，实际发布版本及玩法须另行核对。不会安装、降级或禁用任何模组。
+
+Open `anvilweave ui repair` or press Ctrl-H from Version watch or Diagnostics. Check the shared ranges and review one alternative with Enter. The read-only preview uses current declarations. Check actual releases and test changes on a copy.
+
+## 版本巡检 · Version watch
+
+在要塞打开「兼容检查 → 版本巡检」或 `anvilweave ui watch`。默认只在本次载入期间比较 DF、DFHack、AW 和已登记模组的版本及依赖状态。出现变化时，工具栏显示琥珀色标记，有受阻模组时红点优先。总览合并显示一条提醒。Ctrl-J 暂时忽略提醒，仍可查看变化。
+
+更新前在巡检首页按 Enter 选择「记为基准」并确认，或执行 `anvilweave version-watch accept`，随后保存游戏。下次载入同一要塞时用 `anvilweave version-watch` 查看变化。Ctrl-D 可确认移除已保存的基准。自动巡检不写入存档，不扫描外部包，也不运行模组的测试代码。符合声明的模组仍需验证实际功能。
+
+Open **Compatibility → Version watch** in a fortress. Choose **Remember** before an update, confirm and save the game to compare across reloads. Without a saved baseline, the comparison is session-only. The watch checks registered dependencies and host versions. Amber marks changes and red takes priority for blocked mods. Use `anvilweave version-watch` to inspect the report.
+
+## 更新前检查依赖 · Preview dependency changes
+
+在管理中心打开「兼容检查 → 更新预演」，或运行 `anvilweave ui impact [模组 ID]`。从「已登记模组」按 Ctrl-P 可直接预演选中的模组。按 Enter 或双击输入目标版本，Ctrl-X 模拟移除，Ctrl-D 撤销选中项，Ctrl-J 清空全部。可以连续调整多个模组。星号标明计划项，选中受影响模组即可查看依赖链。Ctrl-R 重新核对，离开页面即清空计划。
+
+Open **Compatibility → Update preview**, run `anvilweave ui impact [mod_id]`, or press Ctrl-P on a registered mod. Press Enter or double-click to try a version, Ctrl-X to simulate removal, Ctrl-D to undo that entry, or Ctrl-J to clear the plan. Combine edits and select a dependent to inspect its chain. Ctrl-R rechecks the plan. Leaving the page discards it.
+
+在 DFHack 控制台运行 `anvilweave impact orchard 3.0.0`，把示例 ID 和版本换成计划更新的模组。`anvilweave impact orchard 3.0.0 addon remove` 同时预演升级和移除。`blocked` 是预计新增的阻断，`still_blocked` 是原先已受阻，`optional` 表示可选功能的可用性变化。箭头沿依赖指向原因。核对作者的新版本要求后再在测试副本中验证。
+
+The read-only `anvilweave impact <id> <x.y.z|remove>` command checks currently registered declarations on the current host. Repeat the ID and version pair for a combined plan. It never installs or removes anything. New or changed declarations in replacement packages, unregistered scripts and actual gameplay still require separate checks.
+
+[命令别名 · Command aliases](sdk/ALIASES.md) · `./sdk/aw.ps1 new river_cellar stock -Aliases rc,cellar-quick` 为同一个模组添加短命令。主入口、登记 ID 和要塞数据保持不变。
+
+`tools/build-sdk.ps1` 生成含示例、LuaLS 声明和原生打包工具的 `dist/anvilweave-sdk-0.6.31.zip`，同时生成独立的 `dist/anvilweave-plugins-0.3.0.zip` 玩家工具。`tools/test.ps1` 在核心库离线测试后运行 SDK 测试，解压 SDK 并在临时目录联测九个示例和两个额外生成的项目。可用 `tools/test-sdk.ps1 -Lua lua -CoreDirectory <核心库目录>` 单独检查其他版本。
 
 也可指定 DFHack 的 Lua 5.3 运行库与兼容的测试器。该测试器按顺序接收 DLL 路径和脚本路径，脚本错误时需返回非零退出码。
 

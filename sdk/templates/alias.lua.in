@@ -1,0 +1,19 @@
+-- Short command for @@COMMAND@@. The main module owns registration and saved data.
+--@ module=true
+if dfhack_flags.module then return end
+
+-- Refuse a main command shadowed by a different package before importing it.
+local source = debug.getinfo(1, 'S').source:gsub('\\', '/')
+local directory = source:match('^@(.*/)[^/]+$')
+local path = dfhack.findScript and dfhack.findScript('@@COMMAND@@')
+if not directory or not path or path:gsub('\\', '/') ~= directory..'@@COMMAND@@.lua' then
+    qerror('@@COMMAND@@ is missing or shadowed. Check the command source with anvilweave discover.')
+end
+local main = reqscript('@@COMMAND@@')
+local run = type(main) == 'table' and rawget(main, 'command')
+if type(run) ~= 'function' then qerror('@@COMMAND@@ does not export command(). Check its dependencies.') end
+local result = table.pack(run(...))
+if result[1] == nil and type(result[2]) == 'string' then
+    qerror('@@COMMAND@@ ['..result[2]..'] '..tostring(result[3] or 'Command failed.'))
+end
+return table.unpack(result, 1, result.n)

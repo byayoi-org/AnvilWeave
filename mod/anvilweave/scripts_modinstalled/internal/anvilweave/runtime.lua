@@ -1985,6 +1985,7 @@ function status()
 end
 
 function shutdown(reason)
+    reqscript('internal/anvilweave/compat-watch').reset()
     lifecycle:shutdown(reason)
     interop:reset()
     transfers:reset()
@@ -2027,6 +2028,7 @@ host_events.on_state(tag,function(event)
         shutdown(event)
         if event=='world_unloaded' then registry.unload_world() end
     elseif event=='map_loaded' and ready() then
+        reqscript('internal/anvilweave/compat-watch').reset()
         registry.reset_pack_state()
         transfers:loaded()
         pcall(remote.loaded,remote)

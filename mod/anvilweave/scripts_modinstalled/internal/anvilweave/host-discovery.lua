@@ -54,7 +54,12 @@ local function active_paths(report,manager)
         if not key or type(row.id)~='string' then
             incomplete(report,'invalid_metadata')
         elseif not row.vanilla then
-            active[key]=row.id
+            if active[key]~=nil then
+                active[key]=false
+                incomplete(report,'active_unavailable')
+            else
+                active[key]={id=row.id,build=math.tointeger(row.numeric_version)}
+            end
         end
     end
     return active
@@ -70,8 +75,12 @@ local function inventory(report,manager,rows)
             incomplete(report,'invalid_metadata')
         else
             local path=row.path:gsub('[/\\]%.?[/\\]*$','')
-            local pkg={id=row.id,path=path,active=active[key]==row.id,roots={},entries={}}
-            if pkg.active then active[key]=nil end
+            local selected=active[key]
+            local pkg={id=row.id,path=path,active=false,roots={},entries={}}
+            if selected and selected.id==row.id then
+                pkg.active,pkg.active_numeric_version=true,selected.build
+                active[key]=nil
+            end
             local data=read(manager.get_mod_info_metadata,path,{'ID','DISPLAYED_VERSION','NUMERIC_VERSION'})
             if type(data)=='table' and data.ID==row.id then
                 if type(data.DISPLAYED_VERSION)=='string' then pkg.version=data.DISPLAYED_VERSION end
@@ -94,7 +103,7 @@ local function inspect(report,dir,scope,f)
     end
     if f.isdir or f.path:sub(-4)~='.lua' then return end
     local name=f.path:sub(1,-5)
-    if name=='' or #name>255 or name:find('[/\\:%c]') then
+    if name=='.' or name=='..' or not name:find('%S') or #name>255 or name:find('[/\\:%c]') then
         incomplete(report,'invalid_entry')
         return
     end
@@ -102,7 +111,11 @@ local function inspect(report,dir,scope,f)
     local expected=normalize(dir..'/'..f.path)
     -- Keep the enumerated file private. discovery() copies only public fields.
     local entry={name=name,scope=scope,file=dir..'/'..f.path}
-    if resolved and expected then entry.selected=resolved==expected
+    -- Match the host path rules, never fold package or registration IDs.
+    entry.command=expected and expected:match('([^/]+)%.lua$')
+    if resolved and expected then
+        entry.selected=resolved==expected
+        entry.resolved=resolved
     else incomplete(report,'resolution_unavailable') end
     return entry
 end

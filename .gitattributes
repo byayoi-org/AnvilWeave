@@ -12,3 +12,6 @@ examples/orchard/scripts_modinstalled/orchard.lua -text !eol whitespace=cr-at-eo
 examples/stock-board/README.md -text !eol whitespace=cr-at-eol
 examples/stock-board/info.txt -text !eol whitespace=cr-at-eol
 examples/stock-board/scripts_modinstalled/stock-board.lua -text !eol whitespace=cr-at-eol
+tests/portability/independent/a.lua -text !eol whitespace=cr-at-eol
+tests/portability/independent/b.lua -text !eol whitespace=cr-at-eol
+tests/portability/independent/pantry-probe.lua -text !eol whitespace=cr-at-eol

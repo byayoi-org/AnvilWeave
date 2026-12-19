@@ -88,10 +88,13 @@ end
 loaded=false
 local aw=boot(false)
 install(aw)
+assert(aw.compatibility('fortress_pulse').mods[1].action=='declared_match')
+assert(aw.compatibility('child').mods[1].action=='unverified')
 local missing=aw.probe{profile='unit-renderer-v1'}
 assert(not missing.ok and missing.checks[1].code=='component_unavailable')
 assert(aw.components()['unit-renderer-v1'].state=='absent')
 aw.register('render_probe',{version='1.0.0',compatibility={profile='unit-renderer-v1'}})
+assert(aw.compatibility('render_probe').mods[1].action=='component')
 local issue=aw.diagnostics('render_probe').issues[1]
 assert(issue.profile=='unit-renderer-v1' and issue.advice:find('Verify the AW package'))
 local p=aw.hostProfiles()
@@ -109,6 +112,7 @@ platform='linux'
 assert(not aw.check('town') and not aw.check('child'))
 platform=nil
 assert(aw.diagnostics('town').issues[1].code=='host_unknown')
+assert(aw.compatibility('town').mods[1].action=='unverified')
 platform='win64'
 assert(aw.check('child'))
 dfver='v0.53.17 win64 STEAM experimental'
@@ -128,6 +132,7 @@ for _,bad in ipairs{'53.17-r02','53.17-r2-dev','53.17-r2rc1','53.18-r1',next_rel
 end
 release=r2
 assert(aw.check('child') and aw.compatibility('town',r1).degraded==1 and reads==0)
+assert(aw.compatibility('town').mods[1].action=='fallback')
 local summary=reqscript('internal/anvilweave/compat').content(aw.compatibility())[1]
 assert(summary.detail:find('AW profile fortress-lua [MATCH]',1,true))
 local good='smooth-movement: disabled\r\n  sprite flipping: on\n lower z-level animation: off\n'
@@ -161,6 +166,14 @@ sample(aw)
 -- Exercise the new pair against the real policy and the unchanged SDK client.
 dfver,platform,release='v0.53.18 win64 STEAM','windows',current
 rc,output=0,good
+-- Host profiles accept both pairs. Never combine DF 53.18 with 53.17-r2.
+local cross=aw.compatibility('town',r2)
+assert(cross.previous_df=='53.17' and #cross.changes==0)
+aw.register('pinned',{version='1.0.0',compatibility={profile='fortress-lua',df='53.17'}})
+cross=aw.compatibility('pinned',r2)
+assert(cross.mods[1].action=='check_mod' and #cross.changes==1)
+assert(cross.changes[1].kind=='df' and cross.changes[1].before and not cross.changes[1].after)
+assert(aw.unregister('pinned'))
 assert(aw.check('child') and aw.probe{profile='smooth-movement'}.ok)
 assert(not aw.probe{profile='fortress-lua',df='53.17'}.ok)
 assert(aw.probe{profile='military-roster-v1'}.ok and aw.probe{profile='delivery-iron-v1'}.ok)
@@ -191,12 +204,20 @@ api.units.roster=function() return {{id=10},{id=20}} end
 api.maps.bounds=function() return {90,100,8} end
 release=next_release
 assert(not aw.check('town'))
+assert(aw.compatibility('town').mods[1].action=='check_aw')
+assert(aw.compatibility('child').mods[1].action=='dependencies')
+aw.register('wide',{version='1.0.0',compatibility={dfhack='>=53.17-r1'}})
+assert(aw.check('wide') and aw.compatibility('wide').mods[1].action=='unverified')
+aw.register('both',{version='1.0.0',compatibility={profile='fortress-lua',dfhack=r1}})
+local both=aw.compatibility('both').mods[1]
+assert(both.action=='multiple' and both.advice:find('AW release') and both.advice:find('mod release'))
 loaded=true
 assert(not aw.mapSize())
 assert(not pcall(pulse,false) and not aw.check('fortress_pulse'))
 loaded=false
 aw=boot(true)
 install(aw)
+assert(aw.compatibility('fortress_pulse').mods[1].action=='declared_match')
 assert(aw.check('child') and not aw.smoothMovement())
 local report=aw.compatibility('town',r2)
 assert(report.degraded==1 and #report.changes==1 and report.changes[1].feature=='motion')

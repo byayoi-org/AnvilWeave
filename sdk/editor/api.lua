@@ -1,13 +1,13 @@
 ---@meta
--- AnvilWeave SDK 0.6.8 | editor declarations only | not a DFHack script
--- Matching public API 1 as of AW 1.54.0. Check the minimum version before use.
+-- AnvilWeave SDK | LuaLS declarations for API 1 | editor only
+-- Check capability flags before using newer features on older cores.
 
 ---@alias AW.Scalar boolean|number|string
 ---@alias AW.Target integer|userdata|table
 ---@alias AW.LogLevel 'debug'|'info'|'warn'|'error'
 ---@alias AW.TimeUnit 'ticks'|'frames'|'days'|'months'|'years'
 ---@alias AW.Need 'hunger'|'thirst'|'fatigue'|'exhaustion'|'stress'|'social'|'entertainment'
----@alias AW.Page 'home'|'mods'|'settings'|'buffs'|'features'|'runtime'|'diagnostics'|'performance'|'work'|'behavior'|'events'|'triggers'|'interactions'|'plugins'|'storage'|'notifications'|'hotkeys'|'languages'|'panels'|'debug'|'world'|'inventory'|'buildings'|'jobs'|'terrain'|'farms'|'compat'|'lifecycle'|'packs'|'discovery'
+---@alias AW.Page 'home'|'mods'|'settings'|'buffs'|'features'|'runtime'|'diagnostics'|'performance'|'work'|'behavior'|'events'|'triggers'|'interactions'|'plugins'|'storage'|'notifications'|'hotkeys'|'languages'|'panels'|'debug'|'world'|'inventory'|'buildings'|'jobs'|'terrain'|'farms'|'compat'|'lifecycle'|'packs'|'discovery'|'conflicts'|'impact'|'watch'|'repair'|'plans'
 ---@class AW.Clock
 ---@field year integer
 ---@field year_tick integer
@@ -274,6 +274,8 @@
 ---@field key string
 
 ---@class AW.ModCompatibility: AW.Checks
+---@field action? 'declared_match'|'fallback'|'check_aw'|'check_mod'|'dependencies'|'conflict'|'plugin'|'component'|'lifecycle'|'multiple'|'unverified'
+---@field advice? string
 ---@field id string
 ---@field version? string
 ---@field status 'ready'|'degraded'|'blocked'|'undeclared'
@@ -283,6 +285,7 @@
 ---@field scope? string
 ---@field host AW.Host
 ---@field previous_dfhack? string
+---@field previous_df? string Inferred stable DF version, using current platform and policy.
 ---@field mods AW.ModCompatibility[]
 ---@field changes {owner: string, feature?: string, kind: string, name: string, expected: string, before: boolean, after: boolean}[]
 ---@field ready integer
@@ -3178,6 +3181,43 @@ function Client:clear() end
 ---@field scope 'installed'|'active'
 ---@field selected? boolean Missing if the resolver could not be queried.
 ---@field resolved_by? string DF package ID only if another candidate is known.
+---@field resolved_scope? 'installed'|'active'
+
+---@class AW.DiscoveryFinding
+---@field world_build? integer World load order build for active_version_mismatch.
+---@field disk_build? integer On-disk build for active_version_mismatch.
+---@field combo? string Normalized hotkey for hotkey_overlap.
+---@field focus? string Example overlapping focus, empty for global.
+---@field peer_entry? string Other directly targeted script, never its arguments.
+---@field code 'hotkey_overlap'|'active_version_mismatch'|'missing_provider'|'duplicate_id'|'different_origin'|'legacy_client'|'declaration_blocked'|'entry_shadows'|'entry_shadowed'|'entry_unresolved'|'resolution_changed'|'scope_override'
+---@field severity 'warning'|'unknown'|'info'
+---@field entry? string
+---@field scope? 'installed'|'active'
+---@field peer? string DF package for entry conflicts or AW ID for a registry finding.
+---@field peer_scope? 'installed'|'active'
+---@field count? integer Number of displaced entries for entry_shadows.
+---@field range? string Required AW version for missing_provider.
+
+---@class AW.DiscoveryCandidate
+---@field id string
+---@field name string
+---@field scope 'installed'|'active'
+---@field numeric_version? integer
+---@field selected? boolean
+
+---@class AW.DiscoveryCollision
+---@field cross_package boolean
+---@field resolution 'selected'|'unattributed'|'inconsistent'|'unknown'
+---@field winner? AW.DiscoveryCandidate
+---@field candidates AW.DiscoveryCandidate[]
+
+---@class AW.DiscoveryAnalysis
+---@field status 'observed'|'partial'|'unavailable'|'not_found'|'no_entries'
+---@field entries integer
+---@field warnings integer Warning findings, not unique conflicts.
+---@field unknown integer Findings with unresolved or changing evidence.
+---@field affected integer Packages with at least one warning.
+---@field collisions integer Cross-package command groups in scope, regardless of resolution.
 
 ---@class AW.DiscoveryDeclaration
 ---@field id string AW ID attributed to this script root.
@@ -3185,10 +3225,12 @@ function Client:clear() end
 ---@field ok boolean Registry result only.
 
 ---@class AW.DiscoveryPackage
+---@field findings? AW.DiscoveryFinding[] Present when analysis_api is 1.
 ---@field id string DF package ID.
 ---@field version? string Displayed package version. May not be SemVer.
 ---@field numeric_version? integer
 ---@field active boolean Listed in the current world.
+---@field active_numeric_version? integer Build from world load order, matched by ID and path.
 ---@field mounted boolean At least one DFHack script root is mounted.
 ---@field state 'registered'|'external'|'no_scripts'|'unlinked'
 ---@field entries AW.DiscoveryEntry[]
@@ -3214,7 +3256,79 @@ function Client:clear() end
 ---@field sha256 string SHA-256 of the file on disk. Not an authentication claim.
 ---@field bytes integer Raw file length, up to 65536 bytes.
 
+---@class AW.DiscoveryShortcuts
+---@field status 'observed'|'partial'|'unavailable'
+---@field reason? string
+---@field matched integer Directly matched bindings in scope.
+---@field overlaps integer Distinct pairs of scripts and keys touching this scope.
+
+---@class AW.ConflictBuild
+---@field ref integer
+---@field id string
+---@field sample? integer
+---@field current? integer
+---@field world? integer
+---@field match 'matched'|'mismatch'|'ambiguous'|'missing'|'unknown'
+
+---@class AW.ConflictLocation
+---@field ref integer
+---@field path string Package-relative evidence only.
+---@field line integer
+
+---@class AW.ConflictIssue
+---@field classification? 'blocked'|'observed'|'potential'|'informational'|'unknown' AW 1.54.9+. Describes the finding only.
+---@field action? string Stable advice code. Never execute.
+---@field advice? string Plain English advice.
+---@field source 'aw'|'live'|'offline'
+---@field severity 'blocked'|'warning'|'unknown'|'info'
+---@field code string
+---@field packages string[]
+---@field owners? string[]
+---@field subject? string
+---@field context? string
+---@field range? string
+---@field entry? string
+---@field scope? string
+---@field peer_entry? string
+---@field peer_scope? string
+---@field match? 'matched'|'mismatch'|'ambiguous'|'missing'|'unknown'
+---@field locations? AW.ConflictLocation[]
+---@field builds? AW.ConflictBuild[]
+
+---@class AW.ConflictInventory
+---@field available boolean
+---@field world boolean
+---@field partial boolean
+---@field reason? string
+---@field packages integer
+---@field related integer
+---@field shortcuts 'observed'|'partial'|'unavailable'
+
+---@class AW.ConflictSample
+---@field status 'absent'|'loaded'|'invalid'|'unavailable'
+---@field reason? string
+---@field utc? string
+---@field partial boolean
+---@field packages integer
+---@field related integer
+---@field findings integer
+
+---@class AW.ConflictReport
+---@field assessments? {blocked:integer,observed:integer,potential:integer,informational:integer,unknown:integer}
+---@field scope? string
+---@field registered integer
+---@field inventory AW.ConflictInventory
+---@field offline AW.ConflictSample
+---@field partial boolean
+---@field truncated boolean
+---@field counts {aw:integer,live:integer,offline:integer,blocked:integer,warning:integer,unknown:integer,info:integer}
+---@field issues AW.ConflictIssue[]
+
 ---@class AW.DiscoveryReport
+---@field shortcuts? AW.DiscoveryShortcuts Independent read-only check. A missing field means an older core.
+---@field analysis_api? integer Check for 1 on cores that support conflict analysis.
+---@field analysis? AW.DiscoveryAnalysis
+---@field collisions? AW.DiscoveryCollision[] Includes same-package overrides.
 ---@field available boolean
 ---@field world boolean
 ---@field partial boolean
@@ -3225,6 +3339,137 @@ function Client:clear() end
 ---@field no_scripts integer
 ---@field unlinked integer
 ---@field shadowed integer
+
+---@class AW.RepairStep
+---@field id string
+---@field before string
+---@field after string|false False for an isolation trial
+---@field source 'candidate'|'baseline'|'isolate'
+
+---@class AW.RepairPlan
+---@field changes table<string,string|false> Input to updateImpact
+---@field steps AW.RepairStep[]
+---@field restored string[]
+---@field blocked string[] Newly blocked registrations
+---@field lost string[] Surviving clients losing one or more optional dependencies
+---@field gained string[] Surviving clients gaining one or more optional dependencies
+---@field removed string[] Only simulated removals
+---@field remaining integer Total blocked after all steps
+---@field status 'recommended'|'alternative'|'isolation'|'risk'
+
+---@class AW.RepairPlansReport
+---@field scope 'registered'
+---@field blocked integer Current blocked count
+---@field targets integer Distinct IDs with choices
+---@field limit integer Search budget
+---@field evaluated integer Number of distinct trials performed
+---@field truncated boolean Additional combinations were not evaluated
+---@field omitted integer Beneficial evaluated plans beyond the display limit
+---@field plans AW.RepairPlan[]
+
+---@class AW.RepairRule
+---@field id string Client declaring the requirement or conflict
+---@field kind 'required'|'conflict'|'optional'
+---@field range string Original declaration
+
+---@class AW.RepairPreview
+---@field id string
+---@field version string|false False simulates removing this registration
+---@field source 'candidate'|'baseline'|'isolate'
+---@field fits? boolean Whether this version satisfies the displayed constraints
+---@field restored string[]
+---@field blocked string[] Newly blocked IDs
+---@field lost string[] Previously usable clients losing an optional dependency
+---@field gained string[] Previously usable clients gaining an optional dependency
+---@field remaining integer Total blocked registrations after this one change
+
+---@class AW.RepairItem
+---@field code 'missing'|'version'|'incompatible'|'optional_version'|'conflict'|'exclusive'|'cycle'|'duplicate_id'|'invalid_declaration'|'unavailable'|'host_version'|'host_unknown'|'component_unavailable'
+---@field target string
+---@field found? string
+---@field host? string
+---@field resource? string
+---@field expected? string
+---@field direction? 'upgrade'|'downgrade'|'either'
+---@field owners string[] Direct participants
+---@field affected string[] Also includes blocked downstream clients
+---@field rules AW.RepairRule[]
+---@field ranges string[] Disjoint matching ranges, not a release list
+---@field previews AW.RepairPreview[] Independent alternatives
+
+---@class AW.RepairReport
+---@field scope 'registered'
+---@field items AW.RepairItem[]
+---@field blocked integer
+---@field warnings integer
+---@field truncated boolean More previews were possible than the single-report limit
+
+---@class AW.WatchHostChange
+---@field key 'df'|'dfhack'|'platform'
+---@field before string
+---@field after string
+
+---@class AW.WatchModChange
+---@field id string
+---@field before 'ready'|'blocked'|'absent'
+---@field after 'ready'|'blocked'|'absent'
+---@field previous? string
+---@field proposed? string Current registered version
+---@field action 'blocked'|'restored'|'added'|'removed'|'lost'|'gained'|'updated'|'review'
+---@field reasons string[]
+---@field lost string[]
+---@field gained string[]
+
+---@class AW.WatchReport
+---@field mode 'saved'|'session'
+---@field changed boolean
+---@field pending boolean
+---@field host AW.WatchHostChange[]
+---@field mods AW.WatchModChange[]
+---@field counts table<'host'|'added'|'removed'|'updated'|'blocked'|'restored'|'lost'|'gained',integer>
+
+---@alias AW.ImpactAction 'blocked'|'still_blocked'|'restored'|'removed'|'optional'|'review'|'compatible'|'unaffected'
+---@class AW.ImpactCause
+---@field code string
+---@field target? string
+---@field range? string
+---@field found? string
+---@field issuer? string
+---@field resource? string
+
+---@class AW.ImpactChange
+---@field id string
+---@field before string
+---@field after string|false False models removal.
+
+---@class AW.ImpactLink
+---@field target string
+---@field optional boolean
+---@field range string
+---@field before string
+---@field after string
+---@field previous? string
+---@field proposed? string
+
+---@class AW.ImpactRow
+---@field id string
+---@field before 'ready'|'blocked'
+---@field after 'ready'|'blocked'|'removed'
+---@field previous? string
+---@field proposed? string
+---@field action AW.ImpactAction
+---@field reason? string
+---@field chain string[] One explanation, starting at this mod.
+---@field root? AW.ImpactCause
+---@field errors AW.ImpactCause[]
+---@field previous_errors AW.ImpactCause[]
+---@field dependencies AW.ImpactLink[] Only changed edges of retained clients.
+
+---@class AW.ImpactReport
+---@field scope 'registered'
+---@field changes AW.ImpactChange[]
+---@field mods AW.ImpactRow[]
+---@field counts table<AW.ImpactAction, integer>
 
 ---@class AW.Core
 ---@field VERSION string
@@ -3239,6 +3484,11 @@ function Client:clear() end
 ---@field REMOTE_API integer
 ---@field MESSAGE_API integer
 ---@field DISCOVERY_API integer
+---@field CONFLICTS_API integer
+---@field IMPACT_API integer
+---@field WATCH_API integer
+---@field REPAIR_API integer
+---@field REPAIR_PLANS_API integer
 ---@field SCRIPT_INFO_API integer
 ---@field CARGO_API integer
 ---@field MILITARY_API integer AW 1.51+ Check for 1 before querying capabilities
@@ -3357,6 +3607,37 @@ function Core.diagnose() end
 ---@param id? string Exact DF package ID, independent of the AW declaration.
 ---@return AW.DiscoveryReport
 function Core.discovery(id) end
+
+---Joint version trials for registered mods. Check REPAIR_PLANS_API == 1.
+---@param candidates? table<string,string|string[]> One or more versions per provider
+---@return AW.RepairPlansReport? report
+---@return string? code
+---@return string? id
+function Core.repairPlans(candidates) end
+
+---Read-only registered dependency advice. Check REPAIR_API == 1.
+---@param candidates? table<string,string> Hypothetical versions, each tested independently
+---@return AW.RepairReport? report
+---@return string? code
+---@return string? id
+function Core.repairAdvice(candidates) end
+
+---Read-only fortress version and dependency changes. Check WATCH_API == 1.
+---@return AW.WatchReport? report
+---@return string? code
+function Core.compatibilityWatch() end
+
+---AW 1.54.10 standard. Check IMPACT_API == 1. Simulate current declarations only.
+---@param changes table<string,string|false> Registered IDs to stable versions or false to remove.
+---@return AW.ImpactReport? report
+---@return string? code
+---@return string? id
+function Core.updateImpact(changes) end
+
+---Read-only cross-package findings. Check CONFLICTS_API == 1 before use.
+---@param id? string Exact DF package ID.
+---@return AW.ConflictReport
+function Core.conflicts(id) end
 
 ---AW 1.48+ Identify a selected top-level script without loading it.
 ---@param id string

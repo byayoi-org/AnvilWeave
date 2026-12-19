@@ -1,5 +1,6 @@
 -- Exercise the real registry and button against simulated DFHack overlay slots.
 local modules,site,reads,writes,refuse={},nil,0,0,false
+local amber
 local inputs,opened,quick,paints,binds,drawn,red=true,0,0,0,0
 SC_MAP_LOADED,SC_MAP_UNLOADED,SC_WORLD_UNLOADED,SC_PAUSED=1,2,3,4
 local function loaded() return site~=nil end
@@ -26,7 +27,8 @@ local prefix='internal/anvilweave/'
 modules[prefix..'host-ui']=host
 modules[prefix..'launcher-art']={
     resolve=function() binds=binds+1;return binds end,
-    paint=function(_,atlas,hot,blocked)
+    paint=function(_,atlas,hot,blocked,changed)
+        amber=changed
         assert(atlas==binds)
         paints=paints+1;drawn=hot;red=blocked
     end,
@@ -46,6 +48,7 @@ local l,registry=reqscript(prefix..'launcher'),reqscript(prefix..'registry')
 registry.init('1.54.1')
 local function change(s)
     site=s
+    reqscript(prefix..'compat-watch').reset() -- runtime session boundary
     dfhack.onStateChange.anvilweave_launcher(s and SC_MAP_LOADED or SC_MAP_UNLOADED)
 end
 local layouts=0
@@ -122,16 +125,19 @@ w.frame={l=9,t=0,w=4,h=3}
 state.config['any-mod'].enabled=true
 paint()
 assert(button.frame~=old)
-assert(binds==1 and reads==1 and writes==0)
+assert(binds==1 and reads==2 and writes==0)
 assert(registry.declare('option',{version='1.0.0',optional={missing='*'}},'test'))
 paint()
-assert(not red)
+assert(not red and not amber)
+paint()
+assert(amber and not red)
 assert(registry.declare('blocked',{version='1.0.0',requires={missing='*'}},'test'))
 paint()
-assert(red)
+paint()
+assert(red and not amber)
 assert(l.set('badge',false))
 paint()
-assert(not red)
+assert(not red and not amber)
 assert(l.set('shown',false) and l.set('shown',false))
 local before=paints
 paint()

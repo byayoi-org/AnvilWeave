@@ -9,6 +9,178 @@ local home=reqscript('internal/anvilweave/center-home')
 local text=home.drawText
 
 local labels={
+    Plans={'联合修复','聯合修復'}, Shown={'列出方案','列出方案'}, Unlisted={'未列出','未列出'},
+    Recommended={'推荐方案','推薦方案'}, Alternative={'备选方案','備選方案'},
+    ['Isolation preview']={'隔离试算','隔離試算'}, ['New issues']={'有新增风险','有新增風險'},
+    ['Preview input']={'预演输入','預演輸入'}, ['Baseline version']={'基准版本','基準版本'},
+    ['Check preview inputs']={'请核对预演输入','請核對預演輸入'},
+    ['Ctrl-P returns to your preview. Check the version or clear the plan.']={'按 Ctrl-P 返回预演，核对版本或清空预演。','按 Ctrl-P 返回預演，核對版本或清空預演。'},
+    ['Search incomplete. Other plans may exist.']={'未搜索完，可能还有其他方案。','尚未搜尋完畢，可能還有其他方案。'},
+    ['No loss-free plan to recommend.']={'已试算的方案均有代价，暂无推荐。','已試算的方案均有代價，暫無推薦。'},
+    ['No recovery found']={'暂未找到有效方案','暫未找到有效方案'},
+    ['No candidates']={'暂无候选','暫無候選'},
+    ['No candidates to compare.']={'暂无可比较的候选调整。','暫無可比較的候選調整。'},
+    ['No recovery found among the tested changes.']={'已试算的调整均未恢复模组或可选功能。','已試算的調整均未恢復模組或選用功能。'},
+    ['Ctrl-P opens Update preview. Enter versions and press Ctrl-P to compare.']={'按 Ctrl-P 打开更新预演。输入候选版本，再按 Ctrl-P 比较。','按 Ctrl-P 開啟更新預演。輸入候選版本，再按 Ctrl-P 比較。'},
+    ['Manual removals were ignored.']={'未把手动模拟移除的项作为候选。','未將手動模擬移除的項目列為候選。'},
+    ['Plans tested']={'已试算方案','已試算方案'},
+    ['Other useful plans not shown']={'未列出的有效方案','未列出的有效方案'},
+    Advice={'修复建议','修復建議'}, Issues={'问题','問題'},
+    ['No advice to show']={'暂无修复建议','暫無修復建議'},
+    ['No common version']={'版本要求不相容','版本要求不相容'},
+    ['AW component unavailable']={'AW 组件不可用','AW 元件無法使用'},
+    ['Check installation and AW registration.']={'核对前置是否已安装并登记到 AW。','確認前置是否已安裝並登記到 AW。'},
+    ['Check for a newer release within the range.']={'查找符合范围的较高版本。','尋找符合範圍的較高版本。'},
+    ['Check for an older release within the range.']={'查找符合范围的较低版本。','尋找符合範圍的較低版本。'},
+    ['Check for another release within the range.']={'查找其他符合范围的版本。','尋找其他符合範圍的版本。'},
+    ['Check for compatible releases of the dependent mods.']={'检查依赖此项的模组是否有彼此兼容的版本。','檢查依賴此項的模組是否有彼此相容的版本。'},
+    ['Test one provider at a time in a separate world.']={'在独立测试世界中逐个启用资源提供方。','在獨立測試世界中逐一啟用資源提供者。'},
+    ['Check for multiple packages registering the same ID.']={'检查是否有多个模组包登记了同一标识。','檢查是否有多個模組包登記了相同識別碼。'},
+    ['Ask the author to check the AW declaration.']={'请作者核对 AW 登记声明。','請作者核對 AW 登記宣告。'},
+    ['Check the installed AW components.']={'核对已安装的 AW 组件。','核對已安裝的 AW 元件。'},
+    ['Keep required dependencies working first.']={'可选要求无法同时满足，优先保留必需依赖。','選用條件無法同時滿足，優先保留必要相依項目。'},
+    ['Preview limit reached. Try Update preview.']={'预演数量已达上限，其他方案可用“更新预演”查看。','預演數量已達上限，其他方案可用「更新預演」檢視。'},
+    ['Baseline preview']={'模拟基准版本','模擬基準版本'},
+    ['Outside the common range.']={'此版本未满足全部要求。','此版本未滿足全部要求。'},
+    ['Restored / new blocks']={'预计恢复 / 新增受阻','預計恢復 / 新增受阻'},
+    ['Optional loss / gain']={'可选功能降级 / 恢复','選用功能降級 / 恢復'},
+    ['Still blocked in total']={'预演后受阻总数','預演後受阻總數'},
+    ['Check release availability separately.']={'请另行确认该版本是否可获取。','請另行確認能否取得該版本。'},
+    Host={'宿主','宿主'}, ['Common range']={'共同范围','共同範圍'},
+    ['Directly involved']={'直接相关','直接相關'}, Affected={'受影响','受影響'},
+    ['Version watch']={'版本巡检','版本巡檢'}, ['Version changed']={'版本变化','版本變化'},
+    ['Session baseline']={'本次载入的基准','本次載入的基準'}, ['Fortress baseline']={'要塞已保存的基准','要塞已儲存的基準'},
+    ['New registration']={'新增登记','新增登記'}, ['No longer registered']={'不再登记','不再登記'},
+    ['Status changed']={'状态变化','狀態變化'}, Status={'状态','狀態'}, Platform={'平台','平台'},
+    Changed={'有变化','有變化'}, Remember={'记为基准','記為基準'}, Dismiss={'暂时忽略','暫時忽略'}, Forget={'移除基准','移除基準'},
+    ['Added / removed / updated']={'新增 / 移除 / 改版','新增 / 移除 / 改版'},
+    ['Remember to compare after loading this fortress again.']={'记为基准后，重载此要塞可自动对比。','記為基準後，重載此要塞可自動對比。'},
+    ['Save the game to keep the baseline.']={'记得保存游戏，保留巡检基准。','記得儲存遊戲，保留巡檢基準。'},
+    ['Only registered mods and declared dependencies.']={'仅对比已登记模组及声明的依赖。','僅比較已登記模組及宣告的相依項目。'},
+    ['No changes since the baseline.']={'与基准相比暂无变化。','與基準相比暫無變化。'},
+    ['Check registration in Diagnostics.']={'请在依赖诊断中核对登记信息。','請在相依診斷中核對登記資訊。'},
+    ['Try remove']={'模拟移除','模擬移除'}, Undo={'撤销此项','復原此項'}, ['Clear plan']={'清空预演','清空預演'},
+    Planned={'计划变更','計畫變更'}, ['New blocks']={'新增受阻','新增受阻'}, ['Opt. loss']={'可选降级','選用降級'},
+    ['Newly blocked']={'新增受阻','新增受阻'}, ['Already blocked']={'原已受阻','原已受阻'},
+    ['Removal preview']={'模拟移除','模擬移除'}, ['Version preview']={'模拟改版','模擬改版'},
+    ['Optional loss']={'可选功能降级','選用功能降級'}, ['Optional restored']={'可选功能恢复','選用功能恢復'},
+    Restored={'恢复可用','恢復可用'}, ['In range']={'符合版本要求','符合版本要求'},
+    Unchanged={'未见变化','未見變化'}, Change={'变化','變化'},
+    ['Dependency chain']={'依赖链','相依鏈'}, ['Previous cause']={'原受阻原因','原受阻原因'},
+    ['Check first']={'优先检查','優先檢查'},
+    ['Enter a target version, e.g. 2.1.0.']={'按 Enter 输入目标版本，例如 2.1.0。','按 Enter 輸入目標版本，例如 2.1.0。'},
+    ['Ctrl-X previews removal.']={'按 Ctrl-X 模拟移除。','按 Ctrl-X 模擬移除。'},
+    ['Uses current declarations only. No files are changed.']={'仅按当前声明推演，不会修改文件。','僅按目前宣告推演，不會修改檔案。'},
+    ['Select a mod to preview a version change or removal.']={'选择模组，预演更新或移除的影响。','選擇模組，預演更新或移除的影響。'},
+    ['Game only']={'仅游戏内','僅遊戲內'},
+    ['SDK only']={'仅离线','僅離線'},
+    ['Blocked by AW']={'AW 已阻止启用','AW 已阻止啟用'},
+    ['Observed in game']={'当前已观测到','目前已觀測到'},
+    ['Needs verification']={'可能冲突，需验证','可能衝突，需驗證'},
+    ['For reference']={'仅供参考','僅供參考'},
+    ['Insufficient evidence']={'证据不足','證據不足'},
+    ['Same-package override']={'同包入口覆盖','同套件入口覆寫'},
+    ['Selected scope']={'当前生效范围','目前生效範圍'},
+    ['Install the required mod and check its AW registration.']={'安装缺少的前置，并核对其 AW 登记。','安裝缺少的前置，並核對其 AW 登記。'},
+    ['Compare the installed version with the required range.']={'对照版本要求，检查已安装的前置版本。','對照版本要求，檢查已安裝的前置版本。'},
+    ['Ask the authors to check the dependency chain.']={'请作者检查依赖链，解除循环依赖。','請作者檢查相依關係，解除循環相依。'},
+    ['Check the declarations. Test one choice per test world.']={'核对冲突声明，在独立测试世界中分别启用。','核對衝突宣告，在獨立測試世界中分別啟用。'},
+    ['Check the supported DF and DFHack versions.']={'核对模组支持的 DF 和 DFHack 版本。','核對模組支援的 DF 和 DFHack 版本。'},
+    ['Check whether you use this optional mod feature.']={'检查自己是否使用这项可选功能。','檢查是否使用這項選用功能。'},
+    ['Check which package supplies this command in Discovery.']={'查看脚本来源，核对实际生效的命令来自哪个包。','檢視指令碼來源，核對實際生效的指令來自哪個套件。'},
+    ['Check whether this mod uses a world-specific command.']={'核对模组是否为当前世界提供了专用命令。','核對模組是否為目前世界提供了專用指令。'},
+    ['Check which mod registers the required AW ID.']={'确认哪个模组登记了所需的 AW 标识。','確認哪個模組登記了所需的 AW 識別碼。'},
+    ['Ask both authors if the shared callback key is intended.']={'请双方作者确认是否有意共用回调键。','請雙方作者確認是否有意共用回呼鍵。'},
+    ['Scan coverage']={'检查范围','檢查範圍'},
+    ['AW declarations']={'AW 登记项','AW 登記項'},
+    ['Current inventory']={'当前游戏清单','目前遊戲清單'},
+    ['Offline sample']={'离线样本','離線樣本'},
+    ['Missing dependency']={'缺少前置','缺少前置'},
+    ['Version mismatch']={'前置版本不符','前置版本不符'},
+    ['Dependency blocked']={'前置受阻','前置受阻'},
+    ['Optional version']={'可选前置版本不符','選用前置版本不符'},
+    ['Optional mod blocked']={'可选前置受阻','選用前置受阻'},
+    ['Declared conflict']={'已声明的冲突','已宣告的衝突'},
+    ['Exclusive resource']={'资源独占冲突','資源獨佔衝突'},
+    ['Dependency cycle']={'循环依赖','循環相依'},
+    ['Invalid declaration']={'登记信息无效','登記資訊無效'},
+    ['Mod unavailable']={'模组不可用','模組不可用'},
+    ['Host version mismatch']={'宿主版本不符','宿主版本不符'},
+    ['Host version unknown']={'宿主版本未知','宿主版本未知'},
+    ['Duplicate ID']={'标识重复','識別碼重複'},
+    ['Unmatched source']={'来源不符','來源不符'},
+    ['Build mismatch']={'构建号不符','組建編號不符'},
+    ['Source changed']={'来源变化','來源變更'},
+    ['Unresolved command']={'入口未确定','入口未確認'},
+    ['Command shadowed']={'命令被遮蔽','指令被遮蔽'},
+    ['Hotkey overlap']={'按键可能重叠','按鍵可能重疊'},
+    ['Missing AW provider']={'缺少 AW 前置','缺少 AW 前置'},
+    ['Duplicate RAW']={'RAW 定义重复','RAW 定義重複'},
+    ['Shared callback key']={'同名状态回调','同名狀態回呼'},
+    ['Shortcut in source']={'源码中的按键重叠','原始碼的按鍵重疊'},
+    ['Build numbers match']={'构建号相符','組建編號相符'},
+    ['Build not confirmed']={'版本待核实','版本待確認'},
+    ['Package not found']={'未找到对应包','未找到對應模組包'},
+    ['Package ID ambiguous']={'无法确定对应包','無法確認對應模組包'},
+    ['Different build']={'样本版本不符','樣本版本不符'},
+    ['Report loaded']={'已读取离线报告','已讀取離線報告'},
+    ['Invalid report']={'离线报告无效','離線報告無效'},
+    ['Report unreadable']={'无法读取报告','無法讀取報告'},
+    ['No report']={'未放入离线报告','未放入離線報告'},
+    ['Check the save and disk builds before changing packages.']={'先核对存档与磁盘版本，再决定是否更换模组。','先核對存檔與磁碟版本，再決定是否更換模組。'},
+    ['Ask the authors to use distinct callback keys.']={'请作者分别给回调键加上自己的模组标识。','請作者分別給回呼鍵加上自己的模組識別碼。'},
+    ['Compare the in-game keys before changing a shortcut.']={'请先在游戏内核实按键和适用界面。','請先在遊戲內核實按鍵和適用介面。'},
+    ['Check world activation and compare these definitions.']={'核对本世界启用的包，并对比两处定义。','核對本世界啟用的模組包，並比對兩處定義。'},
+    ['Open dependency diagnostics for the affected AW ID.']={'查看相关模组的依赖诊断。','查看相關模組的相依診斷。'},
+    ['Rescan the installed builds before acting on this sample.']={'请用当前安装版本重新生成报告。','請用目前安裝版本重新產生報告。'},
+    ['Same text. Check whether sharing was intended.']={'定义文本一致，请核实是否有意共用。','定義文字一致，請核實是否有意共用。'},
+    ['Same definition text']={'定义文本相同','定義文字相同'},
+    ['Different definition text']={'定义文本不同','定義文字不同'},
+    ['Definition text unknown']={'定义内容待核实','定義內容待確認'},
+    ['Shared focus']={'共同界面','共同介面'},
+    ['Sample / disk']={'样本与磁盘版本','樣本與磁碟版本'},
+    ['Source line']={'文件位置','檔案位置'},
+    ['Offline evidence cannot prove a live conflict.']={'离线结果仅供核对，仍需在游戏内验证。','離線結果僅供核對，仍需在遊戲內驗證。'},
+    ['Commands']={'涉及的命令','涉及的指令'},
+    ['Resolved by']={'实际来源','實際來源'},
+    ['Packages in sample']={'样本包数','樣本包數'},
+    ['Incomplete sample']={'离线样本不完整','離線樣本不完整'},
+    ['ID not in sample']={'样本中没有此包','樣本中沒有此包'},
+    ['Optional SDK report. Live checks work without it.']={'离线报告可选，不影响游戏内检查。','離線報告可選，不影響遊戲內檢查。'},
+    ['SDK export']={'SDK 导出','SDK 匯出'},
+    ['Report file']={'报告位置','報告位置'},
+    ['Verify the actual features in game.']={'请在游戏内核实实际功能。','請在遊戲內核實實際功能。'},
+    ['Result limit reached. Filter by package ID.']={'已达结果上限，请按包标识查询。','已達結果上限，請按模組包識別碼查詢。'},
+    ['World and disk builds differ']={'世界与磁盘版本不同','世界與磁碟版本不同'},
+    Inspect={'查同名包','查同名包'},
+    ['Hotkey check incomplete']={'快捷键检查不完整','快速鍵檢查不完整'},
+    ['Possible hotkey overlap']={'快捷键可能重叠','快速鍵可能重疊'},
+    ['Check both actions on this screen. Rebind one if needed.']={'在对应界面核对两个操作，必要时改绑其中一个。','在對應介面核對兩個操作，必要時改綁其中一個。'},
+    ['Wait for loading to finish, then press Ctrl-R to recheck.']={'加载完成后按 Ctrl-R 复查。','載入完成後按 Ctrl-R 複查。'},
+    ['Open dependency diagnostics for the blocked AW ID.']={'请查看受阻模组的依赖诊断。','請查看受阻模組的相依診斷。'},
+    ['DF package']={'模组包','模組包'}, ['World active']={'当前世界已启用','目前世界已啟用'},
+    ['No world loaded']={'尚未载入世界','尚未載入世界'},
+    ['Outside world list']={'未列入当前世界','未列入目前世界'},
+    ['AW declaration']={'已关联声明','已關聯宣告'}, ['No AW declaration']={'未登记','未登記'},
+    ['No script mount']={'无挂载脚本','無掛載指令碼'}, ['ID only']={'仅名称相同','僅名稱相同'},
+    ['Incomplete inventory']={'清单不完整','清單不完整'},
+    ['Selected ahead of another package']={'此入口优先于其他包','此入口優先於其他包'},
+    ['Command resolves elsewhere']={'入口被遮蔽','入口被遮蔽'},
+    ['Override within this package']={'包内同名覆盖','包內同名覆蓋'},
+    ['Command source unknown']={'入口来源未知','入口來源未知'},
+    ['Source changed during scan']={'扫描期间来源变化','掃描期間來源變更'},
+    ['Multiple packages share this ID']={'包标识重复','模組包識別碼重複'},
+    ['Same AW ID, source not matched']={'同名声明来源未匹配','同名宣告來源未比對成功'},
+    ['Same-ID client, ownership unknown']={'同名客户端归属未知','同名用戶端歸屬未知'},
+    ['Blocked AW declaration']={'声明受阻','宣告受阻'},
+    ['Required AW provider missing']={'缺少必需的 AW 前置','缺少必要的 AW 前置'},
+    ['Check script search order and use distinct command names.']={'请核对脚本搜索顺序，作者可改用独立命令名。','請核對指令碼搜尋順序，作者可改用獨立指令名稱。'},
+    ['Check the installed versions and registration source.']={'请核对安装版本和登记来源。','請核對安裝版本與登記來源。'},
+    ['A package ID alone cannot satisfy an AW dependency.']={'仅同名的包不能满足 AW 前置要求。','僅同名的模組包無法滿足 AW 前置需求。'},
+    ['No observed entry conflict.']={'未观察到入口冲突。','未觀察到入口衝突。'},
+    ['No mounted entries to compare.']={'暂无可对比的入口。','暫無可比對的入口。'},
+    ['Runtime compatibility unknown.']={'运行兼容性尚未验证。','執行相容性尚未驗證。'},
+    Command={'入口','入口'}, Declared={'已登记','已登記'},
     Home={'首页','首頁'}, Close={'关闭','關閉'}, Check={'诊断','診斷'}, Refresh={'刷新','重新整理'},
     Settings={'设置','設定'}, Diagnose={'诊断','診斷'}, ['View mod']={'查看模组','查看模組'},
     Unread={'未读','未讀'}, ['Show all']={'全部','全部'}, ['Mark read']={'已读','已讀'},
@@ -130,7 +302,7 @@ function Key:onRenderBody(dc)
     label(m,dc,#key+2,0,self.label,over and COLOR_YELLOW or COLOR_WHITE,w-#key-2,bg)
 end
 
-local actions={'action','refresh','diagnose','reset','reset_all','restore_key','disable_key',
+local actions={'action','impact_remove','impact_undo','impact_clear','plans_open','watch_dismiss','watch_forget','repair_open','refresh','diagnose','impact_open','reset','reset_all','restore_key','disable_key',
     'panel_prev','panel_next','panel_group','panel_reset','pack_priority','pack_filter','pack_preview',
     'pack_defaults','unread','read','category','mute','skills','personality','needs','nearby','memory',
     'debug_mode','debug_trace','debug_live','debug_save'}
@@ -171,7 +343,11 @@ local function render_list(list,dc)
         local bg=band and art.drawBand(dc,band,0,y,w) or paper(m)
         text(dc,2,y,tostring(item.label or item.title):gsub('%c',' '),active and COLOR_YELLOW or COLOR_WHITE,w-3,bg)
         local state=states[item.state]
-        if m.pages[m.page].id=='mods' and item.report and state then
+        if item.target~=nil and item.impact then text(dc,0,y,'*',COLOR_YELLOW,1,bg) end
+        if item.repair or item.watch or item.impact or item.unavailable or item.discovery
+                or m.pages[m.page].id=='plans' or m.pages[m.page].id=='conflicts' then
+            label(m,dc,2,y+2,item.sub,state and state[2] or COLOR_GREY,w-3)
+        elseif m.pages[m.page].id=='mods' and item.report and state then
             label(m,dc,2,y+2,state[1],state[2],8)
             text(dc,12,y+2,item.report.version or '?',COLOR_GREY,w-12,paper(m))
         else
@@ -233,6 +409,26 @@ end
 local function renderer(m)
     local item,page=m.item,m.pages[m.page].id
     if not item then return end
+    -- Large inventories use the existing scrollable text fallback. Avoid
+    -- constructing two rows of texture tokens for every file in a big pack.
+    if page=='plans' and #item.detail<=4096 then
+        return reqscript('internal/anvilweave/plans-view').draw
+    end
+    if page=='repair' and #item.detail<=4096 then
+        return reqscript('internal/anvilweave/repair-view').draw
+    end
+    if page=='watch' and #item.detail<=4096 then
+        return reqscript('internal/anvilweave/watch-view').draw
+    end
+    if page=='impact' and #item.detail<=4096 then
+        return reqscript('internal/anvilweave/impact-view').draw
+    end
+    if page=='conflicts' and #item.detail<=4096 then
+        return reqscript('internal/anvilweave/conflict-center').draw
+    end
+    if page=='discovery' and item.discovery and #item.detail<=4096 then
+        return reqscript('internal/anvilweave/discovery').draw
+    end
     if page=='mods' and item.report then return mod_lines end
     if page=='settings' and item.field then return setting_lines end
     if page=='features' and item.feature then return feature_lines end
@@ -328,14 +524,34 @@ end
 function updatePage(m,heading,items)
     local v,page=m.subviews,m.pages[m.page]
     local mods=page.id=='mods'
-    local height=mods and 4 or 3
+    local height=(mods or page.id=='impact' or page.id=='watch' or page.id=='repair' or page.id=='plans') and 4 or 3
     if v.list.row_height~=height then
         v.list.row_height=height
         v.list:updateLayout()
     end
-    m.subtitle,m.counts=heading,nil
+    m.subtitle,m.counts,m.preview_counts=heading,nil,nil
     if m.query and m.query~='' then return end
-    if mods then
+    if page.id=='plans' and items[1] then
+        local r=items[1].plans
+        if r then
+            m.counts={#r.plans,r.blocked,r.omitted}
+            m.preview_counts='plans'
+        end
+    elseif page.id=='repair' and items[1] then
+        local r=items[1].repair
+        m.counts={#r.items,r.blocked,r.warnings}
+        m.preview_counts='repair'
+    elseif page.id=='watch' and items[1] then
+        local r=items[1].watch
+        m.counts={#r.mods+#r.host,r.counts.blocked,r.counts.lost}
+        m.preview_counts='watch'
+    elseif page.id=='impact' and items[1] then
+        local s=items[1].summary
+        if s then
+            m.counts={s.planned,s.blocked,s.lost}
+            m.preview_counts=true
+        end
+    elseif mods then
         -- As on the home screen, count clients only. AW itself remains
         -- selectable so its version and dependencies can still be inspected.
         local registered,blocked,warnings=0,0,0
@@ -354,6 +570,10 @@ function updatePage(m,heading,items)
 end
 
 local counters={'registered','blocked','warnings'}
+local repair_labels={'Issues','blocked','warnings'}
+local plan_labels={'Shown','blocked','Unlisted'}
+local watch_labels={'Changed','New blocks','Opt. loss'}
+local preview_labels={'Planned','New blocks','Opt. loss'}
 local icons={'layers','stop','warn'}
 function paint(m,dc)
     local hub,w,h=m.atlas.hub,m.frame_body.width,m.frame_body.height
@@ -363,14 +583,19 @@ function paint(m,dc)
     art.drawRule(dc,hub.rail[1][1],30,6,30,bar-1)
     if m.subviews.message.visible then return end
     if m.counts then
+        local names=m.preview_counts=='plans' and plan_labels or m.preview_counts=='watch' and watch_labels or m.preview_counts=='repair' and repair_labels
+            or m.preview_counts and preview_labels or counters
         for i,n in ipairs(m.counts) do
             local x=(i-1)*w//3+1
             local icon=i>1 and n==0 and 'quiet_'..icons[i] or icons[i]
             art.drawSprite(dc,x,3,hub[icon])
-            label(m,dc,x+4,3,counters[i],COLOR_WHITE,10)
+            label(m,dc,x+4,3,names[i],COLOR_WHITE,10)
             local color=i==1 and COLOR_WHITE or n==0 and COLOR_GREY or i==2 and COLOR_LIGHTRED or COLOR_YELLOW
             text(dc,x+15,3,tostring(n),color,5,paper(m))
         end
+    elseif (m.pages[m.page].id=='impact' and not m.impact_plan or m.pages[m.page].id=='plans')
+            and (not m.query or m.query=='') and m.item then
+        label(m,dc,1,3,m.subtitle,COLOR_GREY,w-2)
     elseif m.subtitle then
         text(dc,1,3,m.subtitle,COLOR_GREY,w-2,paper(m))
     else

@@ -197,18 +197,106 @@ local function compare(report,owner,key,row)
     for _,c in ipairs(row.checks) do
         if c.kind=='plugin' then
             compare_plugin(report,owner,key,c.name,c.expected)
-        elseif c.kind=='dfhack' or c.kind=='profile' then
+        elseif c.code~='host_unknown' and c.code~='component_unavailable' then
             local before
             if c.kind=='profile' then
-                before=hosts.accepts(c.profile,report.host,previous)
-            else
+                -- Test the previous release pair against today's profiles.
+                -- Pairing an old DFHack with today's DF gives spurious changes.
+                local prior={df=report.previous_df,df_raw=report.previous_df,platform=report.host.platform}
+                before=hosts.accepts(c.profile,prior,previous)
+            elseif c.kind=='df' then
+                before=matches('df',report.previous_df,c.expected)
+            elseif c.kind=='dfhack' then
                 before=matches('dfhack',previous,c.expected)
             end
-            if before~=c.ok then
+            if before~=nil and before~=c.ok then
                 report.changes[#report.changes+1]={owner=owner,feature=key,kind=c.kind,
                     name=c.name,expected=c.expected,before=before,after=c.ok}
             end
         end
+    end
+end
+
+-- Advice is independent of the legacy registration status. A declaration
+-- cannot demonstrate working gameplay, or that a future AW build will fix it.
+local advice={
+    declared_match='Declared checks match. Test the mod in a fortress.',
+    fallback='Optional functionality is unavailable. Check the fallback in a fortress.',
+    check_aw='Check for an AW release verified for this host or use a listed host.',
+    check_mod='Check the mod release and its declared requirements with the author.',
+    dependencies='Check required mods with anvilweave diagnostics %s.',
+    conflict='Resolve conflicting declarations with anvilweave diagnostics %s.',
+    plugin='Verify required native plugins with anvilweave plugins %s.',
+    component='Check the AW component package and its supported hosts.',
+    lifecycle='Check the session state with anvilweave lifecycle %s.',
+    unverified='Insufficient host or mod evidence. Verify the requirements before relying on this mod.',
+}
+local registry_actions={
+    missing='dependencies',version='dependencies',blocked='dependencies',
+    duplicate_id='conflict',exclusive='conflict',conflict='conflict',cycle='conflict',
+    invalid_declaration='check_mod',unavailable='unverified',
+    optional_version='fallback',optional_blocked='fallback',
+}
+local function recommend(report,registry,sources,plugins)
+    local pending={}
+    for _,row in ipairs(report.mods) do pending[row.id]={} end
+    local _,issues=registry.findings(report.scope)
+    for _,issue in ipairs(issues) do
+        local action=registry_actions[issue.code]
+        if action then
+            for _,owner in ipairs(issue.affected) do
+                if pending[owner] then pending[owner][action]=true end
+            end
+        end
+    end
+    local lifecycle=reqscript('internal/anvilweave/lifecycle')
+    for _,r in ipairs(reqscript('internal/anvilweave/runtime').lifecycle_report(report.scope).mods) do
+        if pending[r.id] and (lifecycle.warning(r) or r.status=='stopped') then
+            pending[r.id].lifecycle=true
+        end
+    end
+    -- An audit already has a batched native inventory. A normal query must
+    -- not initiate extra plugin scans or infer success from a missing scan.
+    for _,p in ipairs(plugins or {}) do
+        if pending[p.owner] and not p.ok then
+            pending[p.owner][p.optional and 'fallback' or 'plugin']=true
+        end
+    end
+    local h=report.host
+    local coherent=h.platform and h.df and exact_hack(h.dfhack) and h.dfhack:match('^(%d+%.%d+)%-')==h.df
+    local standard=coherent and hosts.accepts('fortress-lua',h,h.dfhack)
+    for i,row in ipairs(report.mods) do
+        local flags=pending[row.id]
+        if not plugins then
+            for _,p in pairs(sources[i].plugins or {}) do
+                if not p.optional then flags.plugin=true
+                elseif p.dfhack and h.dfhack and p.dfhack~=h.dfhack then flags.fallback=true end
+            end
+        end
+        for _,check in ipairs(row.checks) do
+            if not check.ok then
+                if check.code=='component_unavailable' then flags.component=true
+                elseif check.code=='host_unknown' or (check.kind=='dfhack' and not exact_hack(h.dfhack)) then
+                    flags.unverified=true
+                elseif check.kind=='profile' then flags[coherent and 'check_aw' or 'unverified']=true
+                else flags.check_mod=true end
+            end
+        end
+        local degraded=flags.fallback or row.status=='degraded'
+        flags.fallback=nil
+        local actions=sorted(flags)
+        if #actions==0 then
+            local spec=sources[i].spec
+            if not row.ok or not coherent or not spec or (not spec.profile and not standard) then
+                actions[1]='unverified'
+            elseif degraded then actions[1]='fallback'
+            elseif spec.profile or spec.df or spec.dfhack then actions[1]='declared_match'
+            else actions[1]='unverified' end
+        end
+        row.action=#actions>1 and 'multiple' or actions[1]
+        local messages={}
+        for _,action in ipairs(actions) do messages[#messages+1]=advice[action]:format(row.id) end
+        row.advice=table.concat(messages,' ')
     end
 end
 
@@ -217,11 +305,13 @@ function snapshot(scope,previous,extra)
     assert(previous==nil or exact_hack(previous),'expected an exact previous DFHack version')
     local registry=reqscript('internal/anvilweave/registry')
     local h=host()
-    local report={scope=scope,host=h,previous_dfhack=previous,mods={},changes={},
+    local report={scope=scope,host=h,previous_dfhack=previous,previous_df=previous and previous:match('^(%d+%.%d+)%-'),
+        mods={},changes={},
         ready=0,undeclared=0,degraded=0,blocked=0,unavailable=0}
     local requests,targets={},{}
     for _,check in ipairs(extra or {}) do requests[#requests+1]=check end
-    for _,source in ipairs(registry.compat_targets(scope)) do
+    local sources=registry.compat_targets(scope)
+    for _,source in ipairs(sources) do
         local spec=source.spec
         local row=version_checks(spec or {},h)
         row.id,row.version,row.features=source.id,source.version,{}
@@ -256,6 +346,7 @@ function snapshot(scope,previous,extra)
         end
         report[row.status]=report[row.status]+1
     end
+    recommend(report,registry,sources,extra and audit_checks)
     return report,audit_checks
 end
 local function heading(r)
@@ -273,7 +364,8 @@ function content(r)
     end
     if #r.mods==0 then lines[#lines+1]='No registration for '..(r.scope or 'any mod') end
     if r.previous_dfhack then
-        lines[#lines+1]=r.host.dfhack and ('DFHack constraint matches changed since %s  %d'):format(
+        lines[#lines+1]='Comparison assumes DF '..r.previous_df..' on this platform with current AW policies.'
+        lines[#lines+1]=r.host.dfhack and ('Host constraint matches changed since %s  %d'):format(
             r.previous_dfhack,#r.changes) or 'Current DFHack version unknown. Cannot compare.'
         for _,change in ipairs(r.changes) do
             lines[#lines+1]=('[%s] %s%s  %s  %s'):format(change.after and 'NOW MATCHES' or 'NO LONGER MATCHES',
@@ -290,6 +382,7 @@ function content(r)
     end
     for _,m in ipairs(r.mods) do
         local list={('[%s] %s  %s'):format(m.status:upper(),m.id,m.version or '?')}
+        list[#list+1]=m.advice
         if m.status=='undeclared' then list[#list+1]='No host requirements declared.' end
         if m.reason then list[#list+1]=m.reason end
         detail(list,m)

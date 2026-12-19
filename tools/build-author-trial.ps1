@@ -1,5 +1,5 @@
 #Requires -Version 7.3
-# Assemble only the two reviewed packages, public instructions and sample provider.
+# Assemble reviewed packages, public instructions, sample provider and offline reader.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$CandidateDirectory,
@@ -9,8 +9,8 @@ $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent $PSScriptRoot
 . (Join-Path $repo 'sdk/Archive.ps1')
 $pins=@{
-    'anvilweave-1.54.4.zip'='220d0b8f845c77a0edf51f041f8d7428122a784f68865ba8b651840eb6e55b3f'
-    'anvilweave-sdk-0.6.13.zip'='86f194e0776bf2509192cda3eb19985d7a4011e12f13c600aa5403ac93b39b24'
+    'anvilweave-1.54.15.zip'='7db6d4a44672bd1e22720b77955536d6df90190a0d8e2067de9158e01be4f897'
+    'anvilweave-sdk-0.6.31.zip'='1f21234bd83b95a7148935b9a340992169fdbb0125290c3d51adbc939f7c14df'
 }
 $out=(New-Item -ItemType Directory -Path $OutputDirectory).FullName
 $stage=(New-Item -ItemType Directory -Path "$out/inputs").FullName
@@ -28,6 +28,9 @@ Copy-Item -LiteralPath "$repo/tests/fixtures/clients/$sample" -Destination "$sta
 if ((Get-FileHash -LiteralPath "$stage/providers/$sample").Hash -ne '71f165125cfadb5371d55f8a1c56f9c4acb61eb4a93e9a05680a437eca93388b') {
     throw 'Sample provider differs from the reviewed ZIP'
 }
+foreach ($script in 'repair-reader.lua','repair-replay.lua') {
+    Copy-Item -LiteralPath "$repo/tests/portability/independent/$script" -Destination $stage
+}
 Copy-Item -LiteralPath "$repo/AUTHOR-TRIAL.md" -Destination "$stage/README.md"
 Copy-Item -LiteralPath "$repo/LICENSE" -Destination $stage
 $form=[IO.File]::ReadAllText("$repo/.github/ISSUE_TEMPLATE/independent-integration.md")
@@ -39,4 +42,4 @@ $lines=foreach ($path in $paths) {
 }
 [IO.File]::WriteAllText("$stage/SHA256SUMS.txt",($lines -join [char]10)+[char]10)
 $package=@{Name='AW-Author-Trial';Source=$stage;Paths=$paths+@('SHA256SUMS.txt')}
-Publish-AnvilArchive $package "$out/AnvilWeave-1.54.4-author-trial.zip"
+Publish-AnvilArchive $package "$out/AnvilWeave-1.54.15-sdk-0.6.31-author-trial.zip"

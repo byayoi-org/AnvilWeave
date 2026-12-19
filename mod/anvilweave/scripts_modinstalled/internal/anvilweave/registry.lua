@@ -140,15 +140,9 @@ function clear_locale_observations()
     if cache and cache.locale then cache.locale.observed,cache.locale.seen={},{} end
 end
 
-local function resolve()
-    local host
-    if cache and pack_policy.entered_site(cache.packs.prefs) then cache=nil end
-    if cache then
-        if not cache.host then return cache end
-        host=compat.host()
-        if cache.host.df_raw==host.df_raw and cache.host.dfhack==host.dfhack
-                and cache.host.platform==host.platform then return cache end
-    end
+-- The same resolver evaluates live declarations and hypothetical versions.
+-- No cache writes, pack preferences or client callbacks belong in this pass.
+local function resolve_graph(declarations,host)
     local ids, specs, reports, owners = sorted(declarations), {}, {}, {}
     -- Keep one structured finding for a shared cause. The legacy reports
     -- still describe the effect from each participant's point of view.
@@ -294,17 +288,66 @@ local function resolve()
         end
         rows[#rows+1] = row
     end
-    local packs
-    for _,id in ipairs(ids) do
-        local spec=specs[id]
+    return {rows=rows, reports=reports, specs=specs, issues=issues, links=links,
+        mismatches=mismatches,host=host,order=order},issue
+end
+
+function update_impact(changes)
+    return reqscript('internal/anvilweave/impact').snapshot(changes,declarations,resolve_graph)
+end
+
+-- A single host snapshot for all alternatives. Never activate candidate specs.
+function repair_advice(candidates,previous)
+    local impact=reqscript('internal/anvilweave/impact')
+    local graph=resolve_graph(declarations)
+    return reqscript('internal/anvilweave/repair').build(graph,candidates,previous,function(id,version)
+        return impact.effects(id,version,declarations,resolve_graph,graph)
+    end)
+end
+
+-- Every trial starts from the same unmodified declarations and host.
+function repair_plans(candidates,previous)
+    local impact=reqscript('internal/anvilweave/impact')
+    local graph=resolve_graph(declarations)
+    return reqscript('internal/anvilweave/repair-plans').build(graph,candidates,previous,function(changes)
+        return impact.project(changes,declarations,resolve_graph,graph)
+    end)
+end
+
+local function resolve()
+    local host
+    if cache and pack_policy.entered_site(cache.packs.prefs) then cache=nil end
+    if cache then
+        if not cache.host then return cache end
+        host=compat.host()
+        if cache.host.df_raw==host.df_raw and cache.host.dfhack==host.dfhack
+                and cache.host.platform==host.platform then return cache end
+    end
+    local state,issue=resolve_graph(declarations,host)
+    state.packs={targets={},issues={},slots={},providers={},revision={}}
+    for _,row in ipairs(state.rows) do
+        local spec=state.specs[row.id]
         if spec and (spec.resources or spec.resource_packs or spec.language_packs) then
-            packs=reqscript('internal/anvilweave/packs').build(rows,specs,issue)
+            state.packs=reqscript('internal/anvilweave/packs').build(state.rows,state.specs,issue)
             break
         end
     end
-    cache = {rows=rows, reports=reports, specs=specs, issues=issues, links=links,mismatches=mismatches,host=host,order=order,
-        packs=packs or {targets={},issues={},slots={},providers={},revision={}}}
+    cache=state
     return cache
+end
+
+-- Read-only projection for the version watch. Neither private declarations
+-- nor their origins are exposed. Reuse it until the graph or host changes.
+function watch_source()
+    local state=resolve()
+    if not state.reports[core] then return end
+    local host=state.host or compat.host()
+    local h=state.watch_host
+    if not h or h.df~=host.df or h.dfhack~=host.dfhack or h.platform~=host.platform then
+        state.watch_sample=reqscript('internal/anvilweave/watch-model').capture(state,host)
+        state.watch_host=host
+    end
+    return state.watch_sample
 end
 
 -- Private, provider-first plan. Walk through unmanaged libraries so a managed
@@ -420,6 +463,20 @@ end
 
 function diagnose()
     return copy(resolve().rows)
+end
+
+-- Only unique, valid, available declarations participate in a preview.
+-- A provider blocked by its dependencies still has a usable spec.
+function preview_roster()
+    local state,rows=resolve(),{}
+    for i,r in ipairs(state.rows) do
+        local reason
+        if not state.specs[r.id] then
+            reason=#r.sources>1 and 'duplicate_id' or r.version and 'unavailable' or 'invalid_declaration'
+        end
+        rows[i]={id=r.id,version=r.version,ok=r.ok,warning=#r.warnings>0,reason=reason}
+    end
+    return rows
 end
 
 -- Mirror the dashboard's blocked count without copying the graph or

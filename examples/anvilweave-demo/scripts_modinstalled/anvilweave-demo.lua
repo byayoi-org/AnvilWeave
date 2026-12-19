@@ -158,8 +158,8 @@ local function talkSettings(m)
 end
 
 aw.register(ID, {
-    version='1.54.4',
-    requires={anvilweave='^1.54.4'},
+    version='1.54.15',
+    requires={anvilweave='^1.54.15'},
     resources={
         images={badge={path='art/03.png',tile_width=17,tile_height=17,tiles=4,fallback='03'}},
         sounds={notice={path='sounds/chime.wav',bus='ui',volume=0.45,cooldown=350}},

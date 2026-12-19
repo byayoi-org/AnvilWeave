@@ -326,7 +326,7 @@ end, {layer=20})
 ## 升级验收
 
 1. 保留已发行的模组 ZIP 和 SHA-256，在测试副本中只更换 AW 与匹配的 DFHack。先在标题运行 `anvilweave doctor`。
-2. 运行 `anvilweave compat my_mod 53.17-r1`，按实际旧版本替换最后一个参数。该命令按当前清单比较同一系统及 DF 构建下的两个 DFHack 版本。
+2. 运行 `anvilweave compat my_mod 53.17-r1`，按实际旧版本替换最后一个参数。该命令在当前平台和支持清单下按旧 DFHack 前缀推算原 DF 版本，同时比较 DF 和 DFHack 声明。详见[自动诊断](UPDATE.md)。
 3. 进入测试要塞，运行 `anvilweave lifecycle my_mod`，再用 `anvilweave ui debug my_mod` 检查记录。验证缺少可选插件时的备用功能、暂停和重新加载。
 4. 若仅 AW 托管的版本未验证，更新 AW 后重新测试。若依然有独立检查失败，保留限制并将版本、错误和复现步骤交给对应作者。测试通过前不要在主存档中尝试。
 

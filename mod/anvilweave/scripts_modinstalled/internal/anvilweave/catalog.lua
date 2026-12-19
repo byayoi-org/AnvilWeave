@@ -20,7 +20,9 @@ function pages()
         {id='world',title='World'},{id='inventory',title='Inventory'},{id='buildings',title='Buildings'},
         {id='jobs',title='Jobs'},{id='terrain',title='Terrain'},{id='farms',title='Farms'},
         {id='compat',title='Compatibility'},{id='lifecycle',title='Lifecycle'},{id='packs',title='Packs'},
-        {id='discovery',title='Discovery'}}
+        {id='discovery',title='Discovery'}, {id='conflicts',title='Conflict center'},
+        {id='impact',title='Update preview'}, {id='watch',title='Version watch'},
+        {id='repair',title='Repair advice'}, {id='plans',title='Repair plans'}}
     for _, tab in ipairs(runtime.tabs()) do result[#result+1] = tab end
     return result
 end
@@ -64,17 +66,21 @@ local function diagnostics(scope)
     local report, items = diag.snapshot(scope), {}
     if #report.issues==0 then
         local known = report.registered>0
+        -- Follow an exact package hint only on explicit submit. This never
+        -- runs package discovery from the dependency resolver itself.
+        local lookup=not known and scope and #scope<=255 and scope:match('^[%w_%.%-]+$') and scope or nil
         items[1] = {id='summary', title=known and 'Dependencies OK' or 'Mod not registered',
             sub=scope or 'Registered mods', state=known and 'READY' or nil,
-            detail=diag.summary(report), owner=scope, action=known and scope and 'View mod' or nil}
+            detail=diag.summary(report), owner=scope, package_hint=lookup,
+            action=lookup and 'Inspect' or known and scope and 'View mod' or nil}
     end
     for _, f in ipairs(report.issues) do
         local state = f.severity=='error' and 'BLOCKED' or 'WARNING'
         local path=f.pack_path or f.code:match('^resource_') and f.resource
         items[#items+1] = {id=f.id, title=f.title, sub=state..'  '..f.affected[1], state=state,
             owner=path and path:match('^([^/]+)/') or f.cause_owner or scope or f.affected[1], detail=diag.detail(f),
-            pack_issue=path,
-            action=path and 'Packs' or f.language and 'Languages' or f.hotkey and 'Hotkeys' or f.cause_owner and 'Cause' or 'View mod',
+            pack_issue=path,package_hint=f.code=='missing' and f.target or nil,
+            action=f.code=='missing' and 'Inspect' or path and 'Packs' or f.language and 'Languages' or f.hotkey and 'Hotkeys' or f.cause_owner and 'Cause' or 'View mod',
             hotkey_id=f.hotkey,translation=f.language}
     end
     for _,s in ipairs(report.shared) do
@@ -506,8 +512,13 @@ function event_items(owner)
         owner or 'All mods',#stats.pending,depth,#stats.topics),'No queued events or reported outcomes yet.'
 end
 
-function content(page, scope, unread, category, panel, query, debug_mode)
+function content(page, scope, unread, category, panel, query, debug_mode, plan)
+    if page.id=='plans' then return reqscript('internal/anvilweave/plans-view').content(plan) end
+    if page.id=='repair' then return reqscript('internal/anvilweave/repair-view').content() end
+    if page.id=='watch' then return reqscript('internal/anvilweave/watch-view').content() end
+    if page.id=='impact' then return reqscript('internal/anvilweave/impact-view').content(plan) end
     if page.id == 'mods' then return mods() end
+    if page.id=='conflicts' then return reqscript('internal/anvilweave/conflict-center').content(scope,category) end
     if page.id=='discovery' then return reqscript('internal/anvilweave/discovery').content(scope) end
     if page.id == 'diagnostics' then return diagnostics(scope) end
     if page.id == 'plugins' then return reqscript('internal/anvilweave/plugins').content(scope) end

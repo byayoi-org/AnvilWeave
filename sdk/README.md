@@ -1,4 +1,22 @@
-# AnvilWeave SDK 0.6.13
+# AnvilWeave SDK 0.6.31
+
+[联合修复 · Repair plans](PLANS.md) · 用 `aw.repairPlans()` 比较多个提供者的版本组合，旧核心先检查 `aw.REPAIR_PLANS_API == 1`。
+
+[修复建议 · Repair advice](REPAIR.md) · 用 `aw.repairAdvice()` 查找共同版本范围、冲突与可能恢复的依赖。旧核心先检查 `aw.REPAIR_API == 1`。
+
+[版本巡检 · Version watch](WATCH.md) · 用 `aw.compatibilityWatch()` 检查本要塞的实际版本与依赖状态变化。旧核心先检查 `aw.WATCH_API == 1`。
+
+[更新影响预演 · Update impact](IMPACT.md) · 用 `aw.updateImpact({orchard='3.0.0'})` 查看必需依赖链、可选功能变化和可能恢复的模组。旧版 AW 先检查 `aw.IMPACT_API == 1`。
+
+[命令别名 · Command aliases](ALIASES.md) · `./aw.ps1 new river_cellar stock -Aliases rc,cellar-quick` 为同一个模组添加短命令。主入口、登记 ID 和要塞数据保持不变。
+
+[升级自动诊断 · Update diagnosis](UPDATE.md) 介绍如何用 `anvilweave compat` 查阻塞原因，并通过 `diagnose-update.ps1` 验证是否只升级 AW 就能继续使用原包。
+
+**验证一个要塞设置** · 用 [new-upgrade-probe.ps1](new-upgrade-probe.ps1) 生成独立检查脚本，按[升级指南](UPGRADE.md)检查旧数据、新版重启和旧版回读。检查脚本保存在模组 ZIP 外。
+
+**验证旧包能否继续运行** · 先用 [原包联测](CLIENT-TEST.md) 检查注册顺序、依赖和切档，再按[跨版本回放指南](UPGRADE.md)用同一份 ZIP 验证两个版本。独立 SDK 已含全部测试脚本，另备解压后的核心和 Lua 5.3 即可离线运行。
+
+**Testing a frozen release** · Start with the [client checks](CLIENT-TEST.md#english), then [replay saved values](UPGRADE.md#english) in another process. Only the SDK, your ZIPs, the extracted cores and Lua 5.3 are needed.
 
 运行 `./aw.ps1 audit ./my-mod` 可检查模组直接使用的宿主接口。现在也能识别 `pcall(require, 'plugins.eventful')` 和 `xpcall(require, debug.traceback, 'gui.widgets')` 等写法。动态拼接的模块名、加载器别名和匿名错误处理函数仍需人工复核。详见[兼容性指南](COMPATIBILITY.md)。
 
@@ -38,6 +56,14 @@ SDK、示例和生成项目中的 AW 模板代码采用 [CC BY-NC-SA 4.0](LICENS
 [核对已选入口与独立适配器实验](SCRIPT-INFO.md)从 AW 1.48 起提供。SDK 的 `lab/` 包含两个无需 AW 的脚本包与一个独立兼容模组。检查 `aw.SCRIPT_INFO_API == 1` 后可用 `aw.scriptInfo(id,entry)` 读取已选脚本的摘要。
 
 [AWX2 多货物与批量交付](CARGO.md)从 AW 1.47 起提供。检查 `aw.CARGO_API == 1` 后用 `m:cargoCapabilities()` 查询本要塞实际支持范围。SDK 中的 `cargo-stock` 示例可离线列出各类货物的库存和可出口数量，`relay-cargo` 演示两套独立测试安装的整批交付。AWX1 与旧存档仍走原有单件接口。
+
+[更新前后对比](COMPARE-CONFLICTS.md) 使用 `anvilweave review-export` 导出的两份快照，可查询未登记的模组包、入口和快捷键变化。
+
+[冲突中心](CONFLICTS.md) 可在游戏内核对多种来源，`aw.CONFLICTS_API == 1` 时可调用 `aw.conflicts()`。可选的 [SDK 报告](CENTER-REPORT.md) 由 `PackageReview.ps1 -GameReport` 生成。
+
+[RAW 同名定义](RAW-REVIEW.md)、[状态回调和按键重叠](BINDING-REVIEW.md)可用 `./PackageReview.ps1 -Path @('../mods/a','../mods/b') -Summary` 查看中文核对建议。运行时 `aw.discovery().shortcuts` 仅报告可归属的命令候选及重叠提示。
+
+用 [PackageReview.ps1](PACKAGE-REVIEW.md) 对照多个本地模组目录，再用 `anvilweave conflicts` 核验游戏实际选择。新核心的 [只读发现报告](DISCOVERY.md) 增加 `analysis_api == 1`、同名候选和逐包判断依据，无需替其他模组登记。
 
 [模组发现与脚本冲突排查](DISCOVERY.md)从 AW 1.46 起可用。按需对照 DF 包、脚本搜索路径和 AW 注册来源。
 
@@ -135,7 +161,7 @@ m:log(('Food: %d servings in %d stacks.'):format(servings, stacks))
 
 1. 在使用 Lua Language Server（LuaLS）的编辑器中打开**生成的项目目录**，例如 `river-cellar/`。打开入口脚本，找到 `Your mod starts here`。
 2. 在该行下方输入 `m:` 查看客户端方法。输入 `m:sl` 可缩小候选范围。输入 `m:slider(` 查看参数，输入 `m:on('` 查看事件名。核心函数用 `aw.`。LuaLS 只负责编辑提示，游戏运行时仍需要 AW。
-3. SDK 的声明覆盖 AW 1.54.0 的 57 个核心函数和 274 个客户端方法。提示列表包含较新接口。采用比模板要求更新的功能时，请同步提高 `requires` 中的版本下限并更新项目说明。编辑器声明不会改变游戏加载的版本。
+3. 编辑器声明与配套核心的 API 1 一起验证。旧核心可能没有提示列表中的新接口，使用前先检查对应的能力标记。采用比模板要求更新的功能时，请同步提高 `requires` 中的版本下限并更新项目说明。编辑器声明不会改变游戏加载的版本。
 
 ```powershell
 ./aw.ps1 templates
@@ -175,7 +201,7 @@ On AW 1.54+, check `cap.batch_planning == true` before using `m:planExpeditions(
 
 Run `./aw.ps1 templates` to list nine starters with their minimum AW version and sample command. The new `notices` starter sends bilingual population reports (AW 1.18+), `panel` builds a stock dashboard (1.19+) and `debug` watches the daily population (1.20+). The `compat` starter (1.28+) checks the managed fortress profile and a Lua function. On AW 1.28 and 1.29 it uses the original DFHack range. Run `map-reader status` and `anvilweave compat map_reader` to see the chosen path and all checks. The `lifecycle` starter (1.29+) starts a pause counter on each fortress load. See `anvilweave lifecycle pause_counter` and `anvilweave ui debug pause_counter`. The `portable` starter (1.30+) uses the managed fortress Lua profile. Run `./aw.ps1 audit ./fortress-pulse` to review direct host dependencies. See [migration and verification](COMPATIBILITY.md). All target the 1.x API.
 
-Open the generated project folder in a LuaLS editor. Try `aw.`, `m:sl`, `m:slider(` and `m:on('`. The declarations cover AW 1.54.0. Check your minimum dependency when adopting a newer method. Use `./aw.ps1 editor river_cellar` to add missing editor files to an existing SDK project. Existing files are preserved. Merge `.anvilweave` into your own `workspace.library` if needed. The generator accepts `-Version 0.2.0 -Build 1001` and `-NoEditor`. Packaging excludes `.luarc.json` and `.anvilweave/api.lua`.
+Open the generated project folder in a LuaLS editor. Try `aw.`, `m:sl`, `m:slider(` and `m:on('`. The declarations track the matching API 1 core. Check capability flags and your minimum dependency before using newer methods. Use `./aw.ps1 editor river_cellar` to add missing editor files to an existing SDK project. Existing files are preserved. Merge `.anvilweave` into your own `workspace.library` if needed. The generator accepts `-Version 0.2.0 -Build 1001` and `-NoEditor`. Packaging excludes `.luarc.json` and `.anvilweave/api.lua`.
 
 AW 1.48 adds [read-only entry identification and an adapter lab](SCRIPT-INFO.md). Check `aw.SCRIPT_INFO_API == 1` before calling `aw.scriptInfo(id, name)`. The optional lab contains two independent DFHack packages and a separate adapter. Never infer control or ownership from a package ID or file digest.
 

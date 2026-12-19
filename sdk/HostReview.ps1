@@ -1,3 +1,22 @@
+function Get-AnvilLuaLexer([switch]$LiteralsOnly) {
+    # Match long brackets with the same number of "=" signs. Keep literal
+    # module names for imports but never search prose for Lua identifiers.
+    $pattern = @'
+(?xs)
+(?<comment> -- \[(?<ceq>=*)\[ .*? (?:\]\k<ceq>\]|\z) | --[^\r\n]* )
+| (?<string> \[(?<eq>=*)\[ (?<body>.*?) (?:\]\k<eq>\]|\z)
+           | "(?<body> (?:\\.|[^"\\])* )"
+           | '(?<body> (?:\\.|[^'\\])* )' )
+'@
+    if (!$LiteralsOnly) {
+        $pattern += @'
+| (?<word> [a-zA-Z_][a-zA-Z0-9_]* (?: \s* \. \s* [a-zA-Z_][a-zA-Z0-9_]* )* )
+| (?<symbol> [^\s] )
+'@
+    }
+    return [regex]::new($pattern)
+}
+
 # Advisory source review only. Never import, execute or rewrite the target mod.
 function Get-AnvilHostReview([string]$Project) {
     $dir = Get-Item -LiteralPath $Project -Force
@@ -15,17 +34,7 @@ function Get-AnvilHostReview([string]$Project) {
         }
     }
     $files = @(Add-ReviewFile $dir | Sort-Object FullName)
-    # Match long brackets with the same number of "=" signs. Keep literal
-    # module names for imports but never search prose for Lua identifiers.
-    $lexer = [regex]::new(@'
-(?xs)
-(?<comment> -- \[(?<ceq>=*)\[ .*? (?:\]\k<ceq>\]|\z) | --[^\r\n]* )
-| (?<string> \[(?<eq>=*)\[ (?<body>.*?) (?:\]\k<eq>\]|\z)
-           | "(?<body> (?:\\.|[^"\\])* )"
-           | '(?<body> (?:\\.|[^'\\])* )' )
-| (?<word> [a-zA-Z_][a-zA-Z0-9_]* (?: \s* \. \s* [a-zA-Z_][a-zA-Z0-9_]* )* )
-| (?<symbol> [^\s] )
-'@)
+    $lexer = Get-AnvilLuaLexer
     # Only accept pcall(loader, literal) and xpcall(loader, namedHandler, literal).
     # Inspect lexer tokens, not source text: comments may appear between arguments.
     function Test-ProtectedImport($Tokens, [int]$At) {

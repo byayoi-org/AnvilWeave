@@ -134,6 +134,8 @@ end
     Assert-ClientFailure 'probe failed' { & $test @params -Package $orchard,$board -Trusted -Probe $probe }
     [IO.File]::WriteAllText($probe,'os.exit(0)')
     Assert-ClientFailure 'Client test failed' { & $test @params -Package $board -Trusted -Probe $probe }
+    [IO.File]::WriteAllText($probe,"print('PASS forward A-B-A'); os.exit(0)")
+    Assert-ClientFailure 'Client test failed' { & $test @params -Package $board -Trusted -Probe $probe }
     'PASS SDK client kit'
 } finally {
     $dir = Get-Item -LiteralPath $root -Force

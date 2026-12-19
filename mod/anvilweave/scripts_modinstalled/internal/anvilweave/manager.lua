@@ -37,7 +37,7 @@ function Translation:onRenderBody(dc)
 end
 
 local status_colors = {BLOCKED=COLOR_LIGHTRED, WARNING=COLOR_YELLOW, READY=COLOR_LIGHTGREEN}
-local scoped={discovery=true,packs=true,events=true,triggers=true,interactions=true,plugins=true,storage=true,notifications=true,hotkeys=true,languages=true,panels=true,debug=true,compat=true,lifecycle=true}
+local scoped={conflicts=true,discovery=true,packs=true,events=true,triggers=true,interactions=true,plugins=true,storage=true,notifications=true,hotkeys=true,languages=true,panels=true,debug=true,compat=true,lifecycle=true}
 local function clip(text, width)
     text = tostring(text):gsub('%c', ' ')
     if #text > width then return text:sub(1,width-3)..'...' end
@@ -94,6 +94,27 @@ function Manager:init()
             change=function(item,value) panelview.change(self,item,value) end},
         widgets.Divider{frame={b=4,h=1},visible=not skin},
         widgets.Label{view_id='message',frame=skin and {t=3,l=1,r=1} or {b=3,l=1,r=15}, text=' ', text_pen=COLOR_GREY},
+        hotkey{view_id='watch_dismiss',frame={b=2,l=1,w=20},key='CUSTOM_CTRL_J',
+            label='Dismiss',visible=false,on_activate=function() self:watchAction('dismiss') end},
+        hotkey{view_id='watch_forget',frame={b=2,l=22,w=17},key='CUSTOM_CTRL_D',
+            label='Forget',visible=false,on_activate=function() self:watchAction('forget') end},
+        hotkey{view_id='repair_open',frame={b=2,l=40,w=19},key='CUSTOM_CTRL_H',
+            label='Advice',visible=false,on_activate=function() self.parent_view:refresh('repair') end},
+        hotkey{view_id='impact_open',frame={b=2,l=1,w=19},key='CUSTOM_CTRL_P',
+            label='Preview',visible=false,on_activate=function()
+                if self.item then self.parent_view:refresh('impact',self.item.owner) end
+            end},
+        hotkey{view_id='plans_open',frame={b=2,l=52,w=14},key='CUSTOM_CTRL_P',
+            label='Plans',visible=false,on_activate=function()
+                local target=self.pages[self.page].id=='plans' and 'impact' or 'plans'
+                self.parent_view:refresh(target,nil,nil,self.impact_plan)
+            end},
+        hotkey{view_id='impact_remove',frame={b=2,l=1,w=19},key='CUSTOM_CTRL_X',
+            label='Try remove',visible=false,on_activate=function() self:changePlan(false) end},
+        hotkey{view_id='impact_undo',frame={b=2,l=20,w=13},key='CUSTOM_CTRL_D',
+            label='Undo',visible=false,on_activate=function() self:changePlan(nil) end},
+        hotkey{view_id='impact_clear',frame={b=2,l=33,w=19},key='CUSTOM_CTRL_J',
+            label='Clear plan',visible=false,on_activate=function() self:changePlan(nil,true) end},
         hotkey{view_id='unread',frame={b=2,l=1,w=16},key='CUSTOM_CTRL_U',
             label='Unread',visible=false,on_activate=function()
                 self.unread_only=not self.unread_only
@@ -105,6 +126,14 @@ function Manager:init()
             end},
         hotkey{view_id='category',frame={b=2,l=34,w=17},key='CUSTOM_CTRL_J',
             label='Category',visible=false,on_activate=function()
+                if self.pages[self.page].id=='conflicts' then
+                    if self.category=='offline' then self.category=nil
+                    elseif self.category=='live' then self.category='offline'
+                    else self.category='live' end
+                    self.query=nil
+                    self:selectPage(self.page)
+                    return
+                end
                 if self.category then self.category=nil
                 elseif self.item and self.item.notification then self.category=self.item.notification.category
                 else return end
@@ -355,6 +384,17 @@ function Manager:describe(item)
     local setting = item and item.setting ~= nil or false
     v.reset.visible, v.reset_all.visible, v.next_tab.visible = setting, setting and not item.option, not setting
     local page = self.pages[self.page].id
+    local monitor=page=='watch' and item and item.watch
+    v.watch_dismiss.visible=monitor and monitor.pending or false
+    v.watch_forget.visible=monitor and monitor.mode=='saved' or false
+    v.repair_open.visible=page=='diagnostics' or page=='watch'
+    local preview=page=='impact'
+    v.plans_open.visible=page=='repair' or preview or page=='plans'
+    v.plans_open:setLabel(page=='plans' and (self.impact_plan and 'Back' or 'Edit') or 'Plans')
+    v.impact_open.visible=page=='mods' and item~=nil
+    v.impact_remove.visible=preview and item~=nil and item.action~=nil and item.id~='anvilweave' and item.target~=false
+    v.impact_undo.visible=preview and item~=nil and item.target~=nil
+    v.impact_clear.visible=preview and self.impact_plan~=nil
     local pack=page=='packs' and item~=nil
     v.pack_priority.visible=pack and item.pack~=nil and item.action~=nil
     v.pack_filter.visible=pack and item.pack~=nil and self.scope~=item.pack
@@ -375,8 +415,10 @@ function Manager:describe(item)
     v.unread.visible=page=='notifications' and runtime.ready()
     v.unread:setLabel(self.unread_only and 'Show all' or 'Unread')
     v.read.visible=note and note.unread or false
-    v.category.visible=page=='notifications' and (note~=nil or self.category~=nil)
-    v.category:setLabel(self.category and 'All types' or 'Category')
+    v.category.visible=page=='conflicts' or page=='notifications' and (note~=nil or self.category~=nil)
+    if page=='conflicts' then
+        v.category:setLabel(self.category=='live' and 'SDK only' or self.category=='offline' and 'Show all' or 'Game only')
+    else v.category:setLabel(self.category and 'All types' or 'Category') end
     v.mute.visible=note~=nil
     if note then v.mute:setLabel(note.muted and 'Unmute' or 'Mute mod') end
     v.memory.visible = page=='behavior' and item~=nil and item.citizen_id~=nil
@@ -410,7 +452,67 @@ function Manager:find()
         end,function() editor.active=nil end)
 end
 
-function Manager:selectPage(index, owner, selected, key)
+function Manager:watchAction(action)
+    local item=self.item
+    if self.pages[self.page].id~='watch' or not item or not item.stamp then return end
+    local function apply()
+        if not view or view.subviews.manager~=self or self.item~=item then return end
+        local ok,why=reqscript('internal/anvilweave/compat-watch')[action](item.stamp)
+        self.query=nil
+        self:selectPage(self.page,nil,item.id)
+        if not ok then self:message('Version watch: '..why..'. Refresh and try again.',COLOR_LIGHTRED)
+        elseif action~='dismiss' then self:message('Save this fortress to keep the change.',COLOR_LIGHTGREEN) end
+    end
+    if action=='dismiss' then return apply() end
+    local forget=action=='forget'
+    local prompt=forget and 'Forget the saved baseline for this fortress?'
+        or 'Use the current versions and dependency status as the new baseline?'
+    local localized=({['zh-cn']=forget and '删除本要塞的巡检基准？' or '用当前版本与依赖状态作为新基准？',
+        ['zh-tw']=forget and '刪除本要塞的巡檢基準？' or '用目前版本與相依狀態作為新基準？'})[self.lang]
+    if localized then
+        local ok,tokens=pcall(glyphs.tokens,localized,44)
+        if ok and tokens then prompt=tokens end
+    end
+    editor.close()
+    editor.active=host_ui.dialogs().showYesNoPrompt('AnvilWeave / Version watch',prompt,COLOR_YELLOW,
+        function() editor.active=nil; apply() end,function() editor.active=nil end)
+end
+
+-- Plans belong to the current window. Build a candidate separately so failed
+-- edits cannot erase a working preview. false is a removal, nil undoes an edit.
+function Manager:changePlan(value,clear)
+    local item=self.item
+    if self.pages[self.page].id~='impact' or not (item or clear) then return end
+    local plan={}
+    if not clear then
+        for k,v in pairs(self.impact_plan or {}) do plan[k]=v end
+        if value==item.version then value=nil end
+        plan[item.id]=value
+    end
+    self:selectPage(self.page,nil,item and item.id,nil,plan)
+end
+
+function Manager:editVersion(item)
+    local prompt='Enter a target version, e.g. 2.1.0.\nPreview only. No files are changed.'
+    local localized=({['zh-cn']='输入目标版本，例如 2.1.0。\n仅用于预演，不会修改文件。',
+        ['zh-tw']='輸入目標版本，例如 2.1.0。\n僅用於預演，不會修改檔案。'})[self.lang]
+    if localized then
+        local ok,tokens=pcall(glyphs.tokens,localized,42)
+        if ok and tokens then prompt=tokens end
+    end
+    editor.close()
+    local dialog
+    dialog=host_ui.dialogs().showInputPrompt('AW / '..clip(item.id,28)..'  '..clip(item.version,14),
+        prompt,COLOR_WHITE,item.target or '',function(value)
+            if editor.active~=dialog then return end
+            editor.active=nil
+            if view~=self.parent_view or view.subviews.manager~=self or self.item~=item then return end
+            self:changePlan(value:match('^%s*(.-)%s*$'))
+        end,function() if editor.active==dialog then editor.active=nil end end,50)
+    editor.active=dialog
+end
+
+function Manager:selectPage(index, owner, selected, key, candidate)
     if index ~= self.page or owner then self.query = nil end
     if index ~= self.page then self.scope,self.unread_only,self.category=nil,false,nil end
     self.page = index
@@ -424,8 +526,22 @@ function Manager:selectPage(index, owner, selected, key)
     elseif page.id~='behavior' then
         self.scope = nil
     end
-    local ok, items, heading, empty, panel = pcall(catalog.content,page,self.scope,self.unread_only,
-        self.category,self.panel,self.query,self.debug_mode)
+    -- Ctrl-P compares the version inputs without losing the original draft.
+    if page.id~='impact' and page.id~='plans' then self.impact_plan=nil end
+    local plan=candidate or self.impact_plan
+    local ok, items, heading, empty, panel, failure = pcall(catalog.content,page,self.scope,self.unread_only,
+        self.category,self.panel,self.query,self.debug_mode,plan)
+    if candidate then
+        if not ok or failure then
+            if not ok then dfhack.printerr('[AnvilWeave UI] '..tostring(items)) end
+            local reason=failure=='invalid_version' and 'Enter a stable version, e.g. 2.1.0.'
+                or empty or 'Preview unavailable. Press Ctrl-R to refresh.'
+            self:message(reason,COLOR_LIGHTRED)
+            return
+        end
+        self.impact_plan=next(candidate) and candidate or nil
+        self.query=nil -- reveal all dependents even if the provider was found with Ctrl-F
+    end
     self.panel=panel
     if not ok then
         dfhack.printerr('[AnvilWeave UI] '..tostring(items))
@@ -530,9 +646,26 @@ function Manager:submit()
     local item, page = self.item, self.pages[self.page]
     if not item or not item.action then return end
     self:guard(function()
-        if page.id == 'mods' then
+        if page.id=='watch' then
+            if item.change then self.parent_view:refresh('diagnostics',item.owner)
+            else self:watchAction('accept') end
+        elseif page.id=='plans' then
+            self.parent_view:refresh('impact',nil,nil,item.plan.changes)
+        elseif page.id=='repair' then
+            local p=item.preview
+            if p then
+                -- Re-evaluate just this hypothesis against today's registry.
+                -- A stale target leaves an error page with a clearable plan.
+                self.parent_view:refresh('impact',nil,nil,{[p.id]=p.version})
+            else self.parent_view:refresh('diagnostics',item.owner) end
+        elseif page.id=='impact' then
+            self:editVersion(item)
+        elseif page.id == 'mods' then
             if item.action=='Diagnose' then self.parent_view:refresh('diagnostics',item.owner)
             else self:selectPage(2, item.owner) end
+        elseif page.id=='conflicts' then
+            if item.source=='aw' then self.parent_view:refresh('diagnostics',item.owner)
+            elseif item.source=='live' then self.parent_view:refresh('discovery',item.owner) end
         elseif page.id=='discovery' then
             self.parent_view:refresh('diagnostics',item.owner)
         elseif page.id=='packs' then
@@ -543,7 +676,9 @@ function Manager:submit()
         elseif page.id=='panels' then
             panelview.submit(self,item)
         elseif page.id == 'diagnostics' then
-            if item.pack_issue then
+            if item.package_hint then
+                self.parent_view:refresh('discovery',item.package_hint)
+            elseif item.pack_issue then
                 self.parent_view:refresh('packs',item.owner,item.pack_issue)
             elseif item.translation then
                 self.parent_view:refresh('languages',item.owner)
@@ -616,7 +751,7 @@ function Center:onIdle()
 end
 
 -- Rebuild the native tab strip when a provider is added, removed or renamed.
-function Center:refresh(target, owner, key)
+function Center:refresh(target, owner, key, plan)
     if not self.navigation then
         self.navigation={lang=reqscript('internal/anvilweave/center-index').preference(),
             atlas=art.resolve(),version=reqscript('anvilweave').VERSION}
@@ -640,12 +775,13 @@ function Center:refresh(target, owner, key)
     local scope = not target and old and old.scope or nil
     local keep_panel = not target and old and old.pages[old.page].id=='panels'
     local keep_debug = not target and old and old.pages[old.page].id=='debug'
+    local previous = old and old.pages[old.page].id
+    local keep_impact = not target and (previous=='impact' or previous=='plans')
     if old and (target=='diagnostics' or target=='performance' or scoped[target]) then
         old.query=nil
         old.unread_only,old.category=false,nil
         old.panel=nil
     end
-    local previous = old and old.pages[old.page].id
     local selected = not target and old and old.item and old.item.id
     if keep_debug and old.subviews.list:getSelected()==1 then selected=nil end
     target = target or previous or 'mods'
@@ -668,6 +804,11 @@ function Center:refresh(target, owner, key)
     end
     local window = self.subviews.manager
     window.scope = scope
+    if keep_impact then
+        window.impact_plan,window.query=old.impact_plan,old.query
+    elseif target=='impact' or target=='plans' then
+        window.impact_plan,window.query=plan,nil
+    end
     if replace and keep_panel then window.panel,window.query=old.panel,old.query end
     if replace and keep_debug then
         window.debug_mode,window.frozen,window.query=old.debug_mode,old.frozen,old.query

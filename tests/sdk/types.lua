@@ -49,6 +49,31 @@ if not aw.check('anvilweave','^1.47.0') then
 else
     assert(aw.CARGO_API==1,'Expected cargo API 1')
 end
+if not aw.REPAIR_PLANS_API then
+    text=text:gsub('function Core%.repairPlans%([^)]*%) end','')
+else
+    assert(aw.REPAIR_PLANS_API==1,'Expected repair plans API 1')
+end
+if not aw.REPAIR_API then
+    text=text:gsub('function Core%.repairAdvice%([^)]*%) end','')
+else
+    assert(aw.REPAIR_API==1,'Expected repair advice API 1')
+end
+if not aw.WATCH_API then
+    text=text:gsub('function Core%.compatibilityWatch%([^)]*%) end','')
+else
+    assert(aw.WATCH_API==1,'Expected compatibility watch API 1')
+end
+if not aw.IMPACT_API then
+    text=text:gsub('function Core%.updateImpact%([^)]*%) end','')
+else
+    assert(aw.IMPACT_API==1,'Expected impact API 1')
+end
+if not aw.CONFLICTS_API then
+    text=text:gsub('function Core%.conflicts%([^)]*%) end','')
+else
+    assert(aw.CONFLICTS_API==1,'Expected conflict center API 1')
+end
 if not aw.check('anvilweave','^1.46.0') then
     text=text:gsub('function Core%.discovery%([^)]*%) end','')
 else

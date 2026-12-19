@@ -34,6 +34,21 @@ try {
     & (Join-Path $PSScriptRoot 'build-sdk.ps1') -OutputDirectory $work | Out-Null
     $archive = Get-ChildItem -LiteralPath $work -File -Filter 'anvilweave-sdk-*.zip'
     [IO.Compression.ZipFile]::ExtractToDirectory($archive.FullName,$work)
+    & (Join-Path $base 'tests/sdk/package-review.ps1') -SdkRoot "$work/anvilweave-sdk"
+    & (Join-Path $base 'tests/sdk/raw-review.ps1') -SdkRoot "$work/anvilweave-sdk"
+    & (Join-Path $base 'tests/sdk/binding-review.ps1') -SdkRoot "$work/anvilweave-sdk"
+    & (Join-Path $base 'tests/sdk/summary-review.ps1') -SdkRoot "$work/anvilweave-sdk"
+    & (Join-Path $base 'tests/sdk/compare-conflicts.ps1') -SdkRoot "$work/anvilweave-sdk"
+    $aliasOptions=@{Sdk="$work/anvilweave-sdk";Core=$CoreDirectory}
+    if ($prefix.Count) { $aliasOptions.Runner=$exe; $aliasOptions.LuaDll=$prefix[0] }
+    else { $aliasOptions.Lua=$exe }
+    & (Join-Path $base 'tests/sdk/aliases.ps1') @aliasOptions
+    & (Join-Path $base 'tests/sdk/alias-state.ps1') @aliasOptions
+    & (Join-Path $base 'tests/sdk/impact-packages.ps1') @aliasOptions
+    $reviewText=$null
+    & (Join-Path $base 'tests/sdk/center-report.ps1') -SdkRoot "$work/anvilweave-sdk" -Sample ([ref]$reviewText)
+    [void][IO.Directory]::CreateDirectory("$work/dfhack-config")
+    $reviewText | Set-Content -LiteralPath "$work/dfhack-config/anvilweave-review.tsv" -Encoding ascii -NoNewline
     foreach ($example in 'example','batch-example') {
         & $exe @prefix "$work/anvilweave-sdk/military/$example.lua"
         if ($LASTEXITCODE -ne 0) { throw "Failed military SDK example $example" }
@@ -42,6 +57,37 @@ try {
     [IO.Compression.ZipFile]::ExtractToDirectory($player.FullName,$work)
     $viewer = Join-Path $work 'anvilweave-plugins/AnvilPlugins.ps1'
     Assert-StarterRejected 'three AW plugin ZIP entries' { & $viewer $archive.FullName }
+    # Run from the extracted SDK. No repository-relative helpers are available here.
+    $compare = Join-Path $work 'anvilweave-sdk/test-portability.ps1'
+    $trialInputs = @{
+        Package=@("$base/tests/fixtures/clients/orchard-2.0.0.zip","$base/tests/fixtures/clients/stock-board-1.0.0.zip")
+        LockFile="$work/sdk.lock.json"; Probe="$work/anvilweave-sdk/upgrade-probe.lua"
+    }
+    & $compare @trialInputs -CreateLock -Origin example
+    $runtime = if ($prefix.Count) {
+        @{Runner=$exe;BaselineLuaDll=$prefix[0];CandidateLuaDll=$prefix[0]}
+    } else { @{BaselineLua=$exe;CandidateLua=$exe} }
+    & $compare @trialInputs @runtime -Trusted -CheckDowngrade -BaselineCoreDirectory $CoreDirectory -BaselineVersion 53.17-r2 -CandidateVersion 53.18-r1 -Report "$work/replay.json" | Out-Null
+    $result = Get-Content -LiteralPath "$work/replay.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (!$result.bothPassed -or !$result.carrySaves -or $result.transfers.Count -ne 2) { throw 'SDK replay failed' }
+    if (!$result.allPassed -or $result.candidateTransfers.Count -ne 2 -or
+        $result.restart.status -ne 'passed' -or $result.downgrade.status -ne 'passed') {
+        throw 'Incomplete restart or downgrade evidence'
+    }
+    $generator = Join-Path $base 'tests/portability/probe-generator.ps1'
+    $sdkRoot = Join-Path $work 'anvilweave-sdk'
+    $diagRuntime = if ($prefix.Count) { $runtime } else { @{Lua=$exe} }
+    & "$sdkRoot/diagnose-update.ps1" @trialInputs @diagRuntime -Trusted -CarrySaves -BaselineCoreDirectory $CoreDirectory `
+        -CandidateCoreDirectory $CoreDirectory -BaselineVersion 53.17-r2 -CandidateVersion 53.18-r1 -Report "$work/diagnosis.json" | Out-Null
+    $diag = Get-Content -LiteralPath "$work/diagnosis.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (!$diag.allPassed -or $diag.control.status -ne 'passed' -or $diag.diagnosis.verdict -ne 'keep' -or
+        $diag.diagnosis.mods.Count -ne 2 -or $diag.realGameVerified -or $diag.independentAuthorVerified) {
+        throw 'Incomplete SDK update diagnosis'
+    }
+    'PASS extracted SDK update diagnosis'
+    if ($prefix.Count) { & $generator -SdkDirectory $sdkRoot -Runner $exe -LuaDll $prefix[0] }
+    else { & $generator -SdkDirectory $sdkRoot -Lua $exe }
+    'PASS extracted SDK upgrade probe'
     $tool = Join-Path $work 'anvilweave-sdk/aw.ps1'
     $mods = Join-Path $work 'mods'
     [void][IO.Directory]::CreateDirectory($mods)
@@ -254,6 +300,8 @@ try {
     try {
         & $exe @prefix (Join-Path $base 'tests/sdk/types.lua')
         if ($LASTEXITCODE) { throw 'SDK declaration test failed' }
+        & $exe @prefix (Join-Path $base 'tests/sdk/center-roundtrip.lua')
+        if ($LASTEXITCODE) { throw 'SDK conflict report import failed' }
         & $exe @prefix (Join-Path $base 'tests/sdk/projects.lua')
         if ($LASTEXITCODE) { throw 'Generated mod tests failed' }
     } finally { Pop-Location }
