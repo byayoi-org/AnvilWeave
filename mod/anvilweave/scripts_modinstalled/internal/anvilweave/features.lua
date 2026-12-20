@@ -54,15 +54,20 @@ function option(client, key, field, reader, writer)
     client.options[key]={label=copy.label or key,field=copy,read=reader,write=writer}
 end
 
-function list(clients, group)
+function list(clients, group, scope)
     group = group or 'features'
     -- Snapshot registrations before calling any external code. A broken
     -- reader must not prevent other mods' switches from being displayed.
     local rows = {}
-    for id, client in pairs(clients) do
+    local function collect(id, client)
         for key, entry in pairs(client[group]) do
             rows[#rows+1] = {id=id..'/'..key,owner=id,key=key,label=entry.label,entry=entry}
         end
+    end
+    if scope~=nil then
+        if clients[scope] then collect(scope,clients[scope]) end
+    else
+        for id,client in pairs(clients) do collect(id,client) end
     end
     table.sort(rows,function(a,b) return a.id<b.id end)
     for _, row in ipairs(rows) do

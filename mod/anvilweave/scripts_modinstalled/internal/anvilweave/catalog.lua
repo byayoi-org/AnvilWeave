@@ -35,11 +35,10 @@ local function dependencies(lines, kind, map)
 end
 
 local function mods()
-    local items, blocked, warnings = {}, 0, 0
-    for _, r in ipairs(registry.diagnose()) do
+    local rows,totals=diag.center_clients()
+    local items={}
+    for _, r in ipairs(rows) do
         local state = not r.ok and 'BLOCKED' or #r.warnings>0 and 'WARNING' or 'READY'
-        if not r.ok then blocked = blocked+1 end
-        warnings = warnings + #r.warnings
         local lines = {'Version  '..(r.version or '?')..'    '..state, ''}
         for _, err in ipairs(r.errors) do lines[#lines+1] = 'Error: '..err end
         for _, warn in ipairs(r.warnings) do lines[#lines+1] = 'Warning: '..warn end
@@ -56,10 +55,11 @@ local function mods()
         end
         local configurable = runtime.ready() and r.ok and (#r.configKeys>0 or runtime.has_options(r.id))
         items[#items+1] = {id=r.id, owner=r.id, title=r.id, sub=state..'   '..(r.version or '?'),
-            state=state, report=r, detail=table.concat(lines,'\n'),
+            state=state, report=r, summary=totals, detail=table.concat(lines,'\n'),
             action=configurable and 'Settings' or state~='READY' and 'Diagnose' or nil}
     end
-    return items, ('%d registered     %d blocked     %d warnings'):format(#items,blocked,warnings)
+    return items, ('%d registered     %d blocked     %d warnings'):format(
+        totals.registered,totals.blocked,totals.warnings)
 end
 
 local function diagnostics(scope)
@@ -77,7 +77,7 @@ local function diagnostics(scope)
     for _, f in ipairs(report.issues) do
         local state = f.severity=='error' and 'BLOCKED' or 'WARNING'
         local path=f.pack_path or f.code:match('^resource_') and f.resource
-        items[#items+1] = {id=f.id, title=f.title, sub=state..'  '..f.affected[1], state=state,
+        items[#items+1] = {id=f.id, title=f.title, sub=state..'  '..f.affected[1], state=state, issue=f,
             owner=path and path:match('^([^/]+)/') or f.cause_owner or scope or f.affected[1], detail=diag.detail(f),
             pack_issue=path,package_hint=f.code=='missing' and f.target or nil,
             action=f.code=='missing' and 'Inspect' or path and 'Packs' or f.language and 'Languages' or f.hotkey and 'Hotkeys' or f.cause_owner and 'Cause' or 'View mod',
@@ -107,7 +107,7 @@ local function diagnostics(scope)
                     ..(ok and '\n\nCompatible version.' or '\n\nOptional. No action needed.')}
         end
     end
-    return items, diag.heading(report)
+    return items, diag.heading(report,true)
 end
 
 local function setting(owner,key,field,value,option)
@@ -136,10 +136,14 @@ local function setting(owner,key,field,value,option)
         option=option, action=action}
 end
 
-local function settings()
+local function settings(scope)
     local items = {}
+    -- Restrict reads before opening a client. Reading its saved configuration
+    -- can run migrations, and live option readers belong to the provider.
+    local selected
     for _, r in ipairs(registry.diagnose()) do
-        if r.ok and #r.configKeys > 0 then
+        if r.id==scope then selected=r end
+        if (scope==nil or r.id==scope) and r.ok and #r.configKeys > 0 then
             local ok, values = pcall(function() return runtime.open(r.id):config() end)
             if not ok then
                 items[#items+1] = {id=r.id, owner=r.id, title=r.id, sub='Config unavailable',
@@ -152,7 +156,7 @@ local function settings()
             end
         end
     end
-    for _,row in ipairs(runtime.option_list()) do
+    for _,row in ipairs(runtime.option_list(scope)) do
         items[#items+1]=setting(row.owner,row.key,row.entry.field,row.value,row)
     end
     table.sort(items,function(a,b)
@@ -160,7 +164,15 @@ local function settings()
         if (a.option~=nil)~=(b.option~=nil) then return not a.option end
         return a.id<b.id
     end)
-    return items, 'Settings   /   Enter to edit   /   Ctrl-D for default', 'No available mod has declared settings.'
+    local heading='Settings'
+    local empty='No available mod has declared settings.'
+    if scope then
+        heading=heading..'   /   '..scope
+        if not selected then empty=scope..' is unavailable. Press Ctrl-R to refresh.'
+        elseif not selected.ok then empty=scope..' is blocked. Check dependency diagnostics.'
+        else empty=scope..' has no settings.' end
+    end
+    return items, heading..'   /   Enter to edit   /   Ctrl-D for default', empty
 end
 
 local function buffs()
@@ -554,7 +566,7 @@ function content(page, scope, unread, category, panel, query, debug_mode, plan)
         return reqscript('internal/anvilweave/notifications').content(
             runtime.notifications(scope,filter),unread,category)
     end
-    if page.id == 'settings' then return settings() end
+    if page.id == 'settings' then return settings(scope) end
     if page.id == 'buffs' then return buffs() end
     if page.id == 'features' then return switches() end
     if page.id == 'runtime' then return activity() end

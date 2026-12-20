@@ -10,7 +10,7 @@
 
 ## 在游戏中预演
 
-在管理中心打开「兼容检查 → 更新预演」，或运行 `anvilweave ui impact [模组 ID]`。从「已登记模组」按 Ctrl-P 可直接预演选中的模组。按 Enter 或双击输入目标版本，Ctrl-X 模拟移除，Ctrl-D 撤销选中项，Ctrl-J 清空全部。可以连续调整多个模组。星号标明计划项，选中受影响模组即可查看依赖链。Ctrl-R 重新核对，离开页面即清空计划。
+在管理中心打开「兼容检查 → 更新预演」，或运行 `anvilweave ui impact [模组 ID]`。从「已登记模组」按 Ctrl-P 可直接预演选中的模组。按 Enter 或双击输入目标版本，Ctrl-X 模拟移除，Ctrl-D 撤销选中项，Ctrl-J 清空全部。可以连续调整多个模组。星号标明计划项，选中受影响模组即可查看依赖链。Ctrl-R 重新核对。切页或回首页时，草稿保存在本次窗口内，返回预演会按当前登记重新核对。Ctrl-J 清空草稿，关闭窗口或切换存档时自动丢弃，不会写入存档。
 
 可在标题界面或暂停的要塞中使用。先用 Ctrl-F 查找模组，预演成功后会取消筛选，显示全部下游。顶部的「新增受阻」只统计原先可以启用、变更后无法启用的模组。「可选降级」按仍可启用但失去可选依赖的模组计数。同一模组仅计一次。版本号相同会撤销该项，输入无效会保留上一次有效结果。AW 核心可试算版本，不能模拟移除。
 
@@ -89,7 +89,7 @@ $report.mods | Where-Object id -eq stock_board | ConvertTo-Json -Depth 8
 
 ## English
 
-Open **Compatibility → Update preview**, run `anvilweave ui impact [mod_id]`, or press Ctrl-P on a registered mod. Press Enter or double-click to try a version, Ctrl-X to simulate removal, Ctrl-D to undo that entry, or Ctrl-J to clear the plan. Combine edits and select a dependent to inspect its chain. Ctrl-R rechecks the plan. Leaving the page discards it. The preview uses current declarations only. The API flag identifies the calculation method, not the availability of this page.
+Open **Compatibility → Update preview**, run `anvilweave ui impact [mod_id]`, or press Ctrl-P on a registered mod. Press Enter or double-click to try a version, Ctrl-X to simulate removal, Ctrl-D to undo that entry, or Ctrl-J to clear the plan. Combine edits and select a dependent to inspect its chain. Ctrl-R rechecks the plan. The draft survives page changes and Home within this window. Returning rechecks current declarations. Ctrl-J, closing the window or switching saves clears it. The preview uses current declarations only. The API flag identifies the calculation method, not the availability of this page.
 
 Run `anvilweave impact orchard 3.0.0` or `anvilweave impact orchard remove` to preview a version change or removal without installing anything. Use AW registration IDs. Repeat pairs to model a single combined update. In Lua, check `aw.IMPACT_API == 1` before calling `aw.updateImpact({orchard='3.0.0'})`. Values of `false` model removals. The current host and declarations stay fixed.
 

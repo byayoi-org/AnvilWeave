@@ -53,6 +53,7 @@ function widget:dismiss() self:onDismiss() end
 function widget:callback(name) return function(...) return self[name](self,...) end end
 function widget:onInput() return false end
 function widget:getMousePos() return self.x,self.y end
+function widget:getIdxUnderMouse() end
 function widget:addviews(views)
     for _,child in ipairs(views) do
         child.parent_view=self
@@ -296,7 +297,35 @@ h=back()
 select_row('settings','alpha')
 press('SELECT')
 local settings=detail('settings')
-assert(settings.item.owner=='alpha' and settings.item.setting=='enabled' and calls>0)
+assert(settings.scope=='alpha' and settings.item.owner=='alpha' and settings.item.setting=='enabled' and calls==0)
+assert(settings.subviews.settings_filter.frame.b~=settings.subviews.reset_all.frame.b)
+-- A refresh with a rebuilt tab bar preserves a scoped query. An unrelated
+-- option getter must remain untouched until the player requests all mods.
+settings.query='enabled'
+aw.register('another',{version='1.0.0',ui={extra={title='Extra',buttons={{label='Run',action=action}}}}})
+settings.subviews.refresh.on_activate()
+assert(detail('settings')~=settings)
+settings=detail('settings')
+assert(settings.scope=='alpha' and settings.query=='enabled' and settings.item.id=='alpha/enabled' and calls==0)
+aw.unregister('another')
+settings:back()
+assert(not settings.query and settings.scope=='alpha')
+settings.subviews.settings_filter.on_activate()
+assert(not settings.scope and settings.item.id=='alpha/enabled' and calls>0)
+local called=calls
+settings.subviews.settings_filter.on_activate()
+assert(settings.scope=='alpha' and settings.item.id=='alpha/enabled' and calls==called)
+settings:selectPage(1)
+settings:selectPage(2)
+assert(settings.scope=='alpha' and settings.item.owner=='alpha' and calls==called)
+center=aw.mod('alpha'):openSettings('unknown')
+assert(not detail('settings').item and detail('settings').empty:find('alpha/unknown',1,true))
+center=aw.mod('alpha'):openSettings('enabled')
+assert(detail('settings').item.id=='alpha/enabled' and calls==called)
+center=m:openSettings('probe')
+assert(detail('settings').item.option and detail('settings').item.owner=='helper')
+assert(detail('settings').item.setting=='probe' and calls==called+1)
+print('PASS settings owner, scope toggle, exact key, missing key and filtered refresh after tab changes')
 h=back()
 local after=calls
 -- A status view is a shortcut from any group. Closing it takes the player
@@ -671,20 +700,170 @@ do
         end
     end
     tab.x=tab.frame_body.width-2
-    assert(tab:onInput{_MOUSE_L=true} and d.page==2)
+    assert(#d.pages==6 and d.route_group=='overview')
+    assert(tab:onInput{_MOUSE_L=true} and d.page==2 and d.pages[2].id=='diagnostics')
+    assert(tab:onInput{CONTEXT_SCROLL_DOWN=true} and d.page==3 and d.pages[3].id=='settings')
     assert(d.item.owner=='alpha' and d.item.setting=='enabled')
     d:describe(d.item)
     assert(v.mod_report.visible and v.action.visible and v.reset.visible and v.reset_all.visible)
     assert(not v.home_link.visible and not v.next_tab.visible)
-    assert(v.action.frame.l<v.refresh.frame.l and v.refresh.frame.l<v.reset.frame.l
-        and v.reset.frame.l<v.reset_all.frame.l)
+    local marked={}
+    for _,button in ipairs{v.action,v.refresh,v.reset,v.reset_all,v.settings_filter} do
+        local f=button.frame
+        assert(f.l+f.w<=d.frame_body.width)
+        for x=f.l,f.l+f.w-1 do
+            local i=f.b*d.frame_body.width+x
+            assert(not marked[i],'setting actions overlap')
+            marked[i]=true
+        end
+    end
+    local filter=v.settings_filter
+    assert(filter.visible and filter.label=='This mod' and not v.diagnose.visible)
+    assert(filter:onInput{CUSTOM_CTRL_G=true})
+    assert(d.scope=='alpha' and d.item.owner=='alpha')
+    d:describe(d.item)
+    assert(filter.visible and filter.label=='All mods' and not v.diagnose.visible)
+    d.query='enabled'
+    d:selectPage(d.page)
+    d:describe(d.item)
+    d.frame_body={width=66,height=22}
+    d:postComputeFrame(d.frame_body)
+    d:onRenderBody(painter(66,22))
+    assert(d.scope=='alpha' and d.entries==1)
+    assert(filter:onInput{CUSTOM_CTRL_G=true} and not d.scope and d.item.id=='alpha/enabled')
+    assert(tab:onInput{CUSTOM_CTRL_Y=true} and d.page==2)
     assert(tab:onInput{CUSTOM_CTRL_Y=true} and d.page==1)
     tab.x=tab.frame_body.width-22
-    assert(tab:onInput{_MOUSE_L=true} and d.page==#d.pages)
+    local host_df=df
+    df={global={world={frame_counter=0},cur_year=100,cur_year_tick=0}}
+    assert(tab:onInput{_MOUSE_L=true} and d.page==#d.pages and d.pages[d.page].id=='buffs')
+    df=host_df
     assert(tab:onInput{CUSTOM_CTRL_T=true} and d.page==1)
     d:describe(d.item)
     assert(not v.reset.visible and not v.reset_all.visible and v.diagnose.visible)
 end
+-- A link outside the group may need an entirely new native tab strip.
+-- Back restores the same page list, mod and position.
+d:selectPage(d.page,'helper')
+d:follow('impact','helper')
+assert(not detail('impact').route_group)
+detail('impact'):back()
+d=detail('mods')
+assert(d.route_group=='overview' and d.item.owner=='helper')
+h=back()
+click_group(3)
+select_row('conflicts')
+press('SELECT')
+d=detail('conflicts')
+assert(d.route_group=='health' and #d.pages==11)
+-- The manager and editor are real. Replace just the prompt and snapshot
+-- boundary so stale UI callbacks cannot create an actual file.
+do
+    local dialogs=package.loaded['gui.dialogs']
+    local editor=reqscript('internal/anvilweave/editor')
+    local conflicts=reqscript('internal/anvilweave/conflict-center')
+    local old_prompt,old_prepare=dialogs.showYesNoPrompt,conflicts.prepare_export
+    local prompts,saves,plans={},0,0
+    local lang=d.lang
+    local mode
+    dialogs.showYesNoPrompt=function(title,body,color,yes,no)
+        local dialog={body=body,yes=yes,no=no,isActive=function() return false end}
+        prompts[#prompts+1]=dialog
+        return dialog
+    end
+    local file='anvilweave-review-20261220-090101-100.tsv'
+    conflicts.prepare_export=function(version)
+        assert(version==aw.VERSION)
+        plans=plans+1
+        if mode=='scan' then error('D:/private/secret') end
+        return {packages=9,findings=3,partial=mode=='partial',save=function()
+            saves=saves+1
+            if mode=='write' then error('D:/private/secret') end
+            return file
+        end}
+    end
+    local v=d.subviews
+    d:describe(d.item)
+    assert(v.conflict_export.visible and v.category.visible and not v.debug_save.visible)
+    local ex=v.conflict_export
+    assert(ex.key=='CUSTOM_CTRL_E' and v.list.row_height==4)
+    local function open()
+        assert(ex:onInput{CUSTOM_CTRL_E=true})
+        return assert(editor.active)
+    end
+    d.lang='en'
+    local dialog=open()
+    for _,s in ipairs{'game folder','regardless of filters','offline samples','No upload',
+            'command names','9 packages, 3 findings','before sharing'} do
+        assert(dialog.body:find(s,1,true))
+    end
+    dialog.no()
+    dialog.yes()
+    assert(not editor.active and saves==0 and plans==1)
+    local first,second=open(),open()
+    first.yes()
+    assert(editor.active==second and saves==0)
+    d:selectPage(d.page)
+    second.yes()
+    assert(saves==0 and not editor.active)
+    -- Even in an empty offline filter, export still describes game evidence.
+    d.category,d.query='offline','ui-missing-needle'
+    d:selectPage(d.page)
+    d:describe(d.item)
+    assert(not d.item and ex.visible)
+    mode='partial'
+    dialog=open()
+    assert(dialog.body:find('Partial coverage',1,true))
+    dialog.yes()
+    dialog.yes()
+    assert(saves==1 and v.message.text=='Partial   '..file)
+    assert(d.category=='offline' and d.query=='ui-missing-needle')
+    mode='scan'
+    ex.on_activate()
+    assert(not editor.active and v.message.text:find('Scan failed') and not v.message.text:find('private'))
+    mode='write'
+    open().yes()
+    assert(saves==2 and v.message.text:find('Export failed') and not v.message.text:find('private'))
+    mode=nil
+    for _,locale in ipairs{'zh-cn','zh-tw'} do
+        d.lang=locale
+        local cn=open()
+        assert(type(cn.body)=='table' and cn.body[1].tile)
+        cn.yes()
+        assert(type(v.message.text)=='table' and v.message.visible)
+    end
+    d.lang=lang
+    d.category,d.query=nil,nil
+    d:selectPage(d.page)
+    d:describe(d.item)
+    local list=v.list
+    local row=d.item
+    list.frame_body={width=30,height=8}
+    list.selected,list.page_top,list.page_size,list.choices=1,1,2,{{item=row},{item=row}}
+    list:onRenderBody(painter(30,8))
+    local stale=open()
+    d:selectPage(2)
+    stale.yes()
+    assert(not editor.active and saves==4)
+    d:describe(d.item)
+    assert(not ex.visible)
+    d:selectPage(1)
+    d:describe(d.item)
+    dialogs.showYesNoPrompt,conflicts.prepare_export=old_prompt,old_prepare
+    print('PASS conflict export UI, cancellation, stale callbacks, partial reports, localized prompts and failures')
+end
+assert(d.subviews.tabs:onInput{CUSTOM_CTRL_T=true} and detail('repair')==d)
+assert(d.subviews.tabs:onInput{CUSTOM_CTRL_T=true} and detail('plans')==d)
+assert(d.subviews.tabs:onInput{CUSTOM_CTRL_T=true} and detail('impact')==d)
+assert(d.subviews.tabs:onInput{CUSTOM_CTRL_T=true} and detail('watch')==d)
+assert(d.subviews.tabs:onInput{CUSTOM_CTRL_Y=true} and detail('impact')==d)
+-- API calls opt out of category routing even when reusing an open window.
+center=aw.show('mods')
+d=detail('mods')
+assert(not d.route_group and #d.pages>34 and d.pages[2].id=='settings')
+assert(d.subviews.tabs:onInput{CUSTOM_CTRL_Y=true} and d.pages[d.page].owner)
+assert(d.subviews.tabs:onInput{CUSTOM_CTRL_T=true} and d.page==1)
+print('PASS grouped navigation, cross-category Back, global API pages and graphical settings controls')
 -- Real manager callbacks with a simulated modal and list selection.
 do
     local prev_writes,prev_calls=writes,calls
@@ -795,6 +974,9 @@ do
     assert(writes==prior)
     d:submit()
     provider('1.0.0')
+    assert(registry.declare('test_direct',{version='1.0.0',requires={example_watch='*'}},'@test/watch'))
+    assert(registry.declare('test_block',{version='1.0.0',requires={example_watch='^1.0.0'}},'@test/watch'))
+    assert(registry.declare('test_opt',{version='1.0.0',optional={example_watch='^1.0.0'}},'@test/watch'))
     accepted()
     assert(writes==prior and d.item.watch.changed)
     monitor()
@@ -807,10 +989,36 @@ do
         local rows=model.snapshot().groups[1].rows
         for _,row in ipairs(rows) do if row.page=='watch' then notices=notices+1 end end
         assert(notices==1 and rows[1].notice)
+        local c=rows[1].review.counts
+        assert(c.blocked==1 and c.lost==1 and c.check==1)
     end
     center:refresh('watch')
     local v=monitor()
-    assert(v.watch_dismiss.visible and v.watch_forget.visible)
+    assert(v.watch_dismiss.visible and v.watch_forget.visible and v.watch_focus.visible)
+    assert(v.watch_focus:onInput{CUSTOM_CTRL_B=true})
+    assert(d.watch_only and d.item.id=='test_block')
+    local list=reqscript('internal/anvilweave/watch-view').content(true)
+    assert(#list==3 and list[2].id=='test_opt' and list[3].id=='test_direct')
+    assert(list[3].review.kind=='check' and not list[3].change)
+    d:describe(d.item)
+    assert(v.impact_open.visible and not v.watch_forget.visible)
+    d:submit()
+    assert(detail('diagnostics').item.issue.target=='example_watch')
+    detail('diagnostics'):back()
+    assert(detail('watch').watch_only and d.item.id=='test_block')
+    d.query='fuyan'
+    center:refresh()
+    assert(d.item.id=='test_direct' and d.watch_only and d.query=='fuyan')
+    d:describe(d.item)
+    v.impact_open.on_activate()
+    assert(detail('impact').item.id=='example_watch')
+    detail('impact'):back()
+    assert(detail('watch').watch_only and d.query=='fuyan')
+    d:back()
+    d:back()
+    assert(not d.query and not d.watch_only)
+    d:selectPage(d.page,nil,'watch/summary')
+    v=monitor()
     v.watch_dismiss.on_activate()
     assert(not d.item.watch.pending and d.item.watch.changed)
     assert(not model.snapshot().groups[1].rows[1].notice and writes==prior+1)
@@ -823,7 +1031,9 @@ do
     accepted()
     assert(d.item.watch.mode=='session' and not d.item.watch.changed)
     assert(not site['anvilweave.ui/compat-watch'] and calls==callbacks)
+    for _,id in ipairs{'test_block','test_opt','test_direct'} do assert(registry.forget(id,'@test/watch')) end
     assert(registry.forget('example_watch','@test/watch'))
+    print('PASS affected mods filter, counts, retest search, provider preview, diagnosis, Back and read-only navigation')
     center:refresh('mods')
     print('PASS version watch UI, single notice, accept, stale and canceled dialogs, dismiss and forget')
 end
@@ -895,6 +1105,7 @@ do
         v.tabs:onRenderBody(painter(46,2))
         local list=v.list
         list.selected,list.page_top,list.page_size,list.choices=1,1,1,{{item=row}}
+        list.frame_body={width=30,height=4}
         list:onRenderBody(painter(30,4))
     end
     d.lang=lang
@@ -970,6 +1181,14 @@ do
     assert(not v.action.visible and not v.impact_remove.visible)
     for _,id in ipairs{'offline','z_required','b_working','a_optional','library'} do forget(id) end
     center:refresh('mods')
+    -- A provider left while we were on another page. The retained input
+    -- is clearable, but no stale simulation can be used.
+    center:refresh('impact')
+    d:describe(d.item)
+    assert(not d.item and d.empty:find('unknown_mod',1,true) and v.impact_clear.visible)
+    v.impact_clear.on_activate()
+    assert(not d.impact_plan and not center.preview_draft)
+    center:refresh('mods')
     assert(writes==prior and calls==callbacks)
     print('PASS repair advice, baseline risks, three locales, independent removal previews and stale targets')
 end
@@ -1017,6 +1236,7 @@ do
         d:onRenderBody(painter(66,25))
         local list=v.list
         list.selected,list.page_top,list.page_size,list.choices=1,1,1,{{item=d.item}}
+        list.frame_body={width=30,height=4}
         list:onRenderBody(painter(30,4))
         local f=v.plans_open.frame
         v.plans_open.frame_body={width=f.w,height=f.h}
@@ -1042,6 +1262,193 @@ do
     center:refresh('mods')
     assert(writes==prior and calls==callbacks)
     print('PASS repair plans, draft restoration, joint preview, stale inputs and three locales')
+end
+-- The helper link keeps a global graph but selects the dependency the player
+-- was inspecting, including the second broken dependency of one client.
+do
+    local registry=reqscript('internal/anvilweave/registry')
+    local origin='@test/context'
+    local before_writes,before_calls=writes,calls
+    local function add(id,requires)
+        assert(registry.declare(id,{version='3.0.0',requires=requires},origin))
+    end
+    add('a_tools')
+    add('z_tools')
+    add('a_home',{a_tools='^2.0.0'})
+    add('z_home',{a_tools='^2.0.0',z_tools='^2.0.0'})
+    add('follower',{z_home='*'})
+    center:refresh('home')
+    center:refresh('conflicts')
+    local w=detail('conflicts')
+    local wanted
+    for _,r in ipairs(reqscript('internal/anvilweave/catalog').content(w.pages[w.page])) do
+        if r.owner=='z_home' and r.issue.subject=='z_tools' then wanted=r.id end
+    end
+    w.query='banbenbufu'
+    w:selectPage(w.page,nil,assert(wanted))
+    assert(w.item.id==wanted and w.item.issue.subject=='z_tools')
+    do
+        local host=reqscript('internal/anvilweave/host-conflict-history')
+        local list,read=host.list,host.read
+        local bad,first,second='anvilweave-review-20261220-030001.tsv',
+            'anvilweave-review-20261220-030000.tsv','anvilweave-review-20261220-030000-2.tsv'
+        local header='AWCS1\t20261220T030000Z\t1.54.19\t53.18\t53.18-r1\tworld\t0\tobserved\t1\t'
+        local pkg='P\tpkg\t1\t1\t1\n'
+        local fake='F\taw\tversion\tblocked\tcheck_range\tpkg\tz_home\tz_tools\t^2.0.0\t?\n'
+        local data={[bad]='broken',[first]=header..'0\n'..pkg,[second]=header..'1\n'..pkg..fake}
+        local n,opens=writes,0
+        host.list=function() return {bad,second,first},false end
+        host.read=function(file) opens=opens+1;return assert(data[file]) end
+        local function check(stage,id)
+            w=detail('conflicts')
+            assert(w.comparison and w.comparison.stage==stage)
+            if id then assert(w.item and w.item.id==id) end
+            w:describe(w.item)
+            assert(not w.subviews.conflict_export.visible)
+            assert(w.subviews.category.visible==(stage=='results'))
+        end
+        local function pick(id)
+            w:selectPage(w.page,nil,id)
+            assert(w.item.id==id)
+            w:describe(w.item)
+        end
+        w:describe(w.item)
+        assert(w.subviews.conflict_compare:onInput{CUSTOM_CTRL_D=true})
+        check('before','file/'..bad)
+        assert(opens==0)
+        w:submit()
+        check('before','file/'..bad)
+        pick('file/'..first)
+        w:submit()
+        check('after','current')
+        assert(#w.comparison.rows==3)
+        local bytes=data[first]
+        data[first]=data[second]
+        w:submit()
+        check('after','current')
+        data[first]=bytes
+        pick('file/'..second)
+        w:submit()
+        check('results','summary')
+        local r=w.comparison
+        assert(r.report.counts.added==1 and not r.report.partial)
+        w.subviews.category.on_activate()
+        check('results')
+        assert(w.item.delta.status=='added' and not w.item.action and not w.subviews.impact_open.visible)
+        w:submit()
+        assert(w.comparison==r)
+        w:back()
+        check('results','summary')
+        w:back()
+        check('after','file/'..second)
+        pick('current')
+        w:submit()
+        check('results','summary')
+        local chosen
+        for _,row in ipairs(w.comparison.rows) do
+            if row.owner=='z_home' and row.preview_id=='z_tools' then chosen=row.id end
+        end
+        pick(assert(chosen))
+        assert(w.subviews.impact_open.visible)
+        w.subviews.impact_open.on_activate()
+        local preview=detail('impact')
+        assert(preview.item.id=='z_tools')
+        preview:back()
+        check('results',chosen)
+        w:submit()
+        local diag=detail('diagnostics')
+        assert(diag.scope=='z_home' and diag.item.issue.target=='z_tools')
+        diag:back()
+        check('results',chosen)
+        center:refresh()
+        check('results',chosen)
+        w:back()
+        check('after','current')
+        w:back()
+        check('before','file/'..first)
+        w:back()
+        assert(not w.comparison and w.query=='banbenbufu' and w.item.id==wanted)
+        w:compareConflicts()
+        pick('file/'..first)
+        w:submit()
+        pick('file/'..second)
+        w:submit()
+        data[second]=nil
+        center:refresh()
+        check('before','file/'..first)
+        w:back()
+        host.list=function() return {},false end
+        w:compareConflicts()
+        check('before','hint')
+        w:back()
+        assert(writes==n and w.item.id==wanted and not w.comparison)
+        host.list,host.read=list,read
+        print('PASS in-game comparison, pinned baseline, file-only isolation, live diagnosis, preview and Back')
+    end
+    w:submit()
+    local diagnosis=detail('diagnostics')
+    assert(diagnosis.scope=='z_home' and diagnosis.item.issue.target=='z_tools')
+    diagnosis:back()
+    w=detail('conflicts')
+    assert(w.query=='banbenbufu' and w.item.id==wanted)
+    -- If evidence disappears, do not default Enter to the next failing mod.
+    assert(registry.forget('z_tools',origin))
+    w:submit()
+    assert(detail('diagnostics').item.id=='diagnostic/changed' and not detail('diagnostics').item.action)
+    add('z_tools')
+    print('PASS selected conflict to matching dependency, filtered Back and changed finding')
+    center:refresh('home')
+    center:refresh('diagnostics','z_home')
+    d=detail('diagnostics')
+    local cat=reqscript('internal/anvilweave/catalog')
+    local v=d.subviews
+    local selected
+    for _,r in ipairs(cat.content(d.pages[d.page],d.scope)) do
+        if r.issue and r.issue.target=='z_tools' then selected=r.id end
+    end
+    d:selectPage(d.page,nil,assert(selected))
+    d:describe(d.item)
+    v.repair_open.on_activate()
+    assert(detail('repair').item.issue.target=='z_tools')
+    assert(d:onInput{LEAVESCREEN=true})
+    assert(detail('diagnostics').scope=='z_home' and d.item.id==selected)
+    d.query='no such text'
+    d:selectPage(d.page)
+    assert(not d.item)
+    assert(d:onInput{_MOUSE_R=true} and not d.query and d.item and d.scope=='z_home')
+    assert(d:onInput{LEAVESCREEN=true} and dashboard())
+    center:refresh('diagnostics','follower')
+    d=detail('diagnostics')
+    d:describe(d.item)
+    local chain=d.item.issue.chain
+    assert(chain and d.item.issue.cause_owner=='z_home')
+    d.subviews.repair_open.on_activate()
+    assert(detail('repair').item.issue.target==chain[#chain])
+    -- A hotkey has no corresponding dependency plan: Enter cannot select
+    -- a different client's repair, but the global list is still reachable.
+    local rows=cat.content(d.pages[d.page])
+    local id=reqscript('internal/anvilweave/repair-view').focus(rows,'z_home',{code='hotkey_conflict'})
+    assert(id==rows[1].id and rows[1].sub=='No matching advice' and not rows[1].action and rows[2].issue)
+    center:refresh('home')
+    center:refresh('impact','z_tools')
+    d=detail('impact')
+    d:changePlan('2.1.0')
+    assert(d.impact_plan.z_tools=='2.1.0')
+    assert(d.subviews.tabs:onInput{CUSTOM_CTRL_T=true} and not d.impact_plan)
+    assert(d.subviews.tabs:onInput{CUSTOM_CTRL_Y=true} and d.impact_plan.z_tools=='2.1.0')
+    d.subviews.home_link.on_activate()
+    assert(dashboard())
+    center:refresh('impact')
+    d=detail('impact')
+    assert(d.impact_plan.z_tools=='2.1.0' and d.item.summary.planned==1)
+    d:describe(d.item)
+    d.subviews.impact_clear.on_activate()
+    center:refresh('plans')
+    assert(not d.impact_plan and not center.preview_draft and registry.check('z_tools','3.0.0'))
+    for _,id in ipairs{'follower','z_home','a_home','z_tools','a_tools'} do assert(registry.forget(id,origin)) end
+    assert(writes==before_writes and calls==before_calls)
+    center:refresh('mods')
+    print('PASS contextual advice, two failing dependencies, indirect cause, Back, draft lifetime and zero writes')
 end
 local backtab=d.subviews.back_button
 backtab.x,backtab.y=1,1

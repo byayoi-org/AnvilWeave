@@ -18,6 +18,7 @@ local names={
     launcher={'Toolbar icon','工具栏图标','工具列圖示'},
     help_launcher={'Show icon and blocked badge','显示铁砧和受阻红点','顯示鐵砧與受阻紅點'},
     mods={'Registered mods','已登记模组','已登記模組'},
+    all_settings={'All mod settings','全部模组设置','全部模組設定'},
     settings={'Fortress settings','要塞设置','要塞設定'}, buffs={'Attribute effects','属性效果','屬性效果'},
     features={'Feature switches','功能开关','功能開關'}, runtime={'Shared resources','资源占用','資源占用'},
     diagnostics={'Dependency diagnostics','依赖诊断','相依性診斷'},
@@ -33,10 +34,13 @@ local names={
     farms={'Farms and crops','农场与作物','農場與作物'}, compat={'Host support','宿主兼容性','宿主相容性'},
     lifecycle={'Mod lifecycle','模组运行状态','模組執行狀態'}, packs={'Resource packs','资源包','資源包'},
     repair={'Repair advice','修复建议','修復建議'},
-    help_repair={'Check fixes and preview risks','查看依赖问题，预演修复风险','檢視相依問題，預演修復風險'},
+    help_repair={'Find a compatible version','查找符合要求的前置版本','找出符合需求的前置版本'},
     plans={'Repair plans','联合修复','聯合修復'},
-    help_plans={'Compare changes together','对比多项调整的收益与风险','比較多項調整的效益與風險'},
+    help_plans={'Compare several fixes at once','比较同时调整多个模组的影响','比較同時調整多個模組的影響'},
     watch={'Version watch','版本巡检','版本巡檢'},
+    watch_blocked={'New blocks','新增受阻','新增受阻'},
+    watch_lost={'Optional losses','可选降级','選用降級'},
+    watch_check={'Retest','建议复验','建議複驗'},
     watch_notice={'Changes to review','版本或依赖有变化','版本或相依關係有變化'},
     help_watch={'Compare with this fortress','查看本要塞的版本及依赖变化','檢視本要塞的版本及相依變化'},
     impact={'Update preview','更新预演','更新預演'},
@@ -46,23 +50,23 @@ local names={
     lang_short={'Lang','简中','繁中'},
     exit_search={'Back','返回','返回'},
     help_mods={'Versions and requirements','查看版本和前置要求','查看版本和前置需求'},
-    help_diagnostics={'Missing or conflicting mods','查找缺失或冲突的模组','找出缺少或衝突的模組'},
-    help_settings={'Edit saved mod options','修改本要塞的模组配置','修改此要塞的模組設定'},
+    help_diagnostics={'Check missing mods and versions','检查前置缺失或版本不符','檢查前置缺漏或版本不符'},
+    help_all_settings={'Edit options for this fortress','修改本要塞的模组配置','修改此要塞的模組設定'},
     help_panels={'Custom controls and actions','使用作者提供的控件和按钮','使用作者提供的控制項和按鈕'},
     help_notifications={'Messages from mods','查看模组发来的消息','查看模組傳來的訊息'},
     help_buffs={'Active changes and sources','查看属性变化及其来源','查看屬性變動及其來源'},
     help_features={'Enable or disable features','切换单项功能','切換個別功能'},
     help_hotkeys={'Bindings and conflicts','检查按键分配和冲突','檢查按鍵配置和衝突'},
     help_languages={'Translation coverage','查看模组翻译情况','查看模組翻譯情況'},
-    close={'Close','关闭','關閉'},search={'Search mods and tools','搜索模组或功能','搜尋模組或功能'},
+    close={'Close','关闭','關閉'},search={'Search mods and tools','搜索 ID 或拼音','搜尋 ID 或拼音'},
     short_reg={'Mods','登记','登記'},short_block={'Blocked','受阻','受阻'},short_warn={'Warn','警告','警告'},
     short_health={'Checks','兼容','相容'},short_configure={'Settings','设置','設定'},
     profile={'Mod info','模组信息','模組資訊'},
-    short_settings={'Settings','要塞设置','要塞設定'},
+    short_settings={'Settings','设置','設定'},
     ready={'Ready','可用','可用'},empty={'No entries','暂无条目','暫無項目'},
     no_hits={'No results. Esc to return','没有找到结果，按 Esc 返回','找不到結果，按 Esc 返回'},
     no_blocked={'No blocked mods','没有受阻的模组','沒有受阻的模組'},
-    no_warnings={'No warnings','没有登记警告','沒有登記警告'},
+    no_warnings={'No warnings','暂无警告','暫無警告'},
     no_mods={'No registered mods','暂无已登记的模组','暫無已登記的模組'},
     help_packs={'Browse active resource packs','查看和管理已启用的资源包','檢視和管理已啟用的資源包'},
     help_runtime={'Owners and resource conflicts','查看资源由哪个模组占用','檢視資源由哪個模組占用'},
@@ -71,9 +75,9 @@ local names={
     help_plugins={'Check native plugin availability','检查原生插件是否可用','檢查原生外掛是否可用'},
     help_lifecycle={'Startup and shutdown state','查看模组启动与停止状态','檢視模組啟動與停止狀態'},
     help_compat={'DF and DFHack compatibility','检查游戏与 DFHack 版本','檢查遊戲與 DFHack 版本'},
-    help_impact={'Try versions or removals safely','模拟更新或移除，查看依赖变化','模擬更新或移除，檢視相依變化'},
-    help_conflicts={'Live issues and offline reports','汇总当前问题与离线报告','彙整目前問題與離線報告'},
-    help_discovery={'Check unregistered mods and conflicts','检查未登记模组和入口冲突','檢查未登記模組和入口衝突'},
+    help_impact={'Check before updating or removing','先模拟更新或移除模组的影响','先模擬更新或移除模組的影響'},
+    help_conflicts={'Review live and offline issues','汇总游戏内和离线检查的问题','彙整遊戲內與離線檢查的問題'},
+    help_discovery={'Inspect unregistered mods','检查未登记模组和入口冲突','檢查未登記模組和入口衝突'},
     help_world={'Calendar and weather conditions','查看当地日期和天气','檢視當地日期和天氣'},
     help_behavior={'Activity, skills and needs','查看居民近况、技能和需求','檢視居民近況、技能和需求'},
     help_inventory={'Items in this fortress','查看要塞物品','檢視要塞物品'},
@@ -87,21 +91,24 @@ local names={
     help_triggers={'Inspect registered triggers','查看已登记的触发器','檢視已登記的觸發器'},
     help_work={'Check scheduled work','查看后台任务状态','檢視背景工作狀態'},
 }
+-- Each pinyin phrase is a separate token. Spaces in the query can be
+-- ignored for aliases without joining unrelated keywords or changing IDs.
 local aliases={
-    repair='repair advice fixes risks xiufu jianyi',
-    plans='plans combine candidates lianhe xiufu fang an',
-    watch='watch version changes patrol baseline banben xunjian update reminder',
-    impact='impact update preview upgrade downgrade version remove dependencies gengxin yuyan yichu banben',
-    conflicts='chongtu zhongxin raw shortcut keybinding sdk report offline review',
-    launcher='icon anvil toolbar badge tubiao tie zhen hongdian',
-    mods='zhuce dengji mods version',diagnostics='yilai zhenduan jiancha chongtu conflict missing',
-    settings='shezhi peizhi config options',panels='mianban controls sliders',features='kaiguan',
-    languages='yuyan fanyi locale',notifications='tongzhi',hotkeys='kuaijiejian keys',buffs='shuxing',
-    behavior='jumin jineng skills',inventory='kucun wupin',buildings='jianzhu',farms='nongchang',
-    terrain='dixing',work='houtai',world='shijian tianqi',jobs='renwu banyun',interactions='hudong',
-    debug='rizhi tiaoshi',triggers='chufaqi',events='shijian',storage='cundang',performance='xingneng haoshi',
-    compat='jianrong dfhack',plugins='chajian',discovery='jiaoben laiyuan chongtu weidengji unregistered conflicts',runtime='zhanyong ziyuan',
-    lifecycle='yunxing',packs='ziyuanbao',
+    repair='repair advice fixes risks xiufujianyi',
+    plans='plans combine candidates lianhexiufu fangan',
+    watch='watch version changes patrol baseline banbenxunjian zidongxunjian banbengengxin shouyingxiang fuyan retest affected update reminder',
+    impact='impact update preview upgrade downgrade version remove dependencies gengxinyuyan yichu banben',
+    conflicts='chongtuzhongxin jianrongjiancha xiangrongjiancha paicha lixianbaogao baogaoduizhao duizhaobaogao duibi chongtuduibi compare history daochubaogao chongtubaogao huichubaogao export tsv compatibility raw shortcut keybinding sdk report offline review',
+    launcher='icon anvil toolbar badge gongjulan tubiao tiezhen hongdian',
+    mods='zhuce yidengjimozu mods version',diagnostics='yilaizhenduan xiangyixingzhenduan jiancha chongtu conflict',
+    all_settings='quanbumozushezhi quanbumozusheding yaosaishezhi mozushezhi peizhi config options fortress settings',
+    settings='yaosaishezhi mozushezhi peizhi config options',panels='mozumianban controls sliders',features='gongnengkaiguan',
+    languages='yuyan mozufanyi locale',notifications='tongzhizhongxin',hotkeys='kuaijiejian keys',buffs='shuxingxiaoguo',
+    behavior='juminxingwei jineng skills',inventory='kucun wupin',buildings='jianzhu',farms='nongchangyuzuowu',
+    terrain='dixing',work='houtairenwu',world='shijianyutianqi',jobs='renwuyubanyun',interactions='juminhudong',
+    debug='tiaoshirizhi',triggers='chufaqi',events='shijianduilie',storage='cundangjilu',performance='xingneng huidiaohaoshi',
+    compat='suzhujianrongxing dfhack',plugins='yuanshengchajian',discovery='mozubaoyujiaobenlaiyuan chongtu weidengjimozu weizhucemozu unregistered conflicts',runtime='ziyuanzhanyong',
+    lifecycle='mozuyunxingzhuangtai',packs='ziyuanbao',
 }
 local columns={en=1,['zh-cn']=2,['zh-tw']=3}
 local function clip(text,width)
@@ -144,6 +151,7 @@ local function prepare(self)
         end
         if self.atlas then
             self.labels.blocked_alert=line(names.blocked[column],'alert')
+            self.labels.watch_blocked_alert=line(names.watch_blocked[column],'alert')
             self.labels.ready_good=line(names.ready[column],'good')
         end
     end)
@@ -157,9 +165,16 @@ local function catalog(info)
         for _,r in ipairs(rows) do
             if r.caption then r.display=host.native(r.caption) or r.owner or r.page end
             if not seen[r.id] then
-                local name=names[r.page] or names.extension
-                local parts={r.id,r.caption or '',name[1],aliases[r.page] or '',r.state or ''}
-                out[#out+1]={row=r,text=table.concat(parts,' '):lower()}
+                local key=r.label or r.page
+                local name=names[key] or names.extension
+                local alias=aliases[key] or ''
+                -- A warning shortcut does not identify its cause. Offer the
+                -- full diagnostic list for cause-specific searches.
+                if key=='diagnostics' and not r.owner then
+                    alias=alias..' qianzhiqueshi queshaoqianzhi banbenbufu missing version mismatch'
+                end
+                local parts={r.id,r.caption or '',name[1],alias,r.state or ''}
+                out[#out+1]={row=r,text=table.concat(parts,' '):lower(),alias=alias}
                 seen[r.id]=true
             end
         end
@@ -205,8 +220,11 @@ function Home:rebuild()
     if query and query~='' then
         self.rows={}
         self.slot='matches'
+        local compact=query:gsub('%s+','')
         for _,entry in ipairs(self.catalog) do
-            if entry.text:find(query,1,true) then self.rows[#self.rows+1]=entry.row end
+            if entry.text:find(query,1,true) or entry.alias:find(compact,1,true) then
+                self.rows[#self.rows+1]=entry.row
+            end
         end
     end
     local index=1
@@ -257,6 +275,7 @@ end
 function Home:open(row)
     if not row then return end
     if row.locked then self.error='locked';return end
+    self.state.route_group=not self.state.query and not self.state.status and row.route_group or nil
     if row.page=='launcher' and not row.extension then
         reqscript('internal/anvilweave/launcher-menu').show()
         return
@@ -273,6 +292,17 @@ function Home:geometry()
     self.first=math.max(1,math.min(self.first,self.index,#self.rows-box.count+1))
     self.first=math.max(self.first,self.index-box.count+1)
     box.results=self.slot=='matches'
+    box.scrollable=#self.rows>box.count
+    if searching then
+        -- ASCII insertion position and offset are both zero-based. Reserve
+        -- one cell for the caret, even on the dark half of its blink cycle.
+        local len=#self.state.query
+        box.pos=math.min(self.state.query_pos or len,len)
+        box.capacity=box.find-box.field-2
+        self.offset=math.max(0,box.pos-box.capacity,
+            math.min(self.offset or 0,box.pos,len-box.capacity))
+        box.offset=self.offset
+    end
     return box
 end
 
@@ -290,7 +320,7 @@ function Home:hit(x,y,box)
         local group=(y-box.top)//box.group_step+1
         if self.info.groups[group] then return 'group',group end
     elseif y>=box.top and x>box.split and y<box.top+box.count*box.step then
-        if box.native and x>=box.w-2 and #self.rows>box.count then
+        if box.scrollable and x>=box.w-2 then
             local dy=y-box.top
             if dy==0 then return 'up' end
             if dy==box.count*box.step-1 then return 'down' end
@@ -301,9 +331,38 @@ function Home:hit(x,y,box)
     end
 end
 
-local function focus_search(self,query)
+local function focus_search(self,query,pos)
     self.state.query=query or ''
+    self.state.query_pos=pos or #self.state.query
     self.caret_since=nil
+end
+
+local function edit_search(self,keys,pos)
+    local q,byte=self.state.query,keys._STRING
+    -- Number keys can arrive as printable text and navigation in one event.
+    if byte and byte>=32 and byte<127 then
+        if #q>=64 then return true end
+        q=q:sub(1,pos)..string.char(byte)..q:sub(pos+1)
+        pos=pos+1
+    elseif byte==0 then
+        if pos==0 then return true end
+        q=q:sub(1,pos-1)..q:sub(pos+1)
+        pos=pos-1
+    elseif keys.CUSTOM_DELETE then
+        if pos==#q then return true end
+        q=q:sub(1,pos)..q:sub(pos+2)
+    elseif keys.KEYBOARD_CURSOR_LEFT then pos=math.max(0,pos-1)
+    elseif keys.KEYBOARD_CURSOR_RIGHT then pos=math.min(#q,pos+1)
+    elseif keys.CUSTOM_HOME then pos=0
+    elseif keys.CUSTOM_END then pos=#q
+    else return false end
+    local changed=q~=self.state.query
+    focus_search(self,q,pos)
+    if changed then
+        self.state.matches=nil
+        self:rebuild()
+    end
+    return true
 end
 
 -- Start each focus or edit on the visible half of the cycle. Use real time
@@ -326,10 +385,11 @@ function Home:onInput(keys)
     elseif keys.CUSTOM_CTRL_L then self:changeLanguage()
     elseif keys.CUSTOM_CTRL_D then self:changeLanguage(true)
     elseif not box then return false
-    elseif keys.CUSTOM_CTRL_F or not q and keys._STRING==47 then focus_search(self,q)
+    elseif keys.CUSTOM_CTRL_F or not q and keys._STRING==47 then focus_search(self,q,box.pos)
     elseif keys.CUSTOM_CTRL_1 then self:showStatus(1)
     elseif keys.CUSTOM_CTRL_2 then self:showStatus(2)
     elseif keys.CUSTOM_CTRL_3 then self:showStatus(3)
+    elseif q and edit_search(self,keys,box.pos) then return true
     elseif keys.KEYBOARD_CURSOR_LEFT or keys.CUSTOM_CTRL_Y then self:selectGroup(self.state.group-1)
     elseif keys.KEYBOARD_CURSOR_RIGHT or keys.CUSTOM_CTRL_T then self:selectGroup(self.state.group+1)
     elseif keys.STANDARDSCROLL_UP or keys.KEYBOARD_CURSOR_UP or keys.CONTEXT_SCROLL_UP then self:select(self.index-1)
@@ -341,13 +401,7 @@ function Home:onInput(keys)
     elseif keys.CUSTOM_CTRL_HOME then self:select(1)
     elseif keys.CUSTOM_CTRL_END then self:select(#self.rows)
     elseif keys.SELECT then self:open(self.rows[self.index])
-    elseif q and keys._STRING then
-        local byte=keys._STRING
-        if byte==0 then q=q:sub(1,-2)
-        elseif byte>=32 and byte<127 and #q<64 then q=q..string.char(byte) end
-        focus_search(self,q)
-        self.state.matches=nil
-        self:rebuild()
+    elseif q and keys._STRING then return true
     elseif keys._MOUSE_L then
         local x,y=self:getMousePos()
         local area,i=self:hit(x,y,box)
@@ -356,7 +410,10 @@ function Home:onInput(keys)
         elseif area=='meter' then self:showStatus(i)
         elseif area=='search' then
             if q then self:back() else focus_search(self) end
-        elseif area=='field' then focus_search(self,q)
+        elseif area=='field' then
+            local pos=box.offset+math.max(0,x-box.field-1)
+            if pos>box.pos then pos=pos-1 end
+            focus_search(self,q,math.min(pos,#q))
         elseif area=='row' then self:select(i);self:open(self.rows[i])
         elseif area=='scroll' then self:select(i)
         elseif area=='up' then self:select(self.index-1)

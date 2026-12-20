@@ -70,11 +70,11 @@ function draw(item,line)
     end
 end
 
-local function add(items,item)
+local function add(items,item,first)
     local lines={}
     draw(item,function(k,v) lines[#lines+1]=v and k..'  '..v or k end)
     item.detail=table.concat(lines,'\n\n')
-    items[#items+1]=item
+    table.insert(items,first and 1 or #items+1,item)
 end
 
 -- A provider card can group blocked clients and optional warnings. Open the
@@ -89,6 +89,49 @@ local function diagnostic_owner(issue)
         end
     end
     return conflict or issue.owners[1] or issue.target
+end
+
+-- Prefer the selected dependency, not just the first problem of the same mod.
+-- The graph stays global so shared requirements and downstream users remain visible.
+function match_issue(items,owner,issue)
+    local target=issue and issue.target
+    if issue and issue.chain then
+        target=issue.chain[#issue.chain]
+        owner=issue.cause_owner or owner
+    end
+    local indirect
+    for _,item in ipairs(items) do
+        local r=item.issue
+        if r then
+            local direct=false
+            for _,id in ipairs(r.owners) do
+                if id==owner then direct=true;break end
+            end
+            if direct and (not issue or
+                    (issue.resource and r.resource==issue.resource) or
+                    (target and (r.target==target or r.host==target)) or
+                    (not target and not issue.resource and r.code==(issue.cause_code or issue.code))) then
+                return item.id
+            end
+            if not issue and not indirect then
+                if r.target==owner then indirect=item.id end
+                for _,id in ipairs(r.affected) do
+                    if id==owner then indirect=item.id;break end
+                end
+            end
+        end
+    end
+    return indirect
+end
+
+-- If this particular issue has no dependency advice, do not make Enter
+-- act on the first unrelated mod. The global suggestions stay below it.
+function focus(items,owner,issue)
+    local id=match_issue(items,owner,issue)
+    if id or not items[1] or not items[1].issue then return id end
+    local row={id='repair/no_match',title=owner,sub='No matching advice',repair=items[1].repair}
+    add(items,row,true)
+    return row.id
 end
 
 function content()

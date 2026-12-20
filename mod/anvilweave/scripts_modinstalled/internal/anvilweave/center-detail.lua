@@ -9,6 +9,44 @@ local home=reqscript('internal/anvilweave/center-home')
 local text=home.drawText
 
 local labels={
+    Retest={'建议复验','建議複驗'}, ['Affected mods']={'受影响模组','受影響模組'},
+    ['Ctrl-B shows affected mods.']={'按 Ctrl-B 只看受影响的模组。','按 Ctrl-B 只看受影響的模組。'},
+    ['Still available. Retest after updating.']={'当前仍可用，建议更新后复验。','目前仍可用，建議更新後複驗。'},
+    ['Review unavailable. Check diagnostics.']={'无法评估影响，请查看依赖诊断。','無法評估影響，請查看相依診斷。'},
+    ['Provider version']={'前置版本','前置版本'}, ['Upstream mod']={'关联前置','關聯前置'},
+    Compare={'对照报告','對照報告'}, Select={'选取','選取'}, Comparison={'报告对照','報告對照'},
+    ['New only']={'仅新增','僅新增'}, ['New findings only']={'仅显示已确认的新增记录','僅顯示已確認的新增記錄'},
+    ['Choose first report']={'选择更新前的报告','選擇更新前的報告'},
+    ['Choose second report']={'选择当前游戏或更新后的报告','選擇目前遊戲或更新後的報告'},
+    ['Comparison with gaps']={'报告对照 · 部分记录证据不足','報告對照 · 部分記錄證據不足'},
+    ['First report']={'前一份报告','前一份報告'}, ['Second report']={'后一份报告','後一份報告'},
+    ['Current game']={'当前游戏','目前遊戲'}, ['Live comparison']={'即时对照','即時對照'},
+    ['Compare with the game now. No file will be saved.']={'读取当前游戏进行对照，不保存文件。','讀取目前遊戲進行對照，不儲存檔案。'},
+    ['Only open reports you trust in the game folder.']={'请只打开游戏目录内可信的报告。','請只開啟遊戲目錄內可信的報告。'},
+    ['Selection order determines before and after.']={'按选择顺序确定前后，时间为 UTC。','按選擇順序確定前後，時間為 UTC。'},
+    ['Showing the newest 100 reports.']={'仅列出最新的 100 份报告。','僅列出最新的 100 份報告。'},
+    ['No reports']={'暂无报告','暫無報告'},
+    ['Export a report with Ctrl-E in Conflict center.']={'按 Esc 返回冲突中心，按 Ctrl-E 导出首份报告。','按 Esc 返回衝突中心，按 Ctrl-E 匯出首份報告。'},
+    ['Cannot list reports. Check the game folder.']={'无法列出报告，请检查游戏目录。','無法列出報告，請檢查遊戲目錄。'},
+    ['All findings']={'全部记录','全部記錄'}, ['Limited coverage']={'核对范围有限','核對範圍有限'},
+    ['New finding']={'新增记录','新增記錄'}, ['Finding changed']={'判断或建议有变化','判斷或建議有變化'},
+    ['Still present']={'持续出现','持續出現'}, ['No longer seen']={'本次未见','本次未見'},
+    ['Absence does not prove a fix.']={'本次未见不代表已修复。','本次未見不代表已修復。'},
+    Before={'前','前'}, After={'后','後'}, Source={'来源','來源'}, Subject={'对象','對象'},
+    Details={'详情','詳情'}, Focus={'界面','介面'},
+    ['Package changes']={'安装包变化','安裝包變化'}, ['Package added']={'新增安装包','新增安裝包'},
+    ['Package removed']={'移除安装包','移除安裝包'}, ['Package changed']={'安装包有变化','安裝包有變化'},
+    ['Builds on disk / in world']={'磁盘版本号 / 世界版本号','磁碟版本號 / 世界版本號'},
+    ['Incomplete inventory']={'清单不完整','清單不完整'}, ['Title and world differ']={'标题界面与世界范围不同','標題介面與世界範圍不同'},
+    ['Unknown host version']={'宿主或 AW 版本未知','宿主或 AW 版本未知'},
+    ['Incomplete shortcut check']={'快捷键检查不完整','快捷鍵檢查不完整'},
+    ['Some packages cannot be matched']={'部分安装包无法核对','部分安裝包無法核對'},
+    ['Some findings cannot be compared']={'部分记录无法对照','部分記錄無法對照'},
+    ['Missing from first inventory']={'前一份清单中没有该包','前一份清單中沒有該包'},
+    ['Missing from second inventory']={'后一份清单中没有该包','後一份清單中沒有該包'},
+    ['Disk build changed']={'磁盘版本号变化','磁碟版本號變化'}, ['World build changed']={'世界版本号变化','世界版本號變化'},
+    ['Active status changed']={'启用状态变化','啟用狀態變化'}, ['No package mapping']={'没有对应的安装包','沒有對應的安裝包'},
+    ['Unknown classification']={'无法确认问题类型','無法確認問題類型'},
     Plans={'联合修复','聯合修復'}, Shown={'列出方案','列出方案'}, Unlisted={'未列出','未列出'},
     Recommended={'推荐方案','推薦方案'}, Alternative={'备选方案','備選方案'},
     ['Isolation preview']={'隔离试算','隔離試算'}, ['New issues']={'有新增风险','有新增風險'},
@@ -26,6 +64,7 @@ local labels={
     ['Plans tested']={'已试算方案','已試算方案'},
     ['Other useful plans not shown']={'未列出的有效方案','未列出的有效方案'},
     Advice={'修复建议','修復建議'}, Issues={'问题','問題'},
+    ['No matching advice']={'当前问题无对应建议','目前問題無對應建議'},
     ['No advice to show']={'暂无修复建议','暫無修復建議'},
     ['No common version']={'版本要求不相容','版本要求不相容'},
     ['AW component unavailable']={'AW 组件不可用','AW 元件無法使用'},
@@ -72,6 +111,10 @@ local labels={
     ['Ctrl-X previews removal.']={'按 Ctrl-X 模拟移除。','按 Ctrl-X 模擬移除。'},
     ['Uses current declarations only. No files are changed.']={'仅按当前声明推演，不会修改文件。','僅按目前宣告推演，不會修改檔案。'},
     ['Select a mod to preview a version change or removal.']={'选择模组，预演更新或移除的影响。','選擇模組，預演更新或移除的影響。'},
+    ['Export TSV']={'导出报告','匯出報告'},
+    ['Command source unclear']={'命令来源待核实','指令來源待確認'},
+    ['Entry scope unclear']={'入口范围待核实','入口範圍待確認'},
+    ['Provider not verified']={'前置来源待核实','前置來源待確認'},
     ['Game only']={'仅游戏内','僅遊戲內'},
     ['SDK only']={'仅离线','僅離線'},
     ['Blocked by AW']={'AW 已阻止启用','AW 已阻止啟用'},
@@ -193,6 +236,7 @@ local labels={
     Previous={'上一页','上一頁'}, Next={'下一页','下一頁'}, Group={'分组','分組'},
     Default={'默认值','預設值'}, Open={'打开','開啟'}, Disable={'禁用','停用'}, Enable={'启用','啟用'},
     Reset={'重置','重設'}, ['Reset mod']={'重置模组','重設模組'}, Memories={'回忆','記憶'},
+    ['All mods']={'全部模组','全部模組'}, ['This mod']={'此模组','此模組'},
     Stats={'统计','統計'}, Back={'返回','返回'}, All={'全部','全部'}, Cause={'原因','原因'},
     Packs={'资源包','資源包'}, Languages={'语言','語言'}, Hotkeys={'快捷键','快速鍵'},
     Choose={'选择','選擇'}, Toggle={'切换','切換'}, Edit={'编辑','編輯'}, Stop={'停止','停止'},
@@ -244,8 +288,8 @@ function button(self,dc)
     label(m,dc,5,0,'Home',over and COLOR_YELLOW or COLOR_WHITE,5,bg)
 end
 
--- The same slots drive both hover and click. The two arrows wrap through
--- every registered page, including pages provided by third-party mods.
+-- The same slots drive hover and click, whether the current page list
+-- belongs to a Home category or includes all registered pages.
 Header=defclass(Header,widgets.Widget)
 local function direction(self)
     local x=self:getMousePos()
@@ -270,9 +314,17 @@ function Header:onRenderBody(dc)
     local page=m.pages[m.page]
     local bg,span=paper(m),w<55 and 7 or 10
     local limit=w-2*span-10
-    text(dc,0,0,'>',COLOR_GREY,1,bg)
-    if page.owner then text(dc,2,0,page.title,COLOR_YELLOW,limit,bg)
-    else label(m,dc,2,0,page.id,COLOR_YELLOW,limit,bg) end
+    local x=0
+    if m.route_group then
+        local size=#home.captions[m.route_group][1]
+        if limit>=size+3+#home.captions[page.id][1] then
+            label(m,dc,0,0,m.route_group,COLOR_GREY,size,bg)
+            x=size+1
+        end
+    end
+    text(dc,x,0,'>',COLOR_GREY,1,bg)
+    if page.owner then text(dc,x+2,0,page.title,COLOR_YELLOW,limit-x,bg)
+    else label(m,dc,x+2,0,page.id,COLOR_YELLOW,limit-x,bg) end
     local function arrow(x,d,s)
         local field=over==d and art.drawBand(dc,m.atlas.hub.hover,x,0,span) or bg
         text(dc,x+1,0,s,over==d and COLOR_YELLOW or COLOR_LIGHTGREEN,8,field)
@@ -302,7 +354,7 @@ function Key:onRenderBody(dc)
     label(m,dc,#key+2,0,self.label,over and COLOR_YELLOW or COLOR_WHITE,w-#key-2,bg)
 end
 
-local actions={'action','impact_remove','impact_undo','impact_clear','plans_open','watch_dismiss','watch_forget','repair_open','refresh','diagnose','impact_open','reset','reset_all','restore_key','disable_key',
+local actions={'action','impact_remove','impact_undo','impact_clear','plans_open','watch_dismiss','watch_forget','watch_focus','repair_open','conflict_export','conflict_compare','refresh','diagnose','settings_filter','impact_open','reset','reset_all','restore_key','disable_key',
     'panel_prev','panel_next','panel_group','panel_reset','pack_priority','pack_filter','pack_preview',
     'pack_defaults','unread','read','category','mute','skills','personality','needs','nearby','memory',
     'debug_mode','debug_trace','debug_live','debug_save'}
@@ -341,7 +393,10 @@ local function render_list(list,dc)
         local active=list.selected==i
         local band=active and hub.chosen or i==over and hub.hover
         local bg=band and art.drawBand(dc,band,0,y,w) or paper(m)
-        text(dc,2,y,tostring(item.label or item.title):gsub('%c',' '),active and COLOR_YELLOW or COLOR_WHITE,w-3,bg)
+        local color=active and COLOR_YELLOW or COLOR_WHITE
+        if m.comparison and not item.delta and not item.package and not item.file then
+            label(m,dc,2,y,item.title,color,w-3,bg)
+        else text(dc,2,y,tostring(item.label or item.title):gsub('%c',' '),color,w-3,bg) end
         local state=states[item.state]
         if item.target~=nil and item.impact then text(dc,0,y,'*',COLOR_YELLOW,1,bg) end
         if item.repair or item.watch or item.impact or item.unavailable or item.discovery
@@ -424,6 +479,7 @@ local function renderer(m)
         return reqscript('internal/anvilweave/impact-view').draw
     end
     if page=='conflicts' and #item.detail<=4096 then
+        if m.comparison then return reqscript('internal/anvilweave/conflict-history').draw end
         return reqscript('internal/anvilweave/conflict-center').draw
     end
     if page=='discovery' and item.discovery and #item.detail<=4096 then
@@ -505,7 +561,7 @@ end
 function install(m)
     m.lines={}
     m:addviews{
-        Key{view_id='exit',label='Close',key='LEAVESCREEN',on_activate=function() m.parent_view:dismiss() end},
+        Key{view_id='exit',label='Back',key='LEAVESCREEN',on_activate=function() m:back() end},
         widgets.Label{view_id='mod_report',frame={t=9,l=34,r=0,b=5},visible=false,
             auto_height=false,scroll_keys={},text=''},
     }
@@ -514,7 +570,9 @@ function install(m)
     v.title.onRenderBody=function(self,dc)
         local width=self.frame_body.width
         local bg=art.drawBand(dc,m.atlas.hub.cursor,0,0,width)
-        if m.item or m.pages[m.page].owner then
+        if m.comparison and m.item and not m.item.delta and not m.item.package and not m.item.file then
+            label(m,dc,2,0,m.item.title,COLOR_YELLOW,width-3,bg)
+        elseif m.item or m.pages[m.page].owner then
             text(dc,2,0,self.text,COLOR_YELLOW,width-3,bg)
         else label(m,dc,2,0,m.pages[m.page].id,COLOR_YELLOW,width-3,bg) end
     end
@@ -524,12 +582,17 @@ end
 function updatePage(m,heading,items)
     local v,page=m.subviews,m.pages[m.page]
     local mods=page.id=='mods'
-    local height=(mods or page.id=='impact' or page.id=='watch' or page.id=='repair' or page.id=='plans') and 4 or 3
+    local height=(mods or page.id=='conflicts' or page.id=='impact' or page.id=='watch' or page.id=='repair' or page.id=='plans') and 4 or 3
     if v.list.row_height~=height then
         v.list.row_height=height
         v.list:updateLayout()
     end
     m.subtitle,m.counts,m.preview_counts=heading,nil,nil
+    if page.id=='settings' then
+        m.entries=#items
+        m.subtitle=nil
+        return
+    end
     if m.query and m.query~='' then return end
     if page.id=='plans' and items[1] then
         local r=items[1].plans
@@ -543,27 +606,23 @@ function updatePage(m,heading,items)
         m.preview_counts='repair'
     elseif page.id=='watch' and items[1] then
         local r=items[1].watch
-        m.counts={#r.mods+#r.host,r.counts.blocked,r.counts.lost}
-        m.preview_counts='watch'
+        if m.watch_only then
+            m.counts={r.review.counts.check,r.review.counts.blocked,r.review.counts.lost}
+            m.preview_counts='affected'
+        else
+            m.counts={#r.mods+#r.host,r.counts.blocked,r.counts.lost}
+            m.preview_counts='watch'
+        end
     elseif page.id=='impact' and items[1] then
         local s=items[1].summary
         if s then
             m.counts={s.planned,s.blocked,s.lost}
             m.preview_counts=true
         end
-    elseif mods then
-        -- As on the home screen, count clients only. AW itself remains
-        -- selectable so its version and dependencies can still be inspected.
-        local registered,blocked,warnings=0,0,0
-        for _,item in ipairs(items) do
-            if item.id~='anvilweave' then
-                registered=registered+1
-                if item.state=='BLOCKED' then blocked=blocked+1 end
-                warnings=warnings+#item.report.warnings
-            end
-        end
-        m.counts={registered,blocked,warnings}
-    elseif page.id=='settings' or page.id=='features' then
+    elseif mods and items[1] then
+        local s=items[1].summary
+        m.counts={s.registered,s.blocked,s.warnings}
+    elseif page.id=='features' then
         m.entries=#items
         m.subtitle=nil
     end
@@ -572,6 +631,7 @@ end
 local counters={'registered','blocked','warnings'}
 local repair_labels={'Issues','blocked','warnings'}
 local plan_labels={'Shown','blocked','Unlisted'}
+local affected_labels={'Retest','New blocks','Opt. loss'}
 local watch_labels={'Changed','New blocks','Opt. loss'}
 local preview_labels={'Planned','New blocks','Opt. loss'}
 local icons={'layers','stop','warn'}
@@ -582,8 +642,22 @@ function paint(m,dc)
     art.drawRule(dc,hub.rule[1][1],0,bar,w-1,bar)
     art.drawRule(dc,hub.rail[1][1],30,6,30,bar-1)
     if m.subviews.message.visible then return end
-    if m.counts then
-        local names=m.preview_counts=='plans' and plan_labels or m.preview_counts=='watch' and watch_labels or m.preview_counts=='repair' and repair_labels
+    if m.pages[m.page].id=='settings' then
+        local query=m.query and m.query~='' and m.query
+        local space=w-20
+        local width=query and space//2 or space
+        if m.scope then text(dc,1,3,m.scope,COLOR_WHITE,width,paper(m))
+        else label(m,dc,1,3,'All mods',COLOR_WHITE,width) end
+        if query then
+            art.drawSprite(dc,width+2,3,hub.find)
+            text(dc,width+6,3,query,COLOR_GREY,space-width-5,paper(m))
+        end
+        label(m,dc,w-17,3,'Entries',COLOR_GREY,8)
+        text(dc,w-8,3,tostring(m.entries),COLOR_WHITE,7,paper(m))
+    elseif m.comparison and not (m.query and m.query~='') and m.subtitle then
+        label(m,dc,1,3,m.subtitle,m.comparison.report and m.comparison.report.partial and COLOR_YELLOW or COLOR_WHITE,w-2)
+    elseif m.counts then
+        local names=m.preview_counts=='plans' and plan_labels or m.preview_counts=='affected' and affected_labels or m.preview_counts=='watch' and watch_labels or m.preview_counts=='repair' and repair_labels
             or m.preview_counts and preview_labels or counters
         for i,n in ipairs(m.counts) do
             local x=(i-1)*w//3+1

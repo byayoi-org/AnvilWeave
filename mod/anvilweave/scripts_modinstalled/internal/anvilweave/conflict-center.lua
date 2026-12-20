@@ -167,10 +167,14 @@ function snapshot(scope)
     return report
 end
 
--- The command never reads the optional report, even when one is installed.
-function export(aw_version)
+-- Both paths collect unfiltered game evidence, never the imported SDK report.
+function prepare_export(aw_version)
     local report,inv=collect(nil,true)
-    return reqscript('internal/anvilweave/conflict-export').save(report,inv,aw_version)
+    return reqscript('internal/anvilweave/conflict-export').prepare(report,inv,aw_version)
+end
+
+function export(aw_version)
+    return prepare_export(aw_version).save()
 end
 
 local names={
@@ -186,6 +190,22 @@ local names={
     raw_duplicate='Duplicate RAW',state_callback_collision='Shared callback key',
     keybinding_overlap='Shortcut in source',
 }
+function finding_name(code) return names[code] or code end
+
+function capture(aw_version)
+    local report,inv=collect(nil,true)
+    return reqscript('internal/anvilweave/conflict-export').capture(report,inv,aw_version)
+end
+
+-- Match the complete projected AW record, never just a mod ID in a file.
+function live_target(targets,f)
+    if not targets or not f.after or f.source~='aw' then return end
+    local pkgs=#f.packages>0 and table.concat(f.packages,',') or '?'
+    local owners=#f.owners>0 and table.concat(f.owners,',') or '?'
+    return targets[table.concat({'F','aw',f.code,f.after.classification,f.after.action,
+        pkgs,owners,f.subject,f.detail,f.focus},'\t')]
+end
+
 local badges={aw='AW',live='Live',offline='SDK'}
 local origins={aw='AW declarations',live='Current inventory',offline='Offline sample'}
 local comparisons={matched='Build numbers match',unknown='Build not confirmed',missing='Package not found',
@@ -194,6 +214,20 @@ local disk_status={loaded='Report loaded',invalid='Invalid report',unavailable='
 local verdict={
     blocked='Blocked by AW',observed='Observed in game',potential='Needs verification',
     informational='For reference',unknown='Insufficient evidence',
+}
+-- Discovery can report candidates even when ownership or the winning
+-- command is ambiguous. Avoid stating a diagnosis in that case.
+local uncertain={
+    entry_shadowed='Command source unclear',scope_override='Entry scope unclear',
+    active_version_mismatch='Build not confirmed',missing_provider='Provider not verified',
+}
+-- Search the same plain ASCII phrases on localized and text-only hosts.
+local keywords={
+    blocked='shouzu',observed='yiguance',potential='daiyanzheng',informational='cankao',
+    unknown='zhengjubuzu weizhi',offline='lixian',live='youxinei',aw='dengji',
+    missing='queshaoqianzhi qianzhiqueshi',version='banbenbufu',cycle='xunhuanyilai',
+    hotkey_overlap='kuaijiejian',keybinding_overlap='kuaijiejian',raw_duplicate='raw chongfu',
+    entry_shadowed='mingling',state_callback_collision='huidiao',
 }
 
 local function short_list(list)
@@ -204,12 +238,19 @@ local function report_time(utc)
     return utc:sub(1,4)..'-'..utc:sub(5,6)..'-'..utc:sub(7,8)..'  '..utc:sub(10,11)..':'..utc:sub(12,13)..' UTC'
 end
 
-local function describe(item,line)
+local function describe(item,line,cli)
     local f=item.issue
     if f then
-        line(origins[f.source],nil,'source')
+        -- Preserve the command's evidence order. Both UI renderers put the
+        -- assessment and next step before variable-length IDs and file lists.
+        if cli then line(origins[f.source],nil,'source') end
         line(verdict[f.classification],nil,f.classification)
-        line(names[f.code] or 'Check',f.subject)
+        if not cli then line(f.advice,nil,'next') end
+        line(item.sub or names[f.code] or 'Check',f.subject)
+        if not cli then
+            line(origins[f.source],nil,'info')
+            if f.source=='offline' then line('Offline evidence cannot prove a live conflict.',nil,'info') end
+        end
         if #f.packages>0 then line('DF package',short_list(f.packages)) end
         if f.owners then line('AW ID',short_list(f.owners)) end
         if f.range then line('Required',f.range) end
@@ -219,7 +260,7 @@ local function describe(item,line)
                 line(({same='Same definition text',different='Different definition text',
                     unknown='Definition text unknown'})[f.context])
             elseif f.code=='keybinding_overlap' then line('Shared focus',f.context) end
-            line(f.advice)
+            if cli then line(f.advice) end
             for _,b in ipairs(f.builds) do
                 local pair=('[%d] %s  #%s / #%s'):format(b.ref,b.id,b.sample or '?',b.current or '?')
                 if b.world and b.world~=b.current then pair=pair..'  world #'..b.world end
@@ -228,7 +269,7 @@ local function describe(item,line)
             for _,loc in ipairs(f.locations) do
                 line('Source line',('[%d] %s:%d'):format(loc.ref,loc.path,loc.line),'info')
             end
-            line('Offline evidence cannot prove a live conflict.',nil,'info')
+            if cli then line('Offline evidence cannot prove a live conflict.',nil,'info') end
         else
             if f.code=='hotkey_overlap' then
                 line('Shared focus',f.context)
@@ -238,7 +279,7 @@ local function describe(item,line)
             elseif f.code=='scope_override' and f.classification=='informational' then
                 line('Selected scope',f.peer_scope)
             end
-            line(f.advice)
+            if cli then line(f.advice) end
         end
         return
     end
@@ -272,15 +313,15 @@ end
 
 function draw(item,line)
     local color={blocked=COLOR_LIGHTRED,observed=COLOR_YELLOW,potential=COLOR_YELLOW,
-        unknown=COLOR_GREY,informational=COLOR_GREY,info=COLOR_GREY,source=COLOR_LIGHTCYAN}
+        unknown=COLOR_GREY,informational=COLOR_GREY,info=COLOR_GREY,source=COLOR_LIGHTCYAN,next=COLOR_LIGHTCYAN}
     describe(item,function(key,value,tone) line(key,value,color[tone]) end)
 end
 
-local function detail(item)
+local function detail(item,cli)
     local lines={}
     describe(item,function(key,value)
         lines[#lines+1]=key..(value and '   '..value or '')
-    end)
+    end,cli)
     return table.concat(lines,'\n')
 end
 
@@ -288,22 +329,38 @@ local function visible(source,filter)
     return not filter or (source=='offline')==(filter=='offline')
 end
 
-local function list(report,filter)
-    local items={}
-    for i,f in ipairs(report.issues) do
+-- A rescan can insert unrelated findings ahead of the selection. The key
+-- stays inside the UI and never serves as a mod ID or a command argument.
+local function row_id(f,seen)
+    local key=table.concat({f.source,f.code,f.subject or '',f.range or '',f.context or '',
+        f.entry or '',f.peer_entry or '',f.scope or '',f.peer_scope or '',
+        table.concat(f.owners or {},'\1'),table.concat(f.packages,'\1')},'\0')
+    seen[key]=(seen[key] or 0)+1
+    return key..'\0'..seen[key]
+end
+
+local function list(report,filter,cli)
+    local items,seen={},{}
+    for _,f in ipairs(report.issues) do
         if visible(f.source,filter) then
             local title=f.source=='aw' and f.owners[1] or f.source=='offline' and f.subject or f.packages[1]
             if f.code=='raw_duplicate' then title=f.subject:match('([^:]+)$') end
-            local item={id=f.source..'/'..f.code..'/'..i,title=badges[f.source]..'  '..title,
-                sub=names[f.code] or 'Check',issue=f,source=f.source,utc=report.offline.utc,
-                search=table.concat({f.source,f.severity,f.code,f.classification,f.action,table.concat(f.packages,' ')},' '),
+            -- Distinguish multiple failed requirements on the same client.
+            -- The action target remains the original owner, never the label.
+            if f.source=='aw' and f.subject and f.subject~=title then title=title..' / '..f.subject end
+            local unclear=not cli and f.classification=='unknown' and uncertain[f.code]
+            local item={id=row_id(f,seen),title=badges[f.source]..'  '..title,
+                sub=unclear or names[f.code] or 'Check',issue=f,source=f.source,utc=report.offline.utc,
+                search=table.concat({f.source,f.severity,f.code,f.classification,f.action,
+                    table.concat(f.packages,' '),table.concat(f.owners or {},' '),
+                    keywords[f.source],keywords[f.classification],keywords[f.code] or ''},' '),
                 state=f.classification=='blocked' and 'BLOCKED' or
                     (f.classification=='observed' or f.classification=='potential') and 'WARNING' or nil}
             -- Only live, attributed data offers navigation. Never use IDs
             -- or paths from an imported report as an action target.
             if f.source=='aw' then item.action,item.owner='Diagnose',f.owners[1]
             elseif f.source=='live' then item.action,item.owner='Locate',f.packages[1] end
-            item.detail=detail(item)
+            item.detail=detail(item,cli)
             items[#items+1]=item
         end
     end
@@ -329,7 +386,7 @@ function content(scope,filter)
 end
 
 function format(report)
-    local items,heading=list(report)
+    local items,heading=list(report,nil,true)
     local lines={heading}
     for _,item in ipairs(items) do
         local f=item.issue

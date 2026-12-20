@@ -13,11 +13,13 @@ local captions={
     blocked={'Blocked mods','受阻模组','受阻模組'},
     shown={'Show toolbar icon','显示工具栏图标','顯示工具列圖示'},
     badge={'Status badge','显示状态标记','顯示狀態標記'},
+    watch={'Version watch','版本巡检','版本巡檢'},
     on={'On','开启','開啟'},off={'Off','关闭','關閉'},
     hint={'Quick menu from Home','在首页打开此菜单','在首頁開啟此選單'},
     failed={'Could not save setting','无法保存设置','無法儲存設定'},
 }
 local rows={'open','blocked','shown','badge'}
+local watch_index=#rows+1
 local icons={'anvil','stop','sliders','warn'}
 local pens={normal=COLOR_WHITE,gold=COLOR_YELLOW,muted=COLOR_GREY,
     good=COLOR_LIGHTGREEN,alert=COLOR_LIGHTRED}
@@ -32,6 +34,8 @@ local function prepare(atlas)
     end
     local ok=pcall(function()
         for _,key in ipairs(rows) do add(key,'normal');add(key,'gold') end
+        add('watch','normal')
+        add('watch','gold')
         add('title','gold')
         add('on','good')
         add('off','muted')
@@ -49,13 +53,31 @@ Menu.ATTRS{
 
 function Menu:init()
     self.index=1
+    self.row_count=#rows
     self.options=launcher.settings()
     self.atlas=art.resolve()
     self.labels=prepare(self.atlas)
     self.version=reqscript('anvilweave').VERSION
+    -- Read the alert once per menu, never while drawing or moving the cursor.
+    local ok,pending=pcall(function()
+        if reqscript('internal/anvilweave/hosts').in_fortress()
+                and reqscript('internal/anvilweave/host-site').loaded() then
+            return reqscript('internal/anvilweave/compat-watch').pending(false)
+        end
+    end)
+    if ok and type(pending)=='boolean' then
+        self.row_count,self.pending=watch_index,pending
+    end
 end
 
 function Menu:activate(i)
+    if i==watch_index then
+        if self.row_count==watch_index and view==self.parent_view then
+            self.parent_view:dismiss()
+            reqscript('internal/anvilweave/manager').show('watch')
+        end
+        return
+    end
     self.index=i
     if i<=2 then
         self.parent_view:dismiss()
@@ -81,8 +103,9 @@ function Menu:hit()
     local x,y=self:getMousePos()
     local frame=self.frame_body
     local step=layout(frame)
-    if not step or not x or x<0 or x>=frame.width or y<0 then return end
+    if not step or not x or x<0 or x>=frame.width or y<0 or y>=frame.height then return end
     if y<2 and x>=frame.width-3 then return 'close' end
+    if self.row_count==watch_index and y>=frame.height-2 then return watch_index end
     local i=(y-3)//step+1
     if rows[i] and (y-3)%step<2 then return i end
 end
@@ -91,10 +114,11 @@ function Menu:onInput(keys)
     if Menu.super.onInput(self,keys) then return true end
     if keys.LEAVESCREEN or keys._MOUSE_R then self.parent_view:dismiss()
     elseif not layout(self.frame_body) then return false
+    elseif keys.CUSTOM_CTRL_W and self.row_count==watch_index then self:activate(watch_index)
     elseif keys.STANDARDSCROLL_UP or keys.KEYBOARD_CURSOR_UP or keys.CONTEXT_SCROLL_UP then
-        self.index=(self.index-2)%#rows+1
+        self.index=(self.index-2)%self.row_count+1
     elseif keys.STANDARDSCROLL_DOWN or keys.KEYBOARD_CURSOR_DOWN or keys.CONTEXT_SCROLL_DOWN then
-        self.index=self.index%#rows+1
+        self.index=self.index%self.row_count+1
     elseif keys.SELECT then self:activate(self.index)
     elseif keys._MOUSE_L then
         local hit=self:hit()
@@ -129,7 +153,9 @@ function Menu:onRenderBody(dc)
         if line then glyphs.draw(dc,line,x,y,w-x,2)
         else text(x,y,captions[key][1],style,paper) end
     end
-    label(1,0,'title','gold',bg)
+    local watch=self.row_count==watch_index
+    if watch and self.failed then label(1,0,'failed','alert',bg)
+    else label(1,0,'title','gold',bg) end
     if a then art.drawClose(dc,w-3,a,hover=='close')
     else text(w-3,0,'[x]','alert') end
     for _,y in ipairs{2,h-3} do
@@ -148,7 +174,19 @@ function Menu:onRenderBody(dc)
         elseif self.options[key] then label(w-6,y,'on','good',paper)
         else label(w-6,y,'off','muted',paper) end
     end
-    if self.failed then label(1,h-2,'failed','alert',bg)
+    -- Reuse the two-line hint area. The four existing hit targets and the
+    -- gap above the footer keep their positions on the smallest layout.
+    if watch then
+        local selected=self.index==watch_index
+        local active,paper=selected or hover==watch_index,bg
+        if active and hub then
+            paper=art.drawBand(dc,selected and hub.chosen or hub.hover,0,h-2,w)
+        end
+        text(1,h-2,'Ctrl-W','good',paper)
+        label(8,h-2,'watch',active and 'gold' or 'normal',paper)
+        if self.pending then text(w-6,h-2,'!','gold',paper) end
+        text(w-3,h-2,'>',active and 'gold' or 'muted',paper)
+    elseif self.failed then label(1,h-2,'failed','alert',bg)
     else
         text(1,h-2,'Ctrl-I','good',bg)
         label(8,h-2,'hint','muted',bg)

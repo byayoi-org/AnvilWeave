@@ -168,18 +168,10 @@ local function shared_findings(report)
     end
 end
 
-function snapshot(scope,audit_checks)
-    assert(scope==nil or type(scope)=='string', 'expected a mod ID')
-    local report,findings = registry.findings(scope)
-    report.scope, report.fortress, report.issues, report.claims = scope, runtime.ready(), {}, {}
-    local roots, cycles = index(findings)
-    for _, f in ipairs(findings) do
-        if includes(f.affected,scope) and
-                not (f.code=='blocked' and cycles[f.affected[1]..'/'..f.target]) then
-            explain(f,roots)
-            table.insert(report.issues,f)
-        end
-    end
+-- The dashboard and diagnostics collect the same live warnings. These are
+-- queries only, never a key rebind, option getter or client callback.
+local function runtime_findings(report,audit_checks)
+    local scope=report.scope
     if report.fortress then
         -- Report bad media after an explicit bind. Static conflicts already
         -- have a single finding in the registry, independent of client count.
@@ -261,6 +253,48 @@ function snapshot(scope,audit_checks)
             end
         end
     end
+end
+
+-- Read once when opening/refreshing Home or Mods. Avoid building dependency
+-- chains, claim queues and scoped reports per mod. Only enrich detached copies.
+-- Keep a legacy client's warnings visible without counting it as registered.
+function center_clients()
+    local rows=registry.diagnose()
+    local live={fortress=runtime.ready(),issues={},warnings=0}
+    runtime_findings(live)
+    local totals={registered=0,blocked=0,warnings=live.warnings}
+    local by_id,other={},{}
+    for _,row in ipairs(rows) do
+        by_id[row.id]=row
+        if row.id~='anvilweave' then
+            totals.registered=totals.registered+1
+            if not row.ok then totals.blocked=totals.blocked+1 end
+            totals.warnings=totals.warnings+#row.warnings
+        end
+    end
+    for _,f in ipairs(live.issues) do
+        -- A binding can involve several mods but is one runtime warning.
+        local owner=f.affected[1]
+        local row=by_id[owner]
+        if row then row.warnings[#row.warnings+1]=f.message
+        else other[owner]=(other[owner] or 0)+1 end
+    end
+    return rows,totals,other
+end
+
+function snapshot(scope,audit_checks)
+    assert(scope==nil or type(scope)=='string', 'expected a mod ID')
+    local report,findings = registry.findings(scope)
+    report.scope, report.fortress, report.issues, report.claims = scope, runtime.ready(), {}, {}
+    local roots, cycles = index(findings)
+    for _, f in ipairs(findings) do
+        if includes(f.affected,scope) and
+                not (f.code=='blocked' and cycles[f.affected[1]..'/'..f.target]) then
+            explain(f,roots)
+            table.insert(report.issues,f)
+        end
+    end
+    runtime_findings(report,audit_checks)
     table.sort(report.issues,function(a,b)
         if a.severity~=b.severity then return a.severity=='error' end
         if (a.chain~=nil)~=(b.chain~=nil) then return not a.chain end
@@ -274,10 +308,14 @@ function snapshot(scope,audit_checks)
     return report
 end
 
-function heading(report)
+function heading(report,clients_only)
+    local registered=report.registered
+    if clients_only and not report.scope and registry.check('anvilweave') then
+        registered=registered-1
+    end
     return ('%s%d blocked   %d warnings   %d registered   %s'):format(
         report.scope and report.scope..'  /  ' or '', report.blocked, report.warnings,
-        report.registered, report.fortress and 'Resources '..#report.claims or 'outside fortress')
+        registered, report.fortress and 'Resources '..#report.claims or 'outside fortress')
 end
 
 function summary(report)

@@ -6,13 +6,13 @@
 
 随包提供的 [GNU Unifont 16.0.04](https://unifoundry.com/pub/unifont/unifont-16.0.04/font-builds/) 点阵字体采用 [SIL Open Font License 1.1](FONT-LICENSE.txt)。保留该字体文件时请同时保留字体许可与署名。
 
-DFHack Lua 前置库，1.54.15。多个 Mod 可以交换消息、调用服务、协调绘制权限，共用计时器、要塞数据、配置界面、属性效果、物品、建筑、任务、地图格和农业查询。项目在 Windows 上的历史实测覆盖 DF 53.17 搭配 DFHack 53.17-r1 或 r2，以及 DF 53.18 搭配 DFHack 53.18-r1。各版本的实测项目以对应验收记录为准。
+DFHack Lua 前置库，1.54.20。多个 Mod 可以交换消息、调用服务、协调绘制权限，共用计时器、要塞数据、配置界面、属性效果、物品、建筑、任务、地图格和农业查询。项目在 Windows 上的历史实测覆盖 DF 53.17 搭配 DFHack 53.17-r1 或 r2，以及 DF 53.18 搭配 DFHack 53.18-r1。各版本的实测项目以对应验收记录为准。
 
 ## DF 53.18 与 DFHack 53.18-r1
 
-Windows 版已验证普通 Lua 模组、平滑移动状态读取、军队名册只读查询、受控物品操作与可选音效。1.54.4 的工坊版与 Windows x64 组件包可按需启用单位渲染，须通过宿主、组件和插件校验。标准包仅提供脚本能力。模组自行声明的版本限制会继续生效。重启游戏后运行 `anvilweave ui compat` 查看各项状态。
+Windows 版已验证普通 Lua 模组、平滑移动状态读取、军队名册只读查询、受控物品操作与可选音效。工坊版与 Windows x64 组件包可按需启用单位渲染，须通过宿主、组件和插件校验。标准包仅提供脚本能力。模组自行声明的版本限制会继续生效。重启游戏后运行 `anvilweave ui compat` 查看各项状态。
 
-On Windows with DF 53.18 and DFHack 53.18-r1, AW supports the fortress Lua profile, movement status queries, read-only military rosters, controlled item operations and optional audio. The 1.54.4 Workshop and Windows x64 packages enable optional native unit rendering after host, component and plugin checks. The standard package remains Lua-only. API 1 keeps legacy plant and creature material tokens in snapshots.
+On Windows with DF 53.18 and DFHack 53.18-r1, AW supports the fortress Lua profile, movement status queries, read-only military rosters, controlled item operations and optional audio. The Workshop and Windows x64 packages enable optional native unit rendering after host, component and plugin checks. The standard package remains Lua-only. API 1 keeps legacy plant and creature material tokens in snapshots.
 
 ## 1.54.0 · 批量战备预检
 
@@ -38,9 +38,13 @@ On Windows with DF 53.18 and DFHack 53.18-r1, AW supports the fortress Lua profi
 
 右键点击铁砧、在首页按 Ctrl-I 或运行 `anvilweave icon` 打开快捷菜单。红点表示有模组受阻。图标与红点可以独立开关，偏好随要塞保存。隐藏后也可用 `anvilweave icon show` 恢复。AW 会把同一位置上的小型 DFHack 工具栏按钮临时移到下方空位，保留原配置。
 
-左侧选择分组，右侧点选入口。点击顶部「已登记」「受阻」「警告」或按 Ctrl-1、Ctrl-2、Ctrl-3 查看对应模组，再点一次或按 Esc 返回。左右键切换分组，上下键选择，Enter 打开。详情页按 Ctrl-O 回到首页上次的选择。原有页面命令仍可用，例如 `anvilweave ui mods`。
+左侧选择分组，右侧点选入口。点击顶部「已登记」「受阻」「警告」或按 Ctrl-1、Ctrl-2、Ctrl-3 查看对应模组，再点一次或按 Esc 返回。左右键切换分组，上下键选择，Enter 打开。在详情页按 Esc 或右键先清除当前页的文字筛选，再逐级返回。Ctrl-O 直接回到首页上次的选择，红叉直接关闭。从命令直接打开的页面没有上级时，Esc 关闭窗口。原有页面命令仍可用，例如 `anvilweave ui mods`。
 
-点击右上角放大镜或按 Ctrl-F、/ 展开搜索框，看到闪烁的光标即可输入模组 ID、英文页面名或常用拼音，例如 `yilai`、`shezhi`。输入限可打印 ASCII 字符。退格逐字删除，再点放大镜、按 Esc 或右键即可收起搜索框，恢复原来的列表。在详情页使用 Ctrl-Y、Ctrl-T 或点击页码两侧的箭头切换页面。详情页的 Ctrl-F 仍只搜索当前页。
+首页、已登记列表和全局依赖诊断的登记数均不含 AW 自身。警告包含快捷键、翻译和服务等运行问题，按模组汇总。按 Ctrl-R 刷新。诊断或版本巡检中按 Ctrl-H 可定位相关修复建议。
+
+点击右上角放大镜或按 Ctrl-F、/ 展开搜索框，看到闪烁的光标即可输入模组 ID、英文页面名或常用拼音，例如 `lianhexiufu`、`chongtuzhongxin`。输入限可打印 ASCII 字符。可点选插入位置，用左右键移动光标，退格逐字删除，再点放大镜、按 Esc 或右键即可收起搜索框，恢复原来的列表。从分类的固定入口进入后，Ctrl-Y、Ctrl-T 和页码箭头按当前分类的顺序循环翻页。标题界面跳过需要载档的入口。搜索结果、状态筛选、模组快捷入口和直接命令保留全局页序。Ctrl-F 在详情中只搜索当前页。排查兼容问题时也可以在首页搜索 `banbenbufu`、`queshaoqianzhi` 或 `version mismatch`。
+
+要塞内打开「模组设置」，固定入口排在各模组快捷方式之前。选择模组 ID 时只读取这个模组的配置和选项。按 Ctrl-G 切换到全部模组，选中一行再按 Ctrl-G 便只看该模组。切换范围时保留搜索词和选中项。调用 `m:openSettings(key)` 仍可直接定位。指定的模组或设置失效时显示提示。
 
 图形模式下，管理中心使用 AW 自绘的细金边、功能图标和游戏原有的滚动条。首页三项统计平分顶栏可用空间，展开搜索框时自动收窄。小窗口自动切换为紧凑布局。原版图块不可用时保留文字导航。点击首页右上角的红叉或在普通分组中按 Esc 退出。
 
@@ -70,14 +74,14 @@ AWX2 增至 30 种普通材料，支持范围以双方和签发方的交集为�
 
 1. 安装与游戏匹配的 DFHack。在 DFHack 控制台运行 `lua ~dfhack.filesystem.getBaseDir()`，查看实际数据目录。
 2. 把核心包解压到该目录的 `mods` 下，确认文件为 `mods/anvilweave/info.txt`，重启游戏。
-3. 在标题界面运行 `anvilweave doctor` 检查游戏、DFHack、核心库版本和已登记的依赖。核心库应显示 `[OK] anvilweave 1.54.15`。进入要塞后可用 `gui/anvilweave` 打开管理中心，或用 `anvilweave status` 检查运行中的监听和任务。
+3. 在标题界面运行 `anvilweave doctor` 检查游戏、DFHack、核心库版本和已登记的依赖。核心库应显示 `[OK] anvilweave 1.54.20`。进入要塞后可用 `gui/anvilweave` 打开管理中心，或用 `anvilweave status` 检查运行中的监听和任务。
 
 本库使用 `scripts_modinstalled`。无需新建世界，也无需把它加入世界的 RAW 加载列表。更新时关闭游戏，替换旧版同名目录，避免同时保留多份。没有活跃效果时，核心库不会自行修改单位。
 
 ### 从旧版 1.x 或 0.5.0 升级
 
 1. 备份存档和正在使用的 Mod。若安装了示例，同步替换核心库和示例。只使用核心库的玩家可以继续单独安装。
-2. 启动后执行 `anvilweave doctor`。声明了 `^1.0.0` 或 `^1.2.0` 的 Mod 仍满足版本要求。声明 `^0.5.0`、`<1.0.0` 或精确限定为 `1.2.0` 的 Mod 会显示 BLOCKED。请检查该 Mod 是否已有支持 1.54.15 的版本。
+2. 启动后执行 `anvilweave doctor`。声明了 `^1.0.0` 或 `^1.2.0` 的 Mod 仍满足版本要求。声明 `^0.5.0`、`<1.0.0` 或精确限定为 `1.2.0` 的 Mod 会显示 BLOCKED。请检查该 Mod 是否已有支持 1.54.20 的版本。
 3. 在备份副本中读档并再次检查依赖。普通要塞数据、配置和已保存的属性效果沿用原记录。用 `anvilweave buffs` 核对剩余时间。示例需要重新执行 `anvilweave-demo start` 或 `anvilweave-demo monitor` 才会继续统计。
 
 若日志出现 `cannot initialize saved buffs`，说明属性记录未能载入。库会保留原记录并报告错误，其他模块可继续使用。请保留备份与错误日志，检查版本和存档，避免覆盖原存档或手动删除恢复记录。
@@ -107,23 +111,43 @@ Open `anvilweave ui repair` or press Ctrl-H from Version watch or Diagnostics. C
 
 在要塞打开「兼容检查 → 版本巡检」或 `anvilweave ui watch`。默认只在本次载入期间比较 DF、DFHack、AW 和已登记模组的版本及依赖状态。出现变化时，工具栏显示琥珀色标记，有受阻模组时红点优先。总览合并显示一条提醒。Ctrl-J 暂时忽略提醒，仍可查看变化。
 
+右键 AW 铁砧或在首页按 Ctrl-I，点击快捷菜单底栏的「版本巡检」或按 Ctrl-W。总览优先提示新增受阻，其次提示可选功能降级，再提示建议复验。进入巡检后按 Ctrl-B 只看受影响的模组。按 Enter 查依赖诊断，相关前置仍在时按 Ctrl-P 预演调整版本，按 Esc 返回。Ctrl-F 支持 `fuyan`、`shouzu` 和模组 ID。
+
+「建议复验」表示模组仍符合声明，但相关的 DF、DFHack、平台条件或上游依赖有变化。巡检展示一条相关路径，最多 16 个节点。前置变化本身无法证明实际故障。首次使用时无法追溯已发生的更新。未登记的模组请在冲突中心用 Ctrl-D 对照本地报告。
+
 更新前在巡检首页按 Enter 选择「记为基准」并确认，或执行 `anvilweave version-watch accept`，随后保存游戏。下次载入同一要塞时用 `anvilweave version-watch` 查看变化。Ctrl-D 可确认移除已保存的基准。自动巡检不写入存档，不扫描外部包，也不运行模组的测试代码。符合声明的模组仍需验证实际功能。
 
 Open **Compatibility → Version watch** in a fortress. Choose **Remember** before an update, confirm and save the game to compare across reloads. Without a saved baseline, the comparison is session-only. The watch checks registered dependencies and host versions. Amber marks changes and red takes priority for blocked mods. Use `anvilweave version-watch` to inspect the report.
 
+Right-click the AW anvil and press Ctrl-W. Press Ctrl-B in Version watch to focus on affected mods. Enter opens Diagnostics and Ctrl-P previews an available upstream provider. Retest means the mod remains available but a declared host requirement or an upstream dependency warrants a check. No baseline is saved automatically.
+
 ## 更新前检查依赖 · Preview dependency changes
 
-在管理中心打开「兼容检查 → 更新预演」，或运行 `anvilweave ui impact [模组 ID]`。从「已登记模组」按 Ctrl-P 可直接预演选中的模组。按 Enter 或双击输入目标版本，Ctrl-X 模拟移除，Ctrl-D 撤销选中项，Ctrl-J 清空全部。可以连续调整多个模组。星号标明计划项，选中受影响模组即可查看依赖链。Ctrl-R 重新核对，离开页面即清空计划。
+在管理中心打开「兼容检查 → 更新预演」，或运行 `anvilweave ui impact [模组 ID]`。从「已登记模组」按 Ctrl-P 可直接预演选中的模组。按 Enter 或双击输入目标版本，Ctrl-X 模拟移除，Ctrl-D 撤销选中项，Ctrl-J 清空全部。可以连续调整多个模组。星号标明计划项，选中受影响模组即可查看依赖链。Ctrl-R 重新核对。切页或回首页时，草稿保存在本次窗口内，返回预演会按当前登记重新核对。Ctrl-J 清空草稿，关闭窗口或切换存档时自动丢弃，不会写入存档。
 
-Open **Compatibility → Update preview**, run `anvilweave ui impact [mod_id]`, or press Ctrl-P on a registered mod. Press Enter or double-click to try a version, Ctrl-X to simulate removal, Ctrl-D to undo that entry, or Ctrl-J to clear the plan. Combine edits and select a dependent to inspect its chain. Ctrl-R rechecks the plan. Leaving the page discards it.
+Open **Compatibility → Update preview**, run `anvilweave ui impact [mod_id]`, or press Ctrl-P on a registered mod. Press Enter or double-click to try a version, Ctrl-X to simulate removal, Ctrl-D to undo that entry, or Ctrl-J to clear the plan. Combine edits and select a dependent to inspect its chain. Ctrl-R rechecks the plan. The draft survives page changes and Home within this window. Returning rechecks current declarations. Ctrl-J, closing the window or switching saves clears it.
 
 在 DFHack 控制台运行 `anvilweave impact orchard 3.0.0`，把示例 ID 和版本换成计划更新的模组。`anvilweave impact orchard 3.0.0 addon remove` 同时预演升级和移除。`blocked` 是预计新增的阻断，`still_blocked` 是原先已受阻，`optional` 表示可选功能的可用性变化。箭头沿依赖指向原因。核对作者的新版本要求后再在测试副本中验证。
 
 The read-only `anvilweave impact <id> <x.y.z|remove>` command checks currently registered declarations on the current host. Repeat the ID and version pair for a combined plan. It never installs or removes anything. New or changed declarations in replacement packages, unregistered scripts and actual gameplay still require separate checks.
 
-需要对比更新前后的记录时，在两次测试中分别执行 `anvilweave review-export`。每次在游戏根目录生成新的 TSV 文件，仅包含游戏内证据，不含离线样本。用 SDK 的 `Compare-Conflicts.ps1 -Before 旧文件 -After 新文件 -Summary` 查看变化。请先核对测试世界和模组列表，新增提示不等于模组失效。
+**查看并导出冲突报告**　打开 `gui/anvilweave`，选择「兼容检查 → 冲突中心」。先看判断和下一步建议，再核对原因和证据。标为「可能冲突」或「证据不足」时，仍需在游戏内复验。选中 AW 声明按 Enter 可定位原依赖，再按 Ctrl-H 查看相关建议。离线样本仅供核对。Ctrl-F 支持模组 ID、错误码和 `shouzu`、`banbenbufu`、`kuaijiejian` 等拼音。
 
-Run `anvilweave review-export` before and after an update, then compare both local snapshots with the SDK's `Compare-Conflicts.ps1`. Only in-game evidence is exported. Check actual behavior before attributing changes to an update.
+在冲突中心点击「导出报告」或按 Ctrl-E。确认框显示包数和记录数。无论搜索、包范围或 Ctrl-J 如何筛选，导出的都是打开确认框时采集的全部 AW 声明问题和游戏内证据，排除 SDK 离线样本。按 Esc 取消不会写文件。确认后，界面显示游戏根目录下的新文件名。若标为部分报告，说明有检查未完成或内容受限。文件包含包与模组 ID、版本、快捷键或命令名等信息，分享前请先查看内容。AW 不会上传文件，也不会自动修改模组。
+
+**在游戏内对照报告**　更新前用 Ctrl-E 保存基准。更新后在冲突中心按 Ctrl-D，选旧报告并按 Enter。再按 Enter 即可和当前游戏对照，也可选择另一份报告作对照。选择顺序决定前后。Ctrl-J 仅看已确认新增的记录，Ctrl-F 搜索对象，Ctrl-R 重新核对，Esc 逐级返回。对照本身不写文件，也不会修改模组或存档。
+
+先看新增和判断变化，再看证据不足的原因。报告中缺少一项不代表已修复。标题与世界、包版本或启用状态不一致时，请在同一测试存档和界面复验。只有实时核对到的 AW 声明可以按 Enter 打开依赖诊断，或按 Ctrl-P 预演版本调整。历史文件中的名称不能触发操作。
+
+只在可信的本机游戏目录中使用。列表按文件名 UTC 时间列出最近 100 份原名报告，每份上限 512 KiB。遇到同秒报告可用末尾编号区分。需要比较更早的报告时可以改用 SDK。请避免目录链接和并发替换文件。
+
+In Conflict center, save a baseline with Ctrl-E. Press Ctrl-D, choose the earlier report, then select Current game or a second report. Ctrl-J shows confirmed additions. Ctrl-R refreshes and Esc steps back. Only current AW findings can open Diagnostics or Update preview (Ctrl-P). A missing finding does not prove a fix. Use a trusted local game folder without links. The list shows the latest 100 exports by UTC filename, up to 512 KiB each.
+
+需要对比更新前后的记录时，可以在冲突中心分别导出，也可以在两次测试中分别执行 `anvilweave review-export`。每次在游戏根目录生成新的 TSV 文件，仅包含游戏内证据，不含离线样本。用 SDK 的 `Compare-Conflicts.ps1 -Before 旧文件 -After 新文件 -Summary` 查看变化。请先核对测试世界和模组列表，新增提示不等于模组失效。
+
+In Compatibility → Conflict center, press Ctrl-E or click Export TSV to preview package and finding counts. Press Esc to cancel or confirm to write one file in the game folder. The snapshot covers all in-game evidence regardless of page filters, and excludes offline samples. Partial coverage means some checks or records are missing. Review IDs, versions, command names and hotkeys before sharing. Nothing is uploaded.
+
+Export before and after an update, or run `anvilweave review-export` for each snapshot, then compare both local snapshots with the SDK's `Compare-Conflicts.ps1`. Only in-game evidence is exported. Check actual behavior before attributing changes to an update.
 
 `anvilweave ui conflicts` 打开「兼容检查 → 冲突中心」，标题页和要塞都可用。Ctrl-J 切换全部、游戏内和离线报告，Ctrl-F 搜索，Ctrl-R 重新读取，按包筛选时 Ctrl-G 返回全部。`anvilweave review [package_id]` 输出同一份只读结果。可选的 `dfhack-config/anvilweave-review.tsv` 由 SDK 的 `PackageReview.ps1 -GameReport` 生成。只在主动打开冲突中心或查询 `aw.conflicts()` 时读取。报告来自离线文件，版本相符也不代表冲突已在游戏发生。未安装 SDK 不影响游戏内检查。
 
@@ -2471,7 +2495,7 @@ m:buffMany(m:citizens(), 'focus', 'lecture', {add=100, duration='1d'})
 
 Use `anvilweave ui discovery` or `anvilweave discover [package_id]` for an on-demand, read-only inventory. Missing declarations do not imply broken mods.
 
-Install a matching DFHack build and one copy of AnvilWeave. Restart the game and run `anvilweave doctor`. Check for 1.54.15 at the title screen and again after loading a fortress. Other gameplay mods are optional. Left-click the anvil next to DFHack to open the manager, or right-click it to change icon and badge settings. You can also run `anvilweave icon` in DFHack.
+Install a matching DFHack build and one copy of AnvilWeave. Restart the game and run `anvilweave doctor`. Check for 1.54.20 at the title screen and again after loading a fortress. Other gameplay mods are optional. Left-click the anvil next to DFHack to open the manager, or right-click it to change icon and badge settings. You can also run `anvilweave icon` in DFHack.
 
 Run `gui/anvilweave` to open Home. Use Left/Right to switch groups, Up/Down to select a row and Enter to open it. Click a status count to inspect the corresponding mods. Click the magnifier or press Ctrl-F or / to search all shortcuts by mod ID or English page name. Esc collapses the search and restores your list. Ctrl-O returns from a detail page with your selection intact. On Home, Ctrl-L cycles through English, Simplified Chinese and Traditional Chinese. Ctrl-D follows the AW language again. Save the fortress to keep this preference. At the title screen the selection lasts only for the current window. Some detail text and native controls remain in English.
 
@@ -2741,7 +2765,7 @@ In a fortress, use `anvilweave ui packs`. On a pack, Enter toggles overrides, Ct
 
 Run `anvilweave diagnostics <reader_id>` for shared data link failures. Waiting for an absent optional provider does not block startup. AW 1.44 reports mod and interface mismatches separately and retains up to 32 fault summaries per fortress session. Lifecycle start, stop, migration and validation callbacks must return synchronously.
 
-Version 1.54.15 keeps API 1 and the 0.5 and 1.0 save records. Back up your saves, close the game and replace the library and optional demo together. Run `anvilweave doctor` before and after loading. A mod requiring `^0.5.0` or `<1.0.0` will be blocked until its author updates the declared range. For the new cooperation API, use `requires={anvilweave='^1.1.0'}` or check `aw.COOP_API == 1`. The optional adapter in `examples/optional` lets older mods keep their original behavior when the library is absent. Use only the documented public API. Internal Lua modules can change.
+Version 1.54.20 keeps API 1 and the 0.5 and 1.0 save records. Back up your saves, close the game and replace the library and optional demo together. Run `anvilweave doctor` before and after loading. A mod requiring `^0.5.0` or `<1.0.0` will be blocked until its author updates the declared range. For the new cooperation API, use `requires={anvilweave='^1.1.0'}` or check `aw.COOP_API == 1`. The optional adapter in `examples/optional` lets older mods keep their original behavior when the library is absent. Use only the documented public API. Internal Lua modules can change.
 
 Run `anvilweave-demo link` with the matching demo installed. Open Features to toggle production tracking and daily reports. Runtime shows resource owners and optional callback timings. Press Ctrl-R to refresh. Frame timers continue while paused. Reconnect listeners, services, timers, switches and claims after each map load.
 
@@ -2757,7 +2781,7 @@ Install a matching DFHack build. Extract the library under the data directory re
 
 Use `m:countItems{type='DRINK'}` for total units and stack count, including held and forbidden items. Query completed workshops with `m:buildings{type='Workshop',complete=true}`. Keep IDs across callbacks and resolve them again when needed. Use `m:onProduction(key, filter, fn)` to count manufacturing jobs. `m:onReaction(key, code, fn)` reports new output IDs per reaction product. A single job may trigger several product callbacks. See the Industry tab in the demo.
 
-Open `gui/anvilweave` for the native mod center. In graphics mode, use the arrows beside the page number or press Ctrl-T / Ctrl-Y. Ctrl-O returns home. Text mode retains clickable tabs. Ctrl-F filters rows, Ctrl-R refreshes, Enter activates a row, and Esc closes the window. In Settings, Ctrl-D restores a single default. Ctrl-X asks before resetting the selected mod's fortress settings. It leaves mod-managed preferences alone. The Buffs tab is read-only.
+Open `gui/anvilweave` for the native mod center. In graphics mode, use the arrows beside the page number or press Ctrl-T / Ctrl-Y. Esc clears the detail filter, then goes back. Ctrl-O returns home. Ctrl-H in Diagnostics and Version watch locates related advice. Home search accepts IDs, English and pinyin with or without spaces. Text mode retains clickable tabs. Ctrl-F filters rows, Ctrl-R refreshes and Enter activates a row. The red X closes the window. Fixed Home shortcuts cycle through available pages in their category. Search results, mod shortcuts and commands retain the global page order. Open a mod ID under Mod settings to read its settings only. Ctrl-G switches between that mod and all mods. In Settings, Ctrl-D restores a single default. Ctrl-X asks before resetting the selected mod's fortress settings. It leaves mod-managed preferences alone. The Buffs tab is read-only.
 
 Run `anvilweave ui diagnostics [id]` or `anvilweave diagnostics [id]` for version checks, dependency chains and suggested fixes. Ctrl-G on Mods checks one mod. Ctrl-G again returns to the full report. When `aw.DIAGNOSTICS_API == 1`, `aw.diagnostics(id)` returns a snapshot with `registered`, `blocked`, `warnings`, `dependencies`, `issues` and `claims`. Omit the ID to include all registrations. Use `issue.code` and `issue.severity` in scripts. A blocked link includes `chain` and `cause_code`. A missing optional integration and a waiting resource claim are normal. Only registered declarations and cooperative claims are visible.
 

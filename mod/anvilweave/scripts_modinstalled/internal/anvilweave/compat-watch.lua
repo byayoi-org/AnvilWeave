@@ -70,11 +70,19 @@ local function inspect(auto)
         base,saved=value or sample,value~=nil
     end
     if saved and (not sample.host.df or not sample.host.dfhack) then return nil,'host_unknown' end
-    if current and result and model.equal(current,sample) then
+    -- A provider can change its dependency range without a version bump.
+    -- A fresh registry projection must recheck the current graph even when
+    -- the stored schema-1 comparison itself would be identical.
+    local same=current and result and model.equal(current,sample)
+    local next_report=same and result or model.compare(base,sample,saved)
+    local ok,review=pcall(registry.watch_review,sample,next_report)
+    if not ok then review={unavailable=true,items={},counts={blocked=0,lost=0,check=0}} end
+    if same and model.equal(result.review,review) then
         current=sample
         return result,nil,ticket
     end
-    result=model.compare(base,sample,saved)
+    result=next_report
+    result.review=review
     current,ticket,problem=sample,{},nil
     result.pending=result.changed
     return result,nil,ticket
@@ -98,10 +106,24 @@ local function copy(t)
     return val
 end
 
+-- Keep the dashboard cheap even for a large graph. No per-mod copies.
+function notice()
+    local r=safe(false)
+    if r and r.pending then
+        return {counts=copy(r.review.counts),unavailable=r.review.unavailable,
+            changes=#r.mods+#r.host}
+    end
+end
+
 -- The stamp is an opaque reference for UI confirmations, never exported to mods.
 function report()
     local r,why,stamp=safe(false)
     return copy(r),why,stamp
+end
+
+function is_current(stamp)
+    local report,_,now=safe(false)
+    return report~=nil and stamp~=nil and stamp==now
 end
 
 function dismiss(stamp)

@@ -63,7 +63,7 @@ local function row(f,known)
     return table.concat({'F',f.source,f.code,f.classification,f.action,pkg,owners,subject,detail,focus or '?'},'\t')
 end
 
-function encode(report,inventory,utc,aw_version,info)
+local function project(report,inventory,utc,aw_version,info,targets)
     local partial=not inventory.available or inventory.partial or report.truncated
     local bytes,packages,findings,known=512,{},{},{}
     for _,p in ipairs(inventory.packages) do
@@ -80,6 +80,10 @@ function encode(report,inventory,utc,aw_version,info)
         if f.source=='aw' or f.source=='live' then
             local line=row(f,known)
             if line and #findings<384 and bytes+#line+1<=524288 then
+                if targets and f.source=='aw' then
+                    -- Only unambiguous, in-memory registry findings may navigate.
+                    if targets[line]==nil then targets[line]=f else targets[line]=false end
+                end
                 findings[#findings+1]=line
                 bytes=bytes+#line+1
             else partial=true end
@@ -92,10 +96,37 @@ function encode(report,inventory,utc,aw_version,info)
         #packages,#findings},'\t')}
     for _,line in ipairs(packages) do lines[#lines+1]=line end
     for _,line in ipairs(findings) do lines[#lines+1]=line end
-    return table.concat(lines,'\n')..'\n'
+    -- AWCS1 keeps the inventory and shortcut coverage flags separate.
+    -- The confirmation describes the actual rows that survived projection.
+    local shortcuts=inventory.shortcuts.status
+    return table.concat(lines,'\n')..'\n',{packages=#packages,findings=#findings,
+        partial=partial or shortcuts~='observed',shortcuts=shortcuts}
+end
+
+function encode(report,inventory,utc,aw_version,info)
+    local text=project(report,inventory,utc,aw_version,info)
+    return text
+end
+
+-- Freeze only the bounded, shareable bytes. Confirming never rescans mods
+-- or obtains a different inventory from the one described by the dialog.
+function capture(report,inventory,aw_version)
+    local targets={}
+    local text=project(report,inventory,host.timestamp(),aw_version,hosts.info(),targets)
+    return text,targets
+end
+
+function prepare(report,inventory,aw_version)
+    local utc=host.timestamp()
+    local text,summary=project(report,inventory,utc,aw_version,hosts.info())
+    function summary.save()
+        local payload=assert(text,'Conflict snapshot already used')
+        text=nil -- also consume failed or reentrant attempts
+        return host.write(utc,payload)
+    end
+    return summary
 end
 
 function save(report,inventory,aw_version)
-    local utc=host.timestamp()
-    return host.write(utc,encode(report,inventory,utc,aw_version,hosts.info()))
+    return prepare(report,inventory,aw_version).save()
 end

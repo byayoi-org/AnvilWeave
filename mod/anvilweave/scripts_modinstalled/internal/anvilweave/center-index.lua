@@ -1,7 +1,7 @@
 -- Read-only launcher model. Building it never evaluates a provider's UI,
 -- runs an option getter, opens a client, or starts a sampling loop.
 --@ module=true
-local registry=reqscript('internal/anvilweave/registry')
+local diag=reqscript('internal/anvilweave/diagnostics')
 local runtime=reqscript('internal/anvilweave/runtime')
 local data=reqscript('internal/anvilweave/data')
 local pref='anvilweave.ui/language'
@@ -53,6 +53,22 @@ local groups={
 local at_title={plans=true,repair=true,impact=true,conflicts=true,mods=true,diagnostics=true,discovery=true,compat=true,
     plugins=true,lifecycle=true,storage=true}
 
+-- Detail navigation uses only fixed pages. Never rescan client declarations,
+-- panels or notifications to advance one page.
+function route(group)
+    local pages={}
+    for _,entry in ipairs(groups) do
+        if entry[1]==group then
+            local loaded=runtime.ready()
+            for i=2,#entry do
+                if loaded or at_title[entry[i]] then pages[#pages+1]=entry[i] end
+            end
+            break
+        end
+    end
+    return pages
+end
+
 local function add(group,page,owner,key,caption,state)
     local row={page=page,owner=owner,key=key,caption=caption,state=state,
         id=page..'/'..(owner or '')..'/'..(key or '')}
@@ -62,21 +78,24 @@ end
 
 function snapshot()
     local loaded=runtime.ready()
-    local info={loaded=loaded,registered=0,blocked=0,warnings=0,groups={}}
+    local rows,info,other=diag.center_clients()
+    info.loaded,info.groups=loaded,{}
     local issues,config,mods={},{},{}
-    for _,r in ipairs(registry.diagnose()) do
+    for _,r in ipairs(rows) do
         if r.id=='anvilweave' then
             info.version=r.version
         else
             mods[#mods+1]=r
-            info.registered=info.registered+1
-            if not r.ok then info.blocked=info.blocked+1 end
-            info.warnings=info.warnings+#r.warnings
         end
-        if not r.ok or #r.warnings>0 then issues[#issues+1]=r end
+        if not r.ok or #r.warnings>0 then
+            issues[#issues+1]={id=r.id,ok=r.ok,count=#r.warnings}
+        end
         if loaded and r.ok and (#r.configKeys>0 or runtime.has_options(r.id)) then
             config[#config+1]=r.id
         end
+    end
+    for owner,count in pairs(other) do
+        issues[#issues+1]={id=owner,ok=true,count=count}
     end
     table.sort(issues,function(a,b)
         if a.ok~=b.ok then return not a.ok end
@@ -87,14 +106,19 @@ function snapshot()
         info.groups[#info.groups+1]=group
         for i=2,#entry do
             local page=entry[i]
-            add(group,page).locked=not loaded and not at_title[page]
+            local row=add(group,page)
+            row.locked=not loaded and not at_title[page]
+            row.route_group=group.id
+            if page=='settings' then row.label='all_settings' end
         end
     end
     local overview,settings=info.groups[1],info.groups[2]
     -- Keep shortcuts reachable even when many mods are blocked.
     local priority={rows={}}
-    if loaded and reqscript('internal/anvilweave/compat-watch').pending(false) then
-        add(priority,'watch').notice=true
+    local review=loaded and reqscript('internal/anvilweave/compat-watch').notice()
+    if review then
+        local row=add(priority,'watch')
+        row.notice,row.review=true,review
     end
     for i=1,math.min(#issues,3) do
         local r=issues[i]
@@ -110,8 +134,10 @@ function snapshot()
         local row=add(registered,'mods',r.id,nil,r.id,state)
         row.version=r.version
         if not r.ok then add(blocked,'diagnostics',r.id,nil,r.id,'BLOCKED') end
-        if #r.warnings>0 then
-            add(warnings,'diagnostics',r.id,nil,r.id,'WARNING').warnings=#r.warnings
+    end
+    for _,r in ipairs(issues) do
+        if r.count>0 then
+            add(warnings,'diagnostics',r.id,nil,r.id,'WARNING').warnings=r.count
         end
     end
     if loaded then
@@ -127,9 +153,9 @@ function snapshot()
             if a.caption~=b.caption then return a.caption<b.caption end
             return a.id<b.id
         end)
-        for _,row in ipairs(settings.rows) do custom.rows[#custom.rows+1]=row end
-        settings.rows=custom.rows
+        -- Keep common controls in the first six rows regardless of mod count.
         add(settings,'launcher')
+        for _,row in ipairs(custom.rows) do settings.rows[#settings.rows+1]=row end
     end
     return info
 end

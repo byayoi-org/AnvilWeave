@@ -263,9 +263,64 @@ allow_delete=false
 change(nil)
 denied()
 assert(not pcall(cli,'accept') and calls==0 and writes==n+1)
+-- Simulate an actual host upgrade while versions, declarations and
+-- optional edges remain valid. Direct/indirect review must stay separate
+-- from the legacy mods list. Do not probe an optional plugin here.
+do
+    local initial_df,initial_hack=version,hack
+    version,hack='53.18','53.18-r1'
+    local origin='@test/host-alert'
+    local function declare(id,spec)
+        spec.version='1.0.0'
+        assert(registry.declare(id,spec,origin))
+    end
+    declare('review_exact',{compatibility={df='53.18'}})
+    declare('review_host',{compatibility={dfhack='>=53.18-r1'}})
+    declare('review_follow',{requires={review_host='*'}})
+    declare('review_other',{})
+    local prior=writes
+    change({})
+    assert(not watch.pending(true) and not watch.pending(true))
+    version,hack='53.19','53.19-r1'
+    assert(not watch.pending(true) and watch.pending(true))
+    local live=aw.compatibilityWatch()
+    assert(live.counts.host==2 and live.counts.blocked==1 and #live.mods==1)
+    local affected={}
+    for _,row in ipairs(live.review.items) do affected[row.id]=row end
+    assert(affected.review_exact.kind=='blocked' and affected.review_exact.host[1]=='df')
+    assert(affected.review_host.kind=='check' and affected.review_host.host[1]=='dfhack')
+    assert(affected.review_follow.via=='indirect' and affected.review_follow.source=='review_host')
+    assert(not affected.review_other and not live.review.unavailable)
+    assert(cli():find('review_follow -> review_host',1,true))
+    local notice=watch.notice()
+    assert(notice.counts.check==live.review.counts.check and notice.items==nil)
+    local count=notice.counts.check
+    notice.counts.check=999
+    live.review.items[1].chain[1]='tampered'
+    assert(watch.notice().counts.check==count and aw.compatibilityWatch().review.items[1].chain[1]~='tampered')
+    local _,_,original=watch.report()
+    assert(watch.dismiss(original))
+    declare('review_follow',{requires={review_host='*'}})
+    assert(not watch.pending(true) and not watch.pending(true) and watch.is_current(original))
+    -- Change only a ready dependency edge. The old projection stays equal
+    -- but the actionable review changes, invalidating the old confirmation.
+    declare('review_follow',{})
+    assert(not watch.pending(true) and watch.pending(true))
+    assert(not watch.is_current(original) and not watch.accept(original))
+    assert(watch.notice().counts.check==count-1)
+    assert(calls==0 and writes==prior)
+    change(nil)
+    for _,id in ipairs{'review_follow','review_host','review_exact','review_other'} do
+        assert(registry.forget(id,origin))
+    end
+    version,hack=initial_df,initial_hack
+    print('PASS simulated host update, retained availability, detached review, deduplication and changed graph')
+end
 -- Scale check. No extra projection or persistence on unchanged toolbar polls.
 local model=reqscript('internal/anvilweave/watch-model')
 local capture,projected,reads=model.capture,0,0
+local project,reviews=registry.watch_review,0
+registry.watch_review=function(...) reviews=reviews+1;return project(...) end
 model.capture=function(...) projected=projected+1;return capture(...) end
 dfhack.persistent.getSiteData=function(k,...)
     if k==key then reads=reads+1 end
@@ -284,6 +339,7 @@ for i=1,1200 do assert(watch.pending(true)) end
 local bulk=aw.compatibilityWatch()
 assert(bulk.counts.blocked==1000 and bulk.counts.updated==1 and #bulk.mods==1001)
 assert(projected==2 and reads==1 and writes==n+1 and calls==0)
+assert(reviews==2 and #bulk.review.items==1000 and bulk.review.counts.blocked==1000)
 change(nil)
 print('PASS 1000 dependents, 2401 launcher polls, two graph projections, one baseline read')
 print('PASS compatibility watch, site isolation, optional changes, read-only snapshots and corrupt record protection')

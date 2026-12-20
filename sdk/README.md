@@ -1,10 +1,10 @@
-# AnvilWeave SDK 0.6.31
+# AnvilWeave SDK 0.6.36
 
 [联合修复 · Repair plans](PLANS.md) · 用 `aw.repairPlans()` 比较多个提供者的版本组合，旧核心先检查 `aw.REPAIR_PLANS_API == 1`。
 
 [修复建议 · Repair advice](REPAIR.md) · 用 `aw.repairAdvice()` 查找共同版本范围、冲突与可能恢复的依赖。旧核心先检查 `aw.REPAIR_API == 1`。
 
-[版本巡检 · Version watch](WATCH.md) · 用 `aw.compatibilityWatch()` 检查本要塞的实际版本与依赖状态变化。旧核心先检查 `aw.WATCH_API == 1`。
+[版本巡检 · Version watch](WATCH.md) · 用 `aw.compatibilityWatch()` 检查本要塞的版本、依赖变化和建议复验的模组。旧核心先检查 `aw.WATCH_API == 1`。
 
 [更新影响预演 · Update impact](IMPACT.md) · 用 `aw.updateImpact({orchard='3.0.0'})` 查看必需依赖链、可选功能变化和可能恢复的模组。旧版 AW 先检查 `aw.IMPACT_API == 1`。
 
@@ -57,7 +57,7 @@ SDK、示例和生成项目中的 AW 模板代码采用 [CC BY-NC-SA 4.0](LICENS
 
 [AWX2 多货物与批量交付](CARGO.md)从 AW 1.47 起提供。检查 `aw.CARGO_API == 1` 后用 `m:cargoCapabilities()` 查询本要塞实际支持范围。SDK 中的 `cargo-stock` 示例可离线列出各类货物的库存和可出口数量，`relay-cargo` 演示两套独立测试安装的整批交付。AWX1 与旧存档仍走原有单件接口。
 
-[更新前后对比](COMPARE-CONFLICTS.md) 使用 `anvilweave review-export` 导出的两份快照，可查询未登记的模组包、入口和快捷键变化。
+[更新前后对比](COMPARE-CONFLICTS.md) 支持冲突中心 Ctrl-D 直接对照，也可使用 `anvilweave review-export` 导出的两份快照，可查询未登记的模组包、入口和快捷键变化。
 
 [冲突中心](CONFLICTS.md) 可在游戏内核对多种来源，`aw.CONFLICTS_API == 1` 时可调用 `aw.conflicts()`。可选的 [SDK 报告](CENTER-REPORT.md) 由 `PackageReview.ps1 -GameReport` 生成。
 

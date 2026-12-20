@@ -313,9 +313,10 @@ function Client:removeOption(key)
     return existed
 end
 
-function option_list()
+function option_list(scope)
     assert(ready(), 'AnvilWeave: load a fortress first')
-    return features.list(clients,'options')
+    if scope~=nil then name(scope) end
+    return features.list(clients,'options',scope)
 end
 
 function set_option(row, value)

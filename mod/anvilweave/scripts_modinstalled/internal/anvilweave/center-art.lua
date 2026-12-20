@@ -453,6 +453,13 @@ local function scroll(dc,b,a,index,count,over)
     local len=b.count*b.step
     local x,y=b.w-2,b.top
     local offset=1+((index-1)*(len-4))//(count-1)
+    if not a then
+        for j=0,len-1 do
+            local mark=j==0 and '^^' or j==len-1 and 'vv' or j==offset and '<>' or ' |'
+            dc:seek(x,y+j):string(mark,j==offset and COLOR_YELLOW or COLOR_GREY)
+        end
+        return
+    end
     for j=0,len-1 do
         local row=a.scroll[j==0 and 1 or j==len-1 and 3 or 2]
         dc:seek(x,y+j):tile(32,row[1],white)
@@ -520,12 +527,12 @@ local function header(self,dc,b,a,hub,bg,hover,num,label,text,names)
     if q then
         local x,width=b.field,b.find-b.field
         local field=hub and band(dc,hub.field,x,0,width) or bg
-        local tail=q:sub(-(width-2))
-        local caret=x+1+#tail
-        if #tail==0 then
+        local caret=x+1+b.pos-b.offset
+        if #q==0 then
             label(self,dc,x+2,0,'search',COLOR_GREY,width-2,field)
         else
-            text(dc,x+1,0,tail,COLOR_WHITE,#tail,field)
+            text(dc,x+1,0,q:sub(b.offset+1,b.pos),COLOR_WHITE,b.pos-b.offset,field)
+            text(dc,caret+1,0,q:sub(b.pos+1,b.offset+b.capacity),COLOR_WHITE,b.find-caret-1,field)
         end
         if b.caret~=false then
             if hub then
@@ -572,7 +579,7 @@ end
 
 local function item(self,dc,b,hub,bg,row,i,over,label,text,names)
     local selected=i==self.index
-    local endx=b.w-(b.native and #self.rows>b.count and 3 or 0)
+    local endx=b.w-(b.scrollable and 3 or 0)
     local y=b.top+(i-self.first)*b.step+(b.step==4 and 1 or 0)
     local x=b.split+3
     if hub and (selected or over) then
@@ -583,9 +590,26 @@ local function item(self,dc,b,hub,bg,row,i,over,label,text,names)
     if hub then x=x+1 end
     local pen=(selected or over) and COLOR_YELLOW or COLOR_WHITE
     local available=endx-x-1
-    local key=row.extension and 'extension' or row.page
+    local key=row.label or row.extension and 'extension' or row.page
     local help=row.notice and 'watch_notice' or 'help_'..key
     local english=self.state.lang=='en' or not self.supported
+    if row.review and not row.review.unavailable then
+        local counts=row.review.counts
+        local tag=counts.blocked>0 and 'watch_blocked' or counts.lost>0 and 'watch_lost'
+            or counts.check>0 and 'watch_check'
+        if tag then
+            local count=counts.blocked>0 and counts.blocked or counts.lost>0 and counts.lost or counts.check
+            local size=english and #names[tag][1] or 2*utf8.len(names[tag][2])
+            local ink=counts.blocked>0 and COLOR_LIGHTRED or COLOR_YELLOW
+            local start=endx-size-#tostring(count)-3
+            if start-x>=15 then
+                label(self,dc,x,y,key,COLOR_YELLOW,start-x-1,bg)
+                label(self,dc,start,y,tag,ink,size,bg)
+                text(dc,start+size+1,y,tostring(count),ink,#tostring(count),bg)
+                return
+            end
+        end
+    end
     if row.caption then
         -- Lead with the actual mod, keeping its status or destination visible
         -- even when the identifier has to be clipped.
@@ -594,7 +618,7 @@ local function item(self,dc,b,hub,bg,row,i,over,label,text,names)
         elseif row.state=='WARNING' then tag,ink='warnings',COLOR_YELLOW
         elseif b.results and row.page=='mods' then tag='profile'
         elseif row.state=='READY' then tag,ink='ready',COLOR_LIGHTGREEN end
-        if available<36 and tag=='settings' then tag='short_settings' end
+        if tag=='settings' then tag='short_settings' end
         local side=english and #names[tag][1] or 2*utf8.len(names[tag][2])
         local suffix=row.warnings and 'x'..row.warnings or row.version
         if suffix and #suffix+side+14>available then suffix=nil end
@@ -641,8 +665,8 @@ function paint(self,dc,b,hover,num,label,text,names)
         local y=b.top+(bar-b.top)//2-1
         label(self,dc,b.split+3,y,empty,COLOR_WHITE,b.w-b.split-4,bg)
     end
-    if a and #self.rows>b.count then
-        scroll(dc,b,a,self.index,#self.rows,hover=='scroll' or hover=='up' or hover=='down')
+    if b.scrollable then
+        scroll(dc,b,self.atlas,self.index,#self.rows,hover=='scroll' or hover=='up' or hover=='down')
     end
     local note=self.error or (not self.supported and 'No bitmap font. Using English.')
     if note=='locked' then text(dc,1,bar,'Load a fortress first',COLOR_YELLOW,b.w-2)

@@ -3420,7 +3420,23 @@ function Client:clear() end
 ---@field lost string[]
 ---@field gained string[]
 
+---@class AW.WatchReviewItem
+---@field id string Registered consumer
+---@field kind 'blocked'|'lost'|'check'
+---@field via 'host'|'required'|'optional'|'indirect'|'declaration'
+---@field chain string[] One path starting at the consumer, up to 16 entries
+---@field truncated boolean
+---@field host ('df'|'dfhack'|'platform')[]
+---@field source? string Upstream declaration ID
+---@field range? string Direct dependency constraint
+
+---@class AW.WatchReview
+---@field items AW.WatchReviewItem[]
+---@field counts table<'blocked'|'lost'|'check',integer>
+---@field unavailable? boolean True if dependency review failed
+
 ---@class AW.WatchReport
+---@field review? AW.WatchReview Added in SDK 0.6.36. Does not alter the original change counts.
 ---@field mode 'saved'|'session'
 ---@field changed boolean
 ---@field pending boolean

@@ -6,7 +6,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'dist' }
 $sdk = Join-Path $root 'sdk'
 . (Join-Path $sdk 'Archive.ps1')
-$version = '0.6.31'
+$version = '0.6.36'
 $playerVersion = '0.3.0'
 if ((Get-Content -LiteralPath "$sdk/README.md" -TotalCount 1) -cne "# AnvilWeave SDK $version") {
     throw 'SDK README version must match the SDK archive'

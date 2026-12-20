@@ -37,7 +37,7 @@ function Translation:onRenderBody(dc)
 end
 
 local status_colors = {BLOCKED=COLOR_LIGHTRED, WARNING=COLOR_YELLOW, READY=COLOR_LIGHTGREEN}
-local scoped={conflicts=true,discovery=true,packs=true,events=true,triggers=true,interactions=true,plugins=true,storage=true,notifications=true,hotkeys=true,languages=true,panels=true,debug=true,compat=true,lifecycle=true}
+local scoped={settings=true,conflicts=true,discovery=true,packs=true,events=true,triggers=true,interactions=true,plugins=true,storage=true,notifications=true,hotkeys=true,languages=true,panels=true,debug=true,compat=true,lifecycle=true}
 local function clip(text, width)
     text = tostring(text):gsub('%c', ' ')
     if #text > width then return text:sub(1,width-3)..'...' end
@@ -94,15 +94,23 @@ function Manager:init()
             change=function(item,value) panelview.change(self,item,value) end},
         widgets.Divider{frame={b=4,h=1},visible=not skin},
         widgets.Label{view_id='message',frame=skin and {t=3,l=1,r=1} or {b=3,l=1,r=15}, text=' ', text_pen=COLOR_GREY},
+        hotkey{view_id='watch_focus',frame={b=1,l=52,w=15},key='CUSTOM_CTRL_B',
+            label='Affected',visible=false,on_activate=self:callback('toggleWatch')},
         hotkey{view_id='watch_dismiss',frame={b=2,l=1,w=20},key='CUSTOM_CTRL_J',
             label='Dismiss',visible=false,on_activate=function() self:watchAction('dismiss') end},
         hotkey{view_id='watch_forget',frame={b=2,l=22,w=17},key='CUSTOM_CTRL_D',
             label='Forget',visible=false,on_activate=function() self:watchAction('forget') end},
         hotkey{view_id='repair_open',frame={b=2,l=40,w=19},key='CUSTOM_CTRL_H',
-            label='Advice',visible=false,on_activate=function() self.parent_view:refresh('repair') end},
+            label='Advice',visible=false,on_activate=function()
+                local item=self.item
+                self:follow('repair',nil,nil,nil,item and {
+                    owner=self.scope or item.owner,issue=item.issue})
+            end},
         hotkey{view_id='impact_open',frame={b=2,l=1,w=19},key='CUSTOM_CTRL_P',
             label='Preview',visible=false,on_activate=function()
-                if self.item then self.parent_view:refresh('impact',self.item.owner) end
+                if self.pages[self.page].id=='watch' then self:watchDrill(true)
+                elseif self.comparison then self:openCurrent(true)
+                elseif self.item then self:follow('impact',self.item.owner) end
             end},
         hotkey{view_id='plans_open',frame={b=2,l=52,w=14},key='CUSTOM_CTRL_P',
             label='Plans',visible=false,on_activate=function()
@@ -124,8 +132,20 @@ function Manager:init()
             label='Mark read',visible=false,on_activate=function()
                 if self.item and self.item.notification then self:markRead(self.item) end
             end},
-        hotkey{view_id='category',frame={b=2,l=34,w=17},key='CUSTOM_CTRL_J',
+        hotkey{view_id='conflict_export',frame={b=2,l=1,w=23},key='CUSTOM_CTRL_E',
+            label='Export TSV',visible=false,on_activate=self:callback('exportConflicts')},
+        hotkey{view_id='conflict_compare',frame={b=2,l=23,w=17},key='CUSTOM_CTRL_D',
+            label='Compare',visible=false,on_activate=self:callback('compareConflicts')},
+        hotkey{view_id='category',frame={b=2,l=41,w=23},key='CUSTOM_CTRL_J',
             label='Category',visible=false,on_activate=function()
+                if self.comparison then
+                    local c=self.comparison
+                    if c.stage~='results' then return end
+                    c.added=not c.added
+                    self.query=nil
+                    self:selectPage(self.page)
+                    return
+                end
                 if self.pages[self.page].id=='conflicts' then
                     if self.category=='offline' then self.category=nil
                     elseif self.category=='live' then self.category='offline'
@@ -255,6 +275,9 @@ function Manager:init()
                 self.scope,self.query={memory=self.item.citizen_id},nil
                 self:selectPage(self.page)
             end},
+        -- Keep the scope action away from the destructive Ctrl-X on row 1.
+        hotkey{view_id='settings_filter',frame={b=2,l=1,w=23},key='CUSTOM_CTRL_G',
+            label='This mod',visible=false,on_activate=function() self:toggleSettings() end},
         hotkey{view_id='diagnose',frame={b=1,l=52,w=14},key='CUSTOM_CTRL_G',
             label='Check',on_activate=function()
                 local page = self.pages[self.page].id
@@ -268,7 +291,7 @@ function Manager:init()
                 end
                 local id = page=='mods' and self.item and self.item.owner or nil
                 local stats = page=='performance' or page=='runtime'
-                self.parent_view:refresh(stats and 'performance' or 'diagnostics',id)
+                self:follow(stats and 'performance' or 'diagnostics',id)
             end},
     }
     if skin then skin.install(self) end
@@ -306,7 +329,59 @@ function Manager:onInput(keys)
         self.parent_view:refresh('home')
         return true
     end
-    return Manager.super.onInput(self,keys)
+    if Manager.super.onInput(self,keys) then return true end
+    -- The window gets first refusal (cancel a drag, resize or modal).
+    if keys.LEAVESCREEN or keys._MOUSE_R then
+        self:back()
+        return true
+    end
+end
+
+-- Keep only the selection and filters for a drill-down, never live rows,
+-- scripts or controls. Rebuild the page against the current registry on Back.
+function Manager:follow(target,owner,key,plan,advice)
+    local center=self.parent_view
+    local page=self.pages[self.page].id
+    if page~=target then
+        local stack=center.history or {}
+        if #stack>=16 then table.remove(stack,1) end
+        stack[#stack+1]={page=page,group=self.route_group,scope=self.scope,selected=self.item and self.item.id,
+            query=self.query,unread_only=self.unread_only,category=self.category,comparison=self.comparison,watch_only=self.watch_only}
+        center.history=stack
+    end
+    center:refresh(target,owner,key,plan,nil,advice)
+end
+
+function Manager:back()
+    local center=self.parent_view
+    if self.query and self.query~='' then
+        self.query=nil
+        self:selectPage(self.page,nil,self.item and self.item.id)
+    elseif self.watch_only then
+        self:toggleWatch()
+    elseif self.comparison then
+        local c=self.comparison
+        if c.added then
+            c.added=false
+            self:selectPage(self.page)
+        else
+            local prev,selected=reqscript('internal/anvilweave/conflict-history').back(c)
+            self.comparison=prev
+            self:selectPage(self.page,nil,selected,nil,nil,not prev and c.initial or nil)
+        end
+    elseif self.panel and self.panel.list then
+        panelview.back(self)
+    elseif self.pages[self.page].id=='behavior' and self.scope then
+        self.subviews.diagnose.on_activate()
+    elseif center.history and #center.history>0 then
+        local prior=table.remove(center.history)
+        center:refresh(prior.page,nil,nil,nil,prior)
+    elseif center.navigation.home_frame then
+        center:refresh('home')
+    else
+        -- A direct command or API call did not come from the dashboard.
+        center:dismiss()
+    end
 end
 
 function Manager:guard(fn)
@@ -386,12 +461,20 @@ function Manager:describe(item)
     local page = self.pages[self.page].id
     local monitor=page=='watch' and item and item.watch
     v.watch_dismiss.visible=monitor and monitor.pending or false
-    v.watch_forget.visible=monitor and monitor.mode=='saved' or false
+    v.watch_forget.visible=monitor and monitor.mode=='saved' and item.id=='watch/summary' or false
+    v.watch_focus.visible=monitor and #monitor.review.items>0 or false
+    v.watch_focus:setLabel(self.watch_only and 'Show all' or 'Affected')
     v.repair_open.visible=page=='diagnostics' or page=='watch'
     local preview=page=='impact'
     v.plans_open.visible=page=='repair' or preview or page=='plans'
     v.plans_open:setLabel(page=='plans' and (self.impact_plan and 'Back' or 'Edit') or 'Plans')
-    v.impact_open.visible=page=='mods' and item~=nil
+    v.impact_open.visible=page=='mods' and item~=nil or
+        (page=='watch' or self.comparison~=nil) and item~=nil and item.preview_id~=nil
+    if not self.skin then
+        v.impact_open.frame.l=page=='watch' and 22 or 1
+        v.impact_open.frame.w=page=='watch' and 17 or 19
+        v.impact_open:updateLayout()
+    end
     v.impact_remove.visible=preview and item~=nil and item.action~=nil and item.id~='anvilweave' and item.target~=false
     v.impact_undo.visible=preview and item~=nil and item.target~=nil
     v.impact_clear.visible=preview and self.impact_plan~=nil
@@ -415,8 +498,19 @@ function Manager:describe(item)
     v.unread.visible=page=='notifications' and runtime.ready()
     v.unread:setLabel(self.unread_only and 'Show all' or 'Unread')
     v.read.visible=note and note.unread or false
-    v.category.visible=page=='conflicts' or page=='notifications' and (note~=nil or self.category~=nil)
-    if page=='conflicts' then
+    local cmp=self.comparison
+    v.conflict_export.visible=page=='conflicts' and not cmp
+    v.conflict_compare.visible=page=='conflicts' and (not cmp or cmp.stage=='results')
+    v.category.visible=page=='conflicts' and (not cmp or cmp.stage=='results')
+        or page=='notifications' and (note~=nil or self.category~=nil)
+    if not self.skin then
+        v.category.frame.l=page=='conflicts' and 41 or 34
+        v.category.frame.w=page=='conflicts' and 23 or 17
+        v.category:updateLayout()
+    end
+    if cmp then
+        v.category:setLabel(cmp.added and 'Show all' or 'New only')
+    elseif page=='conflicts' then
         v.category:setLabel(self.category=='live' and 'SDK only' or self.category=='offline' and 'Show all' or 'Game only')
     else v.category:setLabel(self.category and 'All types' or 'Category') end
     v.mute.visible=note~=nil
@@ -427,22 +521,39 @@ function Manager:describe(item)
     v.needs.visible = v.memory.visible
     v.personality.visible = v.memory.visible
     v.skills.visible = v.memory.visible
-    v.diagnose.visible = page=='mods' or page=='runtime' or self.scope~=nil
+    v.settings_filter.visible=page=='settings' and (self.scope~=nil or item and item.owner~=nil) or false
+    v.settings_filter:setLabel(self.scope and 'All mods' or 'This mod')
+    v.diagnose.visible = page=='mods' or page=='runtime' or page~='settings' and self.scope~=nil
     v.diagnose:setLabel(page=='mods' and 'Check' or page=='runtime' and 'Stats' or page=='behavior' and 'Back' or 'All')
     if panel and panel.list then v.diagnose:setLabel('Back') end
     if self.skin then
         self:message('')
         self.skin.describe(self)
     else
-        self:message(v.nearby.visible and 'Esc Close' or 'Ctrl-T / Ctrl-Y  Switch tabs     Esc  Close')
+        self:message(v.nearby.visible and 'Esc Back' or 'Ctrl-T / Ctrl-Y  Switch tabs     Esc  Back')
     end
+end
+
+function Manager:toggleSettings()
+    if self.pages[self.page].id~='settings' then return end
+    if self.scope then self.scope=nil
+    elseif self.item then self.scope=self.item.owner
+    else return end
+    -- Keep the highlighted row in both directions, including live options.
+    self:selectPage(self.page,nil,self.item and self.item.id)
 end
 
 function Manager:find()
     local page=self.pages[self.page]
     editor.close()
-    editor.active=host_ui.dialogs().showInputPrompt('Find on this tab',
-        'Enter text to filter. Leave blank to show all.', COLOR_WHITE, self.query or '',
+    local prompt='Enter text to filter. Leave blank to show all.'
+    local localized=({['zh-cn']='输入关键词。留空确认可清除筛选。',
+        ['zh-tw']='輸入關鍵字。留空確認可清除篩選。'})[self.lang]
+    if localized then
+        local ok,tokens=pcall(glyphs.tokens,localized,44)
+        if ok and tokens then prompt=tokens end
+    end
+    editor.active=host_ui.dialogs().showInputPrompt('Find on this tab',prompt,COLOR_WHITE, self.query or '',
         function(value)
             editor.active=nil
             if self.pages[self.page]~=page then return end
@@ -450,6 +561,117 @@ function Manager:find()
             if self.panel and self.panel.list then self.panel.number=1 end
             self:selectPage(self.page)
         end,function() editor.active=nil end)
+end
+
+-- The text-mode footer can clip a complete filename. Use the full status
+-- line in both layouts and never surface an OS error containing a local path.
+local function conflict_status(m,en,cn,tw,pen)
+    local label=m.skin and m.subviews.message or m.subviews.heading
+    local width=m.frame_body.width-3
+    local localized=m.lang=='zh-cn' and cn or m.lang=='zh-tw' and tw
+    local text=clip(en,width)
+    if localized then
+        local ok,tokens=pcall(glyphs.tokens,localized,width)
+        if ok and tokens then text=tokens end
+    end
+    label.visible,label.text_pen=true,pen
+    if not m.skin then m.subviews.heading_line.visible=false end
+    label:setText(text)
+end
+
+local function history_error(m,reason)
+    if reason=='changed' then
+        conflict_status(m,'First report changed. Select it again.',
+            '前一份报告已更改或移除，请重新选择。','前一份報告已變更或移除，請重新選擇。',COLOR_LIGHTRED)
+    elseif reason=='unavailable' then
+        conflict_status(m,'Game scan unavailable. Press Ctrl-R to retry.',
+            '无法读取当前游戏，请刷新后重试。','無法讀取目前遊戲，請重新整理後再試。',COLOR_LIGHTRED)
+    else
+        conflict_status(m,'Cannot read this report. Select another AWCS1 file.',
+            '无法读取这份报告，请选择其他 AWCS1 文件。','無法讀取這份報告，請選擇其他 AWCS1 檔案。',COLOR_LIGHTRED)
+    end
+end
+
+function Manager:compareConflicts()
+    if self.pages[self.page].id~='conflicts' then return end
+    local initial=self.comparison and self.comparison.initial or {
+        selected=self.item and self.item.id,scope=self.scope,query=self.query,category=self.category}
+    self.comparison=reqscript('internal/anvilweave/conflict-history').start(initial)
+    self.scope,self.query,self.category=nil,nil,nil
+    self:selectPage(self.page)
+end
+
+function Manager:openCurrent(preview)
+    local item,c=self.item,self.comparison
+    if not item or not item.issue or not item.delta or not c or c.second or c.meta~=item.context then return end
+    local center=reqscript('internal/anvilweave/conflict-center')
+    local ok,_,targets=pcall(center.capture,self.version)
+    local current=ok and center.live_target(targets,item.delta)
+    if not current then
+        return conflict_status(self,'Game evidence changed. Refresh the comparison.',
+            '游戏内证据已变化，请刷新对照结果。','遊戲內證據已變更，請重新整理對照結果。',COLOR_YELLOW)
+    end
+    if preview then self:follow('impact',item.preview_id)
+    else self:follow('diagnostics',current.owners[1],nil,nil,{conflict=current}) end
+end
+
+function Manager:advanceComparison(item)
+    if item.delta then return self:openCurrent(false) end
+    local next_view,why=reqscript('internal/anvilweave/conflict-history').choose(self.comparison,item,self.version)
+    if not next_view then return history_error(self,why) end
+    self.comparison,self.query=next_view,nil
+    self:selectPage(self.page)
+end
+
+function Manager:exportConflicts()
+    local page=self.pages[self.page]
+    if self.comparison or page.id~='conflicts' or not view or view.subviews.manager~=self then return end
+    local function prepare()
+        return reqscript('internal/anvilweave/conflict-center').prepare_export(self.version)
+    end
+    local ok,plan=pcall(prepare)
+    if not ok then
+        return conflict_status(self,'Scan failed. Refresh and retry. No file saved.',
+            '读取失败，请刷新重试。未保存文件。','讀取失敗，請重新整理。未儲存檔案。',COLOR_LIGHTRED)
+    end
+    local item=self.item
+    editor.confirmConflicts(self.lang,plan,function()
+        if not view or view.subviews.manager~=self or self.pages[self.page]~=page
+                or self.item~=item then return end
+        local saved,file=pcall(plan.save)
+        if not saved or not file then
+            return conflict_status(self,'Export failed. Check game folder permissions and free space.',
+                '导出失败，请检查游戏目录写入权限和剩余空间。',
+                '匯出失敗，請檢查遊戲目錄寫入權限和剩餘空間。',COLOR_LIGHTRED)
+        end
+        if plan.partial then
+            conflict_status(self,'Partial   '..file,'已保存部分报告  '..file,'已儲存部分報告  '..file,COLOR_YELLOW)
+        else
+            conflict_status(self,'Saved   '..file,'已保存  '..file,'已儲存  '..file,COLOR_LIGHTGREEN)
+        end
+    end)
+end
+
+function Manager:toggleWatch()
+    if self.pages[self.page].id~='watch' then return end
+    self.watch_only=not self.watch_only
+    self.query=nil
+    self:selectPage(self.page,nil,self.item and self.item.id)
+end
+
+function Manager:watchDrill(preview)
+    local item=self.item
+    if not item or not item.owner or (preview and not item.preview_id) then return end
+    if not reqscript('internal/anvilweave/compat-watch').is_current(item.stamp) then
+        self:selectPage(self.page,nil,item.id)
+        return self:message('Changes refreshed. Check the selected mod.',COLOR_YELLOW)
+    end
+    if preview then
+        self:follow('impact',item.preview_id)
+    else
+        local target=item.review and item.review.chain[2]
+        self:follow('diagnostics',item.owner,nil,nil,target and {watch_target=target})
+    end
 end
 
 function Manager:watchAction(action)
@@ -512,25 +734,52 @@ function Manager:editVersion(item)
     editor.active=dialog
 end
 
-function Manager:selectPage(index, owner, selected, key, candidate)
-    if index ~= self.page or owner then self.query = nil end
-    if index ~= self.page then self.scope,self.unread_only,self.category=nil,false,nil end
+function Manager:selectPage(index, owner, selected, key, candidate, prior, advice)
+    local switching=index~=self.page
+    if switching or owner then self.query = nil end
+    if switching then
+        self.scope,self.unread_only,self.category,self.comparison=nil,false,nil,nil
+        self.watch_only=nil
+    end
     self.page = index
     local page = self.pages[index]
     if page.id~='debug' or owner then self.debug_mode,self.frozen=nil,false end
     if page.id=='debug' then self.debug_revision=runtime.debug_state() end
     if page.id~='panels' then self.panel=nil
     elseif owner then self.panel={page=key} end
+    if page.id=='settings' and switching then self.scope=self.settings_owner end
     if page.id=='diagnostics' or page.id=='performance' or scoped[page.id] then
         if owner then self.scope,owner = owner,nil end
     elseif page.id~='behavior' then
         self.scope = nil
     end
-    -- Ctrl-P compares the version inputs without losing the original draft.
-    if page.id~='impact' and page.id~='plans' then self.impact_plan=nil end
+    if prior then
+        self.query,self.scope=prior.query,prior.scope
+        self.category,self.unread_only=prior.category,prior.unread_only
+        self.comparison,self.watch_only=prior.comparison,prior.watch_only
+        selected=prior.selected
+    end
+    if page.id=='settings' then self.settings_owner=self.scope end
+    -- Only the inputs survive tab changes. Recompute current results even
+    -- if a target disappeared, and leave Ctrl-J available on an invalid draft.
+    local preview=page.id=='impact' or page.id=='plans'
+    self.impact_plan=preview and self.parent_view.preview_draft or nil
     local plan=candidate or self.impact_plan
-    local ok, items, heading, empty, panel, failure = pcall(catalog.content,page,self.scope,self.unread_only,
+    local load_page=catalog.content
+    if page.id=='watch' and self.watch_only then
+        load_page=function()
+            return reqscript('internal/anvilweave/watch-view').content(true)
+        end
+    elseif self.comparison then
+        load_page=function()
+            return reqscript('internal/anvilweave/conflict-history').content(self.comparison)
+        end
+    end
+    local ok, items, heading, empty, panel, failure = pcall(load_page,page,self.scope,self.unread_only,
         self.category,self.panel,self.query,self.debug_mode,plan)
+    if self.watch_only and (not ok or not items[1] or not items[1].review) then
+        self.watch_only,self.query=nil,nil
+    end
     if candidate then
         if not ok or failure then
             if not ok then dfhack.printerr('[AnvilWeave UI] '..tostring(items)) end
@@ -540,6 +789,7 @@ function Manager:selectPage(index, owner, selected, key, candidate)
             return
         end
         self.impact_plan=next(candidate) and candidate or nil
+        self.parent_view.preview_draft=self.impact_plan
         self.query=nil -- reveal all dependents even if the provider was found with Ctrl-F
     end
     self.panel=panel
@@ -553,7 +803,44 @@ function Manager:selectPage(index, owner, selected, key, candidate)
             if text:find(pattern, 1, true) then filtered[#filtered+1] = item end
         end
         heading = ('Found %d of %d   /   %s'):format(#filtered,#items,self.query)
-        empty, items = 'No matches. Press Ctrl-F and clear the filter.', filtered
+        empty, items = 'No matches. Press Esc to clear the filter.', filtered
+    end
+    -- A caller may target an exact declared key or a live option. A stale
+    -- link must never put an unrelated editable setting under Enter.
+    if page.id=='settings' and self.scope and key and ok and #items>0 then
+        owner=self.scope
+    end
+    if page.id=='diagnostics' and advice and advice.watch_target and ok then
+        for _,row in ipairs(items) do
+            if row.issue and row.issue.target==advice.watch_target then
+                selected=row.id
+                break
+            end
+        end
+    end
+    if page.id=='diagnostics' and advice and advice.conflict and ok then
+        -- A mod can have several issues of the same kind. Recheck the
+        -- original owners and required range against the fresh diagnostics.
+        local prior_issue=advice.conflict
+        for _,row in ipairs(items) do
+            local f=row.issue
+            if f and f.code==prior_issue.code and (f.target or f.resource)==prior_issue.subject
+                    and f.range==prior_issue.range and
+                    table.concat(f.affected,'/')==table.concat(prior_issue.owners,'/') then
+                selected=row.id
+                break
+            end
+        end
+        if not selected then
+            -- The provider may have been replaced while the list was open.
+            -- Keep Enter inert until the player chooses a current problem.
+            selected='diagnostic/changed'
+            table.insert(items,1,{id=selected,title=self.scope,sub='Check again',
+                detail='This finding is no longer listed separately. Press Ctrl-R to refresh.'})
+        end
+    end
+    if page.id=='repair' and advice and advice.owner and ok then
+        selected=reqscript('internal/anvilweave/repair-view').focus(items,advice.owner,advice.issue)
     end
     self.empty = empty
     local choices, position = {}, 1
@@ -572,8 +859,9 @@ function Manager:selectPage(index, owner, selected, key, candidate)
         end
     end
     if owner and not found then
-        choices = {}
-        self.empty = 'No entry for '..owner..'. Check Mods or press Ctrl-R to show all.'
+        choices,items = {},{}
+        self.empty = page.id=='settings' and 'No setting for '..owner..'/'..key..'. Press Ctrl-R to reload this mod.'
+            or 'No entry for '..owner..'. Check Mods or press Ctrl-R to show all.'
     end
     if self.skin then
         self.skin.updatePage(self,heading,items)
@@ -581,9 +869,18 @@ function Manager:selectPage(index, owner, selected, key, candidate)
         self.subviews.tabs:scrollTabIntoView(index)
         local width=self.frame_body.width-3
         local nav=self.parent_view and self.parent_view.navigation
-        local localized=nav and nav.lang~='en' and
-            reqscript('internal/anvilweave/center-home').heading(nav.lang,page.id,heading,width)
+        if page.id=='settings' then
+            local total=#items..' entries'
+            heading=(self.scope or 'All mods')..'  /  '..total..
+                (self.query and self.query~='' and '  /  '..self.query or '')
+        end
+        local home=reqscript('internal/anvilweave/center-home')
+        if self.route_group then
+            heading=home.captions[self.route_group][1]..'  '..index..'/'..#self.pages..'   '..heading
+        end
+        local localized=nav and nav.lang~='en' and home.heading(nav.lang,page.id,heading,width)
         if self.subviews.heading_line then self.subviews.heading_line.visible=not localized end
+        self.subviews.heading.text_pen=COLOR_LIGHTCYAN
         self.subviews.heading:setText(localized or clip(heading,width))
     end
     self.subviews.list:setChoices(choices, position)
@@ -647,7 +944,7 @@ function Manager:submit()
     if not item or not item.action then return end
     self:guard(function()
         if page.id=='watch' then
-            if item.change then self.parent_view:refresh('diagnostics',item.owner)
+            if item.change or item.review then self:watchDrill(false)
             else self:watchAction('accept') end
         elseif page.id=='plans' then
             self.parent_view:refresh('impact',nil,nil,item.plan.changes)
@@ -656,18 +953,19 @@ function Manager:submit()
             if p then
                 -- Re-evaluate just this hypothesis against today's registry.
                 -- A stale target leaves an error page with a clearable plan.
-                self.parent_view:refresh('impact',nil,nil,{[p.id]=p.version})
-            else self.parent_view:refresh('diagnostics',item.owner) end
+                self:follow('impact',nil,nil,{[p.id]=p.version})
+            else self:follow('diagnostics',item.owner) end
         elseif page.id=='impact' then
             self:editVersion(item)
         elseif page.id == 'mods' then
-            if item.action=='Diagnose' then self.parent_view:refresh('diagnostics',item.owner)
-            else self:selectPage(2, item.owner) end
+            if item.action=='Diagnose' then self:follow('diagnostics',item.owner)
+            else self:follow('settings',item.owner) end
         elseif page.id=='conflicts' then
-            if item.source=='aw' then self.parent_view:refresh('diagnostics',item.owner)
-            elseif item.source=='live' then self.parent_view:refresh('discovery',item.owner) end
+            if self.comparison then self:advanceComparison(item)
+            elseif item.source=='aw' then self:follow('diagnostics',item.owner,nil,nil,{conflict=item.issue})
+            elseif item.source=='live' then self:follow('discovery',item.owner) end
         elseif page.id=='discovery' then
-            self.parent_view:refresh('diagnostics',item.owner)
+            self:follow('diagnostics',item.owner)
         elseif page.id=='packs' then
             packview.submit(self,item)
         elseif page.id=='debug' then
@@ -677,15 +975,15 @@ function Manager:submit()
             panelview.submit(self,item)
         elseif page.id == 'diagnostics' then
             if item.package_hint then
-                self.parent_view:refresh('discovery',item.package_hint)
+                self:follow('discovery',item.package_hint)
             elseif item.pack_issue then
-                self.parent_view:refresh('packs',item.owner,item.pack_issue)
+                self:follow('packs',item.owner,item.pack_issue)
             elseif item.translation then
-                self.parent_view:refresh('languages',item.owner)
+                self:follow('languages',item.owner)
             elseif item.hotkey_id then
-                self.parent_view:refresh('hotkeys',item.owner)
+                self:follow('hotkeys',item.owner)
                 self:selectPage(self.page,nil,item.hotkey_id)
-            else self.parent_view:refresh('mods',item.owner) end
+            else self:follow('mods',item.owner) end
         elseif page.id=='languages' then
             self:save(item,function() runtime.set_language(item.language) end)
         elseif page.id=='hotkeys' then
@@ -750,13 +1048,33 @@ function Center:onIdle()
     end
 end
 
+-- Give the DFHack tab strip and the graphical arrows the same ordered
+-- page list. Direct commands, search results and extensions stay global.
+local function detail_pages(group,target)
+    local pages=catalog.pages()
+    if group then
+        local by_id,ordered={},{}
+        for _,page in ipairs(pages) do by_id[page.id]=page end
+        local found=false
+        for _,id in ipairs(reqscript('internal/anvilweave/center-index').route(group)) do
+            if by_id[id] then
+                ordered[#ordered+1]=by_id[id]
+                if id==target then found=true end
+            end
+        end
+        if found then return ordered,group end
+    end
+    return pages
+end
+
 -- Rebuild the native tab strip when a provider is added, removed or renamed.
-function Center:refresh(target, owner, key, plan)
+function Center:refresh(target, owner, key, plan, prior, advice)
     if not self.navigation then
         self.navigation={lang=reqscript('internal/anvilweave/center-index').preference(),
             atlas=art.resolve(),version=reqscript('anvilweave').VERSION}
     end
     if target=='home' or not target and self.subviews.home then
+        self.history,self.navigation.route_group=nil,nil
         local home=self.subviews.home
         if not home then
             local dashboard=reqscript('internal/anvilweave/center-home')
@@ -773,7 +1091,8 @@ function Center:refresh(target, owner, key, plan)
     end
     local old = self.subviews.manager
     local scope = not target and old and old.scope or nil
-    local keep_panel = not target and old and old.pages[old.page].id=='panels'
+    local refreshing=not target and old
+    local keep_panel = refreshing and old.pages[old.page].id=='panels'
     local keep_debug = not target and old and old.pages[old.page].id=='debug'
     local previous = old and old.pages[old.page].id
     local keep_impact = not target and (previous=='impact' or previous=='plans')
@@ -785,7 +1104,9 @@ function Center:refresh(target, owner, key, plan)
     local selected = not target and old and old.item and old.item.id
     if keep_debug and old.subviews.list:getSelected()==1 then selected=nil end
     target = target or previous or 'mods'
-    local pages = catalog.pages()
+    if prior then self.navigation.route_group=prior.group end
+    local pages,group=detail_pages(self.navigation.route_group,target)
+    self.navigation.route_group=group
     local replace = not old or #old.pages ~= #pages
     local index
     for i,p in ipairs(pages) do
@@ -793,7 +1114,9 @@ function Center:refresh(target, owner, key, plan)
         if not replace and (old.pages[i].id ~= p.id or old.pages[i].title ~= p.title) then replace=true end
     end
     if replace then
-        if self.subviews.home then self.navigation.home_frame=self.subviews.home.frame end
+        if self.subviews.home then
+            self.navigation.home_frame=self.subviews.home.frame or {w=100,h=40}
+        end
         runtime.close_pack_preview()
         self.subviews, self.focus_group = {}, {self}
         self:addviews{Manager{view_id='manager', pages=pages, page=index or 1,
@@ -803,28 +1126,62 @@ function Center:refresh(target, owner, key, plan)
         old.pages = pages
     end
     local window = self.subviews.manager
-    window.scope = scope
+    window.scope,window.route_group=scope,group
+    if refreshing and target=='watch' then
+        window.watch_only,window.query=old.watch_only,old.query
+    else
+        window.watch_only=nil
+        if target=='watch' then window.query=nil end
+    end
+    local compare_failure
+    if refreshing and target=='conflicts' and old.comparison then
+        local session=old.comparison
+        local history=reqscript('internal/anvilweave/conflict-history')
+        window.comparison,compare_failure=history.refresh(session,window.version)
+        if not window.comparison then
+            window.comparison=history.start(session.initial)
+            selected='file/'..session.first
+            old.query=nil
+        end
+    else
+        window.comparison=nil
+    end
+    if refreshing and target=='conflicts' then
+        -- Provider tabs can change during Ctrl-R and replace the window.
+        window.query,window.category=old.query,old.category
+    end
+    if target=='settings' then
+        window.settings_owner=scope
+        window.query=refreshing and old.query or nil
+    end
     if keep_impact then
-        window.impact_plan,window.query=old.impact_plan,old.query
+        window.query=old.query
     elseif target=='impact' or target=='plans' then
-        window.impact_plan,window.query=plan,nil
+        if plan then self.preview_draft=plan end
+        window.query=nil
     end
     if replace and keep_panel then window.panel,window.query=old.panel,old.query end
     if replace and keep_debug then
         window.debug_mode,window.frozen,window.query=old.debug_mode,old.frozen,old.query
     end
-    window:selectPage(index or 1, owner, selected, key)
+    window:selectPage(index or 1, owner, selected, key, nil, index and prior, advice)
+    if compare_failure then history_error(window,compare_failure) end
     if not index then window:message('Page unavailable: '..target, COLOR_YELLOW) end
 end
 
 function Center:onDismiss()
+    self.preview_draft,self.history=nil,nil
     runtime.close_pack_preview()
     editor.close()
     if view == self then view = nil end
 end
 
 function show(page, owner, key)
-    if view then editor.close() end
+    if view then
+        editor.close()
+        view.history=nil
+        view.navigation.route_group=nil
+    end
     view = view and view:raise() or Center{}:show()
     view:refresh(page or (owner and 'mods' or 'home'), owner, key)
     return view

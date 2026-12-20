@@ -247,6 +247,61 @@ function edit(key, field, value, submit)
     return prompt(tostring(value))
 end
 
+-- Preview the actual encoded counts, not the filtered List length. The
+-- report never includes the separate SDK sample, even on the SDK-only tab.
+local function conflict_prompt(lang,plan)
+    local zh=lang=='zh-cn' or lang=='zh-tw'
+    if zh then
+        local tw=lang=='zh-tw'
+        local lines=tw and {
+            '儲存本機診斷報告到遊戲根目錄？',
+            '包含全部 AW 與遊戲內記錄，忽略目前篩選。',
+            '不含離線樣本。只寫入本機，不會上傳。',
+            '含模組 ID、版本、快速鍵及命令名稱。',
+            '分享前請先檢查內容。',
+            ('%d 個套件，%d 筆記錄。'):format(plan.packages,plan.findings),
+        } or {
+            '保存本机诊断报告到游戏根目录？',
+            '包含全部 AW 与游戏内记录，忽略当前筛选。',
+            '不含离线样本。仅保存到本机，不会上传。',
+            '含模组 ID、版本、快捷键及命令名称。',
+            '分享前请先检查内容。',
+            ('%d 个包，%d 条记录。'):format(plan.packages,plan.findings),
+        }
+        if plan.partial then
+            lines[#lines+1]=tw and '檢查不完整，只會儲存已取得的資料。'
+                or '检查不完整，仅保存已取得的证据。'
+        end
+        local glyphs=reqscript('internal/anvilweave/glyphs')
+        local ok,tokens=pcall(glyphs.tokens,table.concat(lines,'\n'),48)
+        if ok and tokens then return tokens end
+    end
+    return table.concat({
+        'Save a TSV in the game folder?',
+        'All AW and in-game evidence, regardless of filters.',
+        'Excludes offline samples. No upload.',
+        'Includes mod IDs, versions, hotkeys and command names.',
+        'Review the file before sharing.',
+        ('%d packages, %d findings.'):format(plan.packages,plan.findings),
+        plan.partial and 'Partial coverage. Some evidence is unavailable.' or nil,
+    },'\n')
+end
+
+function confirmConflicts(lang,plan,accept)
+    close()
+    local dialog
+    local function finish(confirmed)
+        -- Do not let a delayed event consume a newer dialog or write twice.
+        if not dialog or active~=dialog then return end
+        active=nil
+        if confirmed then accept() end
+    end
+    dialog=dialogs.showYesNoPrompt('AnvilWeave / Export TSV',conflict_prompt(lang,plan),
+        COLOR_YELLOW,function() finish(true) end,function() finish(false) end)
+    active=dialog
+    return dialog
+end
+
 function confirmReport(scope,fn)
     close()
     active=dialogs.showYesNoPrompt('Save local debug report',

@@ -350,6 +350,13 @@ function watch_source()
     return state.watch_sample
 end
 
+-- The graph is borrowed by the projection only. Never store it, call
+-- compatibility probes or put provider declarations in the baseline.
+function watch_review(sample,report)
+    assert(cache and cache.watch_sample==sample,'Watch sample changed')
+    return reqscript('internal/anvilweave/watch-review').build(report,cache)
+end
+
 -- Private, provider-first plan. Walk through unmanaged libraries so a managed
 -- consumer also waits for the services behind those libraries.
 function lifecycle_plan()
