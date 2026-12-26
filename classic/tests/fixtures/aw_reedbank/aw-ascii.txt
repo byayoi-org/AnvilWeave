@@ -1,0 +1,27 @@
+format = 3
+id = aw_reedbank
+name = Reedbank
+opacity = 184
+tile = 16
+
+floor[material:SOIL,depth:0,near:water,mask:0] = 8
+floor[material:SOIL,depth:0,near:water,mask:1] = 9
+floor[material:SOIL,depth:0,near:water,mask:2] = 10
+floor[material:SOIL,depth:0,near:water,mask:3] = 11
+floor[material:SOIL,depth:0,near:water,mask:4] = 12
+floor[material:SOIL,depth:0,near:water,mask:5] = 13
+floor[material:SOIL,depth:0,near:water,mask:6] = 14
+floor[material:SOIL,depth:0,near:water,mask:7] = 15
+floor[material:SOIL,depth:0,near:water,mask:8] = 16
+floor[material:SOIL,depth:0,near:water,mask:9] = 17
+floor[material:SOIL,depth:0,near:water,mask:10] = 18
+floor[material:SOIL,depth:0,near:water,mask:11] = 19
+floor[material:SOIL,depth:0,near:water,mask:12] = 20
+floor[material:SOIL,depth:0,near:water,mask:13] = 21
+floor[material:SOIL,depth:0,near:water,mask:14] = 22
+floor[material:SOIL,depth:0,near:water,mask:15] = 23
+grass[depth:0,season:spring] = 4
+grass[depth:0,season:summer] = 5
+grass[depth:0,season:autumn] = 6
+grass[depth:0,season:winter] = 7
+water = 2,3@12

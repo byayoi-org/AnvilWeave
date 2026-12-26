@@ -32,7 +32,7 @@ try {
     # The source test distinguishes an unset variable from an empty filename.
     $env:AW_WORLDGEN_TEST_INIT = $null
     # Parse even game-only scripts, without running them or loading native code.
-    $dirs = 'mod','examples','sdk','tests','tools','experimental','native'
+    $dirs = 'mod','examples','sdk','tests','tools','experimental','native','classic'
     $scripts = @(Get-ChildItem -LiteralPath $dirs -File -Recurse -Filter '*.ps1')
     foreach ($file in $scripts) {
         $issues = $null
@@ -44,6 +44,15 @@ try {
         ForEach-Object { [IO.Path]::GetRelativePath($root,$_.FullName) } |
         & $exe -e 'local n=0 for path in io.lines() do assert(loadfile(path,"t")) n=n+1 end assert(n>0) print("Parsed Lua files",n)'
     if ($LASTEXITCODE) { throw 'Lua syntax check failed' }
+
+    # Pure Lua fixtures exercise the optional renderer without loading the game.
+    Push-Location ./classic
+    try {
+        foreach ($name in 'rig','actors9','anatomy','actors8','fauna','looks','actors','power','building-state','rectangles','corners','buildings','seasonal','direction','neighbors','patterns','distribution','workshop','art','manifest','mapping','markers','composition','coverage','demo','fallback','incremental','regions','spatial','terrain','endurance') {
+            & $exe "tests/$name.lua"
+            if ($LASTEXITCODE) { throw "Classic ASCII regression in $name" }
+        }
+    } finally { Pop-Location }
 
     # Includes host boundary lint, frozen client digests, SDK generation and client ordering.
     & ./tools/test.ps1 -Lua $exe

@@ -1,0 +1,6 @@
+[ID:aw_ascii_demo]
+[NUMERIC_VERSION:5]
+[DISPLAYED_VERSION:0.5.0]
+[NAME:AW Classic ASCII Demo]
+[DESCRIPTION:Run aw-ascii-demo in a test fortress for two fixed images. Use aw-ascii-demo swap to exchange them with Classic ASCII 0.3 or later. With 0.4, use aw-ascii-demo regions for a grid of markers. With 0.5, use aw-ascii-demo live to mark revealed region centers and watch the markers change when liquid appears or recedes. Use aw-ascii-demo refresh to reload regions and aw-ascii-demo stop to remove the markers.]
+[STEAM_TAG:dfhack]

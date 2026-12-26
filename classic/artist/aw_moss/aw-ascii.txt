@@ -1,0 +1,10 @@
+format = 1
+id = aw_moss
+name = Moss and Amber
+tile = 16x8
+priority = 50
+
+floor = 1
+citizen = 0
+item = 0
+item.BAR = 1

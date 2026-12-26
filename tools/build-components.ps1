@@ -71,6 +71,7 @@ try {
     $expected=Read-AnvilField $catalog "^\s*\['aw-audio\.dll'\]='([a-f0-9]{64})',\s*$" 'audio digest'
     $actual=& "$PSScriptRoot/build-audio.ps1" -OutputDirectory $audio
     if ($expected -cne $actual) { throw "Unreviewed audio component ($actual)" }
+    & "$root/classic/stage.ps1" -Scripts "$folder/scripts_modinstalled" -BuildDirectory $stage
     [string[]]$paths=@(Get-AnvilSourcePaths $folder '')
     [Array]::Sort($paths,[StringComparer]::Ordinal)
     $package=@{Name='anvilweave';Source=$folder;Paths=$paths}

@@ -15,3 +15,6 @@ examples/stock-board/scripts_modinstalled/stock-board.lua -text !eol whitespace=
 tests/portability/independent/a.lua -text !eol whitespace=cr-at-eol
 tests/portability/independent/b.lua -text !eol whitespace=cr-at-eol
 tests/portability/independent/pantry-probe.lua -text !eol whitespace=cr-at-eol
+
+# Preserve upstream bytes in the reviewed Windows build and license notice.
+classic/vendor/minhook/** -text !eol whitespace=cr-at-eol

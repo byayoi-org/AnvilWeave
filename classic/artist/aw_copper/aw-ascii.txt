@@ -1,0 +1,3 @@
+# First tile, first row
+tile = 16x8
+floor = 0
