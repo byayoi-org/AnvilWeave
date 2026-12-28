@@ -79,34 +79,45 @@ local function snapshot(s)
             or s.job_id and 'assigned' or 'none'},s)
 end
 
-local function observe(u,id,tick,old,types,category)
+local function observe(u,id,tick,old,types,category,figures,s)
     local p = u.pos
     local x,y,z = p.x,p.y,p.z
     if x<0 or y<0 or z<0 then return end
-    local s = {id=id,hf=host_units.figure_id(u),tick=tick,x=x,y=y,z=z}
+    -- Size the record once for the common case. Job and movement fields
+    -- otherwise force a table resize on almost every observed citizen.
     local job = host_units.current_job(u)
-    if job then
-        s.job_id = job.id
-        s.job,s.category = describe(job)
+    local token,category_name
+    if job then token,category_name=describe(job) end
+    if s then
+        -- This private record is two polls old. Reset optional observations
+        -- and per-tick query caches even if the same unit ID has been reused.
+        s.step,s.direction,s.life,s.last_work=nil,nil,nil,nil
+        s.stress,s.stress_category,s.talks,s.groups=nil,nil,nil,nil
+        s.needs,s.latest=nil,nil
+        s.id,s.hf,s.tick,s.x,s.y,s.z=id,host_units.figure_id(u),tick,x,y,z
+        s.job_id,s.job,s.category=job and job.id or nil,token,category_name
+    else
+        s={id=id,hf=host_units.figure_id(u),tick=tick,x=x,y=y,z=z,
+            job_id=job and job.id or nil,job=token,category=category_name}
     end
     local move,work = false,false
     for _,action in ipairs(u.actions) do
         local kind = action.type
         if kind==types.Move then move=true end
-        if kind==types.Talk then social.talk(s,action) end
+        if kind==types.Talk then social.talk(s,action,figures) end
         if kind==types.Job or kind==types.JobRecover then work=true end
     end
     social.stress(s,u,category)
     if old then
         local dx,dy,dz = x-old.x,y-old.y,z-old.z
         -- Do not turn a relocation or a gap in observation into invented steps.
-        if math.max(math.abs(dx),math.abs(dy),math.abs(dz))==1 then
+        if dx==0 and dy==0 and dz==0 then
+            if move then s.direction=old.direction end
+        elseif dx>=-1 and dx<=1 and dy>=-1 and dy<=1 and dz>=-1 and dz<=1 then
             s.step = true
             s.direction = (dy<0 and 'N' or dy>0 and 'S' or '')..
                 (dx<0 and 'W' or dx>0 and 'E' or '')
             if s.direction=='' then s.direction=dz>0 and 'UP' or 'DOWN' end
-        elseif dx==0 and dy==0 and dz==0 and move then
-            s.direction = old.direction
         end
     end
     -- A worker en route to a bed or drink already has the job. The actual
@@ -130,7 +141,6 @@ local function observe(u,id,tick,old,types,category)
 end
 
 local function changes(old,s,emit)
-    if not old then return end
     local changed=old.job_id~=s.job_id or old.job~=s.job
     if changed then emit('unit.job.change',old,s) end
     local lifeChanged=changed or old.life~=s.life
@@ -149,7 +159,6 @@ local function changes(old,s,emit)
     if old.moving and not s.moving then emit('unit.move.stop',old,s) end
     if not old.working and s.working then emit('unit.work.start',old,s) end
     if lifeChanged and s.life then emit(starts[s.life],old,s) end
-    social.changes(old,s,emit)
 end
 
 -- Build a new payload for each listener. Never expose either cache row.
@@ -168,29 +177,33 @@ function new(ready,batch_for,dispatch,invoke,network,careers,profiler)
     local b = {}
     local ctx={network=network,careers=careers,profiler=profiler}
     local base_period,regular_due
-    local latest,previous,at,period,ticket,journal,career
+    local latest,previous,at,period,ticket,journal,career,ordered,retired
     local samples,delivered = 0,0
     local function read()
         local tick = host_time.tick()
         if at==tick then return latest end
         local rewind=at and tick<at
         if rewind then previous,latest,at,career,ctx.plan=nil,nil,nil,nil,nil end
+        local reusable=not rewind and retired
+        retired=nil
         -- Between polls, compare with the last poll even if another client
         -- has read this citizen. Without polling, only reuse recent readings.
         local baseline = previous or (at and tick-at<=6 and latest)
-        local now = {}
+        local now,figures = {},{}
         local actions,category=df.unit_action_type,host_api.stress_category
         local types={Move=actions.Move,Talk=actions.Talk,Job=actions.Job,JobRecover=actions.JobRecover}
         local population=0
         for _,u in ipairs(host_api.citizens()) do
             local id=u.id
-            now[id] = observe(u,id,tick,baseline and baseline[id],types,category)
-            if now[id] then population=population+1 end
+            local s=observe(u,id,tick,baseline and baseline[id],types,category,figures,
+                reusable and reusable[id])
+            now[id]=s
+            if s then population=population+1 end
         end
         ctx.population=population
-        social.collect(now)
+        social.collect(now,figures)
         if rewind and journal then journal=social.journal(now) end
-        latest,at = now,tick
+        latest,at,ordered = now,tick,nil
         return now
     end
 
@@ -238,14 +251,30 @@ function new(ready,batch_for,dispatch,invoke,network,careers,profiler)
         assert(which=='all' or which=='working' or which=='moving' or which=='assigned' or starts[which]
                 or which=='talking' or which=='socializing',
             'expected all, moving, working, assigned, eating, drinking, sleeping, resting, talking or socializing')
-        local rows = {}
-        for _,s in pairs(read()) do
-            if which=='all' or (which=='assigned' and s.job_id~=nil) or s[which] or s.life==which
+        local rows,now = {},read()
+        -- Share only the ordering of a complete roster, never a client's
+        -- mutable result. A lone selective query still sorts just its hits.
+        if which=='all' then
+            if not ordered then
+                ordered={}
+                for id in pairs(now) do ordered[#ordered+1]=id end
+                table.sort(ordered)
+            end
+            for i,id in ipairs(ordered) do rows[i]=snapshot(now[id]) end
+            return rows
+        end
+        local function include(s)
+            if (which=='assigned' and s.job_id~=nil) or s[which] or s.life==which
                     or (which=='talking' and s.talks) or (which=='socializing' and s.groups) then
                 rows[#rows+1] = snapshot(s)
             end
         end
-        table.sort(rows,function(a,b) return a.id<b.id end)
+        if ordered then
+            for _,id in ipairs(ordered) do include(now[id]) end
+        else
+            for _,s in pairs(now) do include(s) end
+            table.sort(rows,function(a,b) return a.id<b.id end)
+        end
         return rows
     end
 
@@ -263,8 +292,19 @@ function new(ready,batch_for,dispatch,invoke,network,careers,profiler)
             return
         end
         if before==now then return end
-        local batches = {}
-        for event in pairs(events) do batches[event]=batch_for(event) end
+        local batches,physical,interests = {}
+        for event,group in pairs(events) do
+            local batch=batch_for(event)
+            batches[event]=batch
+            if #batch>0 then
+                if group=='talk' or group=='social' or group=='stress' then
+                    interests=interests or {}
+                    interests[group]=true
+                elseif group=='work' or group=='life' or (group=='move' and event~='unit.range') then
+                    physical=true
+                end
+            end
+        end
         -- Freeze all readings before invoking any mod, including movement listeners.
         local progress
         if career then
@@ -286,7 +326,17 @@ function new(ready,batch_for,dispatch,invoke,network,careers,profiler)
             delivered = delivered+1
             dispatch(event,old,batch,s,detail)
         end
-        for id,s in pairs(now) do changes(before[id],s,emit) end
+        -- Keep the full same-tick snapshot for queries. Only compare the
+        -- transitions requested when this batch was frozen.
+        if physical or interests then
+            for id,s in pairs(now) do
+                local old=before[id]
+                if old then
+                    if physical then changes(old,s,emit) end
+                    if interests then social.changes(old,s,emit,interests) end
+                end
+            end
+        end
         if progress then
             for _,change in ipairs(progress) do emit(change.event,change) end
         end
@@ -313,6 +363,10 @@ function new(ready,batch_for,dispatch,invoke,network,careers,profiler)
                 delivered=delivered+1
             end
         end
+        -- Only recycle after all callbacks and crossing checks are finished.
+        -- Keep a fresh map identity for spatial indexes. No extra allocations
+        -- or retention for one-off queries, failed polls or stopped timers.
+        if previous==now and latest==now then retired=before end
     end
 
     local poll={owner={id='anvilweave'},label='behavior.sample',fn=sample,retry=true}
@@ -337,7 +391,7 @@ function new(ready,batch_for,dispatch,invoke,network,careers,profiler)
             ticket=nil
             if not ready() then b:shutdown(); return end
             if not invoke(poll) then
-                previous,latest,at=nil,nil,nil
+                previous,latest,at,ordered,retired=nil,nil,nil,nil,nil
             end
             if period and not ticket then
                 period=sampling.period(batch_for('unit.trigger'),base_period)
@@ -351,7 +405,7 @@ function new(ready,batch_for,dispatch,invoke,network,careers,profiler)
     local function stop()
         local old=ticket
         -- Retain this tick's immutable query result across unsubscription.
-        ticket,period,previous,journal,career=nil,nil,nil,nil,nil
+        ticket,period,previous,journal,career,retired=nil,nil,nil,nil,nil,nil
         ctx.plan,base_period,regular_due=nil,nil,nil
         if old then host_time.cancel(old.id) end
     end
@@ -389,7 +443,7 @@ function new(ready,batch_for,dispatch,invoke,network,careers,profiler)
     function b:shutdown()
         stop()
         b.space:clear()
-        latest,at=nil,nil
+        latest,at,ordered=nil,nil,nil
         samples,delivered=0,0
     end
     return b

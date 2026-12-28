@@ -2,21 +2,25 @@
 -- DFHack timers are one-shot. IDs may be recycled across maps. Only the
 -- handle that scheduled a callback may fire it or ask the host to cancel it.
 function after(amount,unit,callback)
-    local handle={}
+    -- One shared upvalue. Attach the callback only after registration
+    -- succeeds, and drop it even if the host retains a stale trampoline.
+    local handle={false,false}
     local id=dfhack.timeout(amount,unit,function()
-        if not handle.id then return end
-        handle.id=nil
-        callback()
+        local fn=handle[2]
+        if not fn then return end
+        handle[1],handle[2]=nil,nil
+        fn()
     end)
     if not id then return nil end
-    handle.id=id
+    handle[1],handle[2]=id,callback
     return handle
 end
 
 function cancel(handle)
-    local id=handle and handle.id
+    -- A module reload may still have a handle from the previous adapter.
+    local id=handle and (handle[1] or handle.id)
     if not id then return false end
-    handle.id=nil
+    if handle[1] then handle[1],handle[2]=nil,nil else handle.id=nil end
     -- A lost host timer cannot prevent other clients from shutting down.
     local ok,err=pcall(dfhack.timeout_active,id,nil)
     if not ok then

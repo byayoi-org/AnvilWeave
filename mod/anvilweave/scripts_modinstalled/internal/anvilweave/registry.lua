@@ -319,7 +319,7 @@ local function resolve()
     if cache and pack_policy.entered_site(cache.packs.prefs) then cache=nil end
     if cache then
         if not cache.host then return cache end
-        host=compat.host()
+        host=compat.host(cache.host)
         if cache.host.df_raw==host.df_raw and cache.host.dfhack==host.dfhack
                 and cache.host.platform==host.platform then return cache end
     end
@@ -341,8 +341,8 @@ end
 function watch_source()
     local state=resolve()
     if not state.reports[core] then return end
-    local host=state.host or compat.host()
     local h=state.watch_host
+    local host=state.host or compat.host(h)
     if not h or h.df~=host.df or h.dfhack~=host.dfhack or h.platform~=host.platform then
         state.watch_sample=reqscript('internal/anvilweave/watch-model').capture(state,host)
         state.watch_host=host
@@ -488,8 +488,10 @@ end
 
 -- Mirror the dashboard's blocked count without copying the graph or
 -- querying native plugins on every toolbar update.
-function has_blocked()
-    local state=resolve()
+function has_blocked(sample)
+    -- The launcher has just observed this exact graph. A reentrant
+    -- registration invalidates cache and forces an independent resolution.
+    local state=sample and cache and cache.watch_sample==sample and cache or resolve()
     if state.has_blocked==nil then
         state.has_blocked=false
         for _,row in ipairs(state.rows) do

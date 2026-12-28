@@ -17,33 +17,40 @@ local function scalar(v)
     return v
 end
 
--- Count expanded values, including repeated references. A small table graph
--- with a lot of aliases must not turn into an unbounded tree of copies.
+-- Validate even undeliverable messages, including the expanded size of
+-- repeated references. Build private copies only for actual recipients.
+local function visit(v,depth,path,remaining,validate_only)
+    remaining = remaining - 1
+    if remaining < 0 then error('message exceeds '..MAX_VALUES..' values') end
+    if type(v) ~= 'table' then return scalar(v),remaining end
+    assert(getmetatable(v) == nil, 'expected plain message data')
+    assert(not path[v] and depth < MAX_DEPTH, 'cyclic or deeply nested message')
+    path[v] = true
+    local result, count, last, fields = not validate_only and {}, 0, 0, false
+    for key, child in pairs(v) do
+        if type(key) == 'string' then
+            fields = true
+        else
+            assert(math.type(key) == 'integer' and key > 0, 'invalid array index')
+            count, last = count + 1, math.max(last, key)
+        end
+        local data
+        data,remaining = visit(child,depth+1,path,remaining,validate_only)
+        if result then result[key] = data end
+    end
+    assert(count == last and not (fields and count > 0), 'mixed or sparse message table')
+    path[v] = nil
+    return result,remaining
+end
+
 local function snapshot(value)
     if type(value) ~= 'table' then return scalar(value) end
-    local path, remaining = {}, MAX_VALUES
-    local function visit(v, depth)
-        remaining = remaining - 1
-        if remaining < 0 then error('message exceeds '..MAX_VALUES..' values') end
-        if type(v) ~= 'table' then return scalar(v) end
-        assert(getmetatable(v) == nil, 'expected plain message data')
-        assert(not path[v] and depth < MAX_DEPTH, 'cyclic or deeply nested message')
-        path[v] = true
-        local result, count, last, fields = {}, 0, 0, false
-        for key, child in pairs(v) do
-            if type(key) == 'string' then
-                fields = true
-            else
-                assert(math.type(key) == 'integer' and key > 0, 'invalid array index')
-                count, last = count + 1, math.max(last, key)
-            end
-            result[key] = visit(child, depth + 1)
-        end
-        assert(count == last and not (fields and count > 0), 'mixed or sparse message table')
-        path[v] = nil
-        return result
-    end
-    return visit(value, 0)
+    return (visit(value,0,{},MAX_VALUES,false))
+end
+
+local function validate(value)
+    if type(value) ~= 'table' then scalar(value)
+    else visit(value,0,{},MAX_VALUES,true) end
 end
 
 -- Queued messages need the same validation at submission time.
@@ -60,6 +67,7 @@ end
 function Bus:shutdown()
     self.events, self.services = {}, {}
     self.chains = setmetatable({}, {__mode='k'})
+    self.spare = nil
 end
 
 function new(name, invoke, journal)
@@ -86,8 +94,16 @@ local function enter(self, route)
                 parent=active
             end
         end
-        chain={active={},depth=parent and parent.depth or 0,parent=parent,
-            budget=parent and parent.budget or {calls=0}}
+        -- Descendant coroutines charge the original chain, even across yields.
+        if parent then
+            local root=parent.root or parent
+            root.shared=true
+            chain={active={},depth=parent.depth,parent=parent,root=root}
+        elseif self.spare then
+            chain,self.spare=self.spare,nil
+        else
+            chain={active={},depth=0,calls=0}
+        end
     end
     local ancestor=chain
     while ancestor do
@@ -95,7 +111,7 @@ local function enter(self, route)
         ancestor=ancestor.parent
     end
     if chain.depth >= MAX_NESTING then return nil,'message nesting limit reached' end
-    if chain.budget.calls >= MAX_CALLS then return nil,'message callback limit reached' end
+    if (chain.root or chain).calls >= MAX_CALLS then return nil,'message callback limit reached' end
     self.chains[thread]=chain
     chain.active[route],chain.depth=true,chain.depth+1
     return chain
@@ -104,7 +120,15 @@ end
 local function leave(self, chain, route)
     chain.active[route],chain.depth=nil,chain.depth-1
     local thread=coroutine.running()
-    if self.chains[thread]==chain and not next(chain.active) then self.chains[thread]=nil end
+    if self.chains[thread]==chain and not next(chain.active) then
+        self.chains[thread]=nil
+        -- Keep at most one empty root. A yielded child may still reference
+        -- a shared ancestor's routes and budget after that ancestor returns.
+        if not chain.parent and not chain.shared then
+            chain.calls=0
+            self.spare=chain
+        end
+    end
 end
 
 function Bus:listen(client, source, topic, key, fn)
@@ -132,15 +156,17 @@ function Bus:unlisten(client, source, topic, key)
     return true
 end
 
+local function by_id(a,b) return a.id < b.id end
 function Bus:emit(client, topic, payload)
     local sender = client.id
     local route = channel(self, sender, topic)
-    local message = snapshot(payload)
     local bucket = self.events[route]
     if not bucket then
+        validate(payload)
         if self.journal and self.journal.tracing then self.journal:event(sender,'emit/'..topic,'unhandled',true) end
         return 0, 0
     end
+    local message = snapshot(payload)
     local address = 'event/'..route
     local chain, reason = enter(self, address)
     if reason then
@@ -151,18 +177,20 @@ function Bus:emit(client, topic, payload)
     if not batch then
         batch = {}
         for _, entry in pairs(bucket.entries) do batch[#batch+1] = entry end
-        table.sort(batch, function(a,b) return a.id < b.id end)
+        if #batch>1 then table.sort(batch,by_id) end
         bucket.batch = batch
     end
     local delivered, failed = 0, 0
-    for i, entry in ipairs(batch) do
+    local budget=chain.root or chain
+    for i=1,#batch do
+        local entry=batch[i]
         if self.events[route]~=bucket then break end
         if bucket.entries[entry.id] == entry then
-            if chain.budget.calls >= MAX_CALLS then
+            if budget.calls >= MAX_CALLS then
                 failed, reason = failed + 1, 'message callback limit reached'
                 break
             end
-            chain.budget.calls = chain.budget.calls + 1
+            budget.calls = budget.calls + 1
             -- The last recipient can take the original private snapshot.
             local data = message
             if i < #batch then data = clone(message) end
@@ -203,19 +231,21 @@ end
 
 function Bus:call(client, provider, service, request)
     local route = channel(self, provider, service)
-    local data = snapshot(request)
     local entry = self.services[route]
     if not entry then
+        validate(request)
         if self.journal and self.journal.tracing then self.journal:event(client.id,'call/'..route,'unavailable',true) end
         return false, 'service unavailable: '..route
     end
+    local data = snapshot(request)
     local address = 'service/'..route
     local chain, reason = enter(self, address)
     if reason then
         if self.journal and self.journal.tracing then self.journal:event(client.id,'call/'..route,'blocked',true,reason) end
         return false, reason
     end
-    chain.budget.calls = chain.budget.calls + 1
+    local budget=chain.root or chain
+    budget.calls = budget.calls + 1
     local ok, reply = self.invoke(entry, data, client.id)
     leave(self, chain, address)
     if ok then return true, reply end

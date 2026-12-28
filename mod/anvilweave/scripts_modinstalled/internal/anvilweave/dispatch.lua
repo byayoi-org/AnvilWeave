@@ -11,20 +11,24 @@ end
 local function priority(v) return v==nil and 1 or number(v,0,3) end
 local function check(t,keys)
     assert(type(t)=='table' and not getmetatable(t),'expected plain event options')
-    for k in pairs(t) do assert(keys[k],'unknown event option '..tostring(k)) end
+    for k in pairs(t) do
+        if not keys[k] then error('unknown event option '..tostring(k)) end
+    end
 end
 -- Same decision for an automatic queue and for an eligible subset supplied
 -- by a paced consumer. Never hand back an expired index. Ties preserve order.
-local function choose(rows,turn,window)
-    local best,oldest,last
+local function choose(rows,turn,window,tick)
+    local best,best_age,best_priority,oldest,oldest_age,last
     for i,r in ipairs(rows) do
-        if r.age<=r.ttl then
-            if not oldest or r.age>rows[oldest].age then oldest=i end
-            local urgent=r.ttl-r.age<window
-            local b=rows[best]
-            if not b or urgent and not last or urgent==last and
-                (r.priority>b.priority or r.priority==b.priority and r.age>b.age) then
-                best,last=i,urgent
+        -- Posted events wait a tick. Explicit pick() candidates may have age 0.
+        local age=tick and tick-r.born or r.age
+        if (not tick or age>0) and age<=r.ttl then
+            if not oldest or age>oldest_age then oldest,oldest_age=i,age end
+            local urgent=r.ttl-age<window
+            local p=r.priority or 1
+            if not best or urgent and not last or urgent==last and
+                (p>best_priority or p==best_priority and age>best_age) then
+                best,best_age,best_priority,last=i,age,p,urgent
             end
         end
     end
@@ -35,13 +39,18 @@ end
 local rank_keys={age=true,ttl=true,priority=true}
 function pick(rows,turn,window)
     assert(type(rows)=='table' and not getmetatable(rows) and #rows<=LIMIT,'expected at most 256 candidates')
-    local clean={}
+    -- Validate the entire dense array. Selection is synchronous, read-only and
+    -- retains no candidate, so a second set of per-row tables is unnecessary.
+    local count=0
     for i,r in ipairs(rows) do
         check(r,rank_keys)
-        clean[i]={age=number(r.age,0,2147483647),ttl=number(r.ttl,1,2147483647),priority=priority(r.priority)}
+        number(r.age,0,2147483647)
+        number(r.ttl,1,2147483647)
+        priority(r.priority)
+        count=i
     end
-    for i in pairs(rows) do number(i,1,#clean) end
-    return choose(clean,number(turn,1,math.maxinteger),number(window,0,2147483647))
+    for i in pairs(rows) do number(i,1,count) end
+    return choose(rows,number(turn,1,math.maxinteger),number(window,0,2147483647))
 end
 
 local outcomes={queued=true,merged=true,duplicate=true,delivered=true,expired=true,
@@ -91,9 +100,8 @@ function new(ready,bus,name,journal)
         if lost[outcome] then summary.last_drop=r end
         topics[#topics+1]=summary
         if #topics>256 then table.remove(topics,1) end
-        local recent=t.recent
-        recent[#recent+1]=r
-        if #recent>128 then table.remove(recent,1) end
+        -- Keep writes constant-time even when many owners report each tick.
+        t.recent[(t.seq-1)%128+1]=r
     end
     function api:recordEvent(client,topic,outcome,data)
         token(topic)
@@ -120,6 +128,8 @@ function new(ready,bus,name,journal)
     function api:shutdown() stop();reset() end
     local function sweep(tick)
         local t=session
+        -- Merging never changes a deadline and new messages have positive TTL.
+        if t.tick==tick then return end
         local rewind=t.tick and t.tick>tick
         t.tick=tick
         for i=#t.queue,1,-1 do
@@ -135,17 +145,11 @@ function new(ready,bus,name,journal)
     local function deliver(t,tick)
         local start=ms()
         for _=1,BATCH do
-            local rows,indices={},{}
-            for i,e in ipairs(t.queue) do
-                -- New events wait one tick. Coalescing keeps the original slot.
-                if e.born<tick then
-                    rows[#rows+1]={age=tick-e.born,ttl=e.ttl,priority=e.priority}
-                    indices[#indices+1]=i
-                end
-            end
-            local selected,why=choose(rows,t.turn+1,1)
+            -- Rescan after callbacks can cancel or merge a pending message.
+            -- Read the queue directly instead of allocating one row per candidate.
+            local selected,why=choose(t.queue,t.turn+1,1,tick)
             if not selected then return end
-            local e=table.remove(t.queue,indices[selected])
+            local e=table.remove(t.queue,selected)
             t.turn=t.turn+1
             local sent,failed=bus:emit(e.client,e.topic,e.payload)
             if session~=t then return end
@@ -252,7 +256,8 @@ function new(ready,bus,name,journal)
                     last=flat(v.last),last_drop=v.last_drop and flat(v.last_drop)})
             end
         end
-        for _,v in ipairs(session.recent) do
+        for seq=math.max(1,session.seq-127),session.seq do
+            local v=session.recent[(seq-1)%128+1]
             if not owner or owner==v.owner then table.insert(out.recent,flat(v)) end
         end
         return out

@@ -66,33 +66,52 @@ local function personality(u)
     return soul and soul.personality
 end
 
-local function from_figure(id)
+local function from_figure(id,figures)
     if not id or id<0 then return end
+    -- One synchronous citizen read can mention the same figure as a talk
+    -- target and in several rosters. Never carry the mapping to another read.
+    local known=figures and figures[id]
+    if known~=nil then return known or nil end
     local hf=host_units.figure(id)
-    local u=hf and hf.unit_id>=0 and host_api.find_unit(hf.unit_id)
-    if u and host_units.figure_id(u)==id then return u.id end
+    local uid=hf and hf.unit_id
+    local u=uid and uid>=0 and host_api.find_unit(uid)
+    local result=u and host_units.figure_id(u)==id and u.id or nil
+    if figures then figures[id]=result or false end
+    return result
 end
 
 -- A Talk action is a speaking turn, not proof that another dwarf heard it.
 -- Resolve against the matching event ID, never an array position or proximity.
-function talk(s,action)
+function talk(s,action,figures)
     local t=action.data.talk
     local r={action_id=action.id,activity_id=t.activity_id,activity_event_id=t.activity_event_idx,
         choice=df.talk_choice_type[t.choice],mode='unknown'}
     s.talks=s.talks or {}
     s.talks[#s.talks+1]=r
-    local activity=t.activity_id>=0 and df.activity_entry.find(t.activity_id)
+    local activity=r.activity_id>=0 and df.activity_entry.find(r.activity_id)
     if not activity then return end
     for _,e in ipairs(activity.events) do
-        if e.event_id==t.activity_event_idx and not e.flags.dismissed and
+        if e.event_id==r.activity_event_id and not e.flags.dismissed and
                 e:getType()==df.activity_event_type.Conversation then
-            local participants={}
-            for _,person in ipairs(e.participants) do participants[person.unit_id]=true end
-            if not participants[s.id] then return end
-            if e.spec_flag.monologue then r.mode='monologue'; return end
-            local target=t.target_unit>=0 and t.target_unit or from_figure(t.target_hf)
-            if target and target~=s.id and participants[target] and
-                    (t.target_hf<0 or from_figure(t.target_hf)==target) then
+            -- We need membership for at most two IDs. Keep no participant
+            -- map or DF objects after this turn, even for a large audience.
+            local mono=e.spec_flag.monologue
+            local target,hf,resolved
+            if not mono then
+                target,hf=t.target_unit,t.target_hf
+                if target<0 then target,resolved=from_figure(hf,figures),true end
+            end
+            local speaker,recipient=false,false
+            for _,person in ipairs(e.participants) do
+                local id=person.unit_id
+                if id==s.id then speaker=true end
+                if id==target then recipient=true end
+                if speaker and (mono or recipient) then break end
+            end
+            if not speaker then return end
+            if mono then r.mode='monologue'; return end
+            if target and target~=s.id and recipient and
+                    (resolved or hf<0 or from_figure(hf,figures)==target) then
                 r.mode,r.target_id='direct',target
             else r.mode='conversation' end
             return
@@ -102,7 +121,7 @@ end
 
 -- Socialize stores both unit and historical-figure references. A single
 -- person listed several ways still counts once. Visitors can be peers.
-local function roster(p)
+local function roster(p,figures)
     local ids,seen={},{}
     local function add(id)
         if id and id>=0 and not seen[id] then
@@ -112,20 +131,21 @@ local function roster(p)
     end
     for _,id in ipairs(p.units) do add(id) end
     for _,id in ipairs(p.free_units) do add(id) end
-    for _,id in ipairs(p.histfigs) do add(from_figure(id)) end
-    for _,id in ipairs(p.free_histfigs) do add(from_figure(id)) end
+    for _,id in ipairs(p.histfigs) do add(from_figure(id,figures)) end
+    for _,id in ipairs(p.free_histfigs) do add(from_figure(id,figures)) end
     table.sort(ids)
     return ids
 end
 
-function collect(rows)
+function collect(rows,figures)
+    if not next(rows) then return end
     local activities=df.global.world.activities
     if not activities then return end
     local kind=df.activity_event_type.Socialize
     for _,a in ipairs(activities.all) do
         for _,e in ipairs(a.events) do
-            if not e.flags.dismissed and e:getType()==kind then
-                local ids=roster(e.participants)
+            if e:getType()==kind and not e.flags.dismissed then
+                local ids=roster(e.participants,figures)
                 if #ids>1 then
                     local group={activity_id=a.id,activity_event_id=e.event_id,participant_ids=ids}
                     for _,id in ipairs(ids) do
@@ -160,7 +180,17 @@ local function same_ids(a,b)
     return true
 end
 
-local function transitions(old,s,emit,field,prefix)
+-- Rows for all participants reference the same private group. Compare a
+-- pair of rosters once per batch, while still notifying every participant.
+local function roster_changed(prior,r,compared)
+    local result=compared and compared[r]
+    if result and result.prior==prior then return result.changed end
+    local changed=not same_ids(prior.participant_ids,r.participant_ids)
+    if compared then compared[r]={prior=prior,changed=changed} end
+    return changed
+end
+
+local function transitions(old,s,emit,field,prefix,compared)
     local before,after=old[field],s[field]
     if before then
         for _,r in ipairs(before) do
@@ -171,7 +201,7 @@ local function transitions(old,s,emit,field,prefix)
         for _,r in ipairs(after) do
             local prior=match(before,r)
             if not prior then emit(prefix..'.start',old,s,r)
-            elseif r.participant_ids and not same_ids(prior.participant_ids,r.participant_ids) then
+            elseif r.participant_ids and roster_changed(prior,r,compared) then
                 emit('unit.social.change',old,s,{activity_id=r.activity_id,activity_event_id=r.activity_event_id,
                     participant_ids=r.participant_ids,previous_participant_ids=prior.participant_ids})
             end
@@ -179,9 +209,15 @@ local function transitions(old,s,emit,field,prefix)
     end
 end
 
-function changes(old,s,emit)
-    if old.talks or s.talks then transitions(old,s,emit,'talks','unit.talk') end
-    if old.groups or s.groups then transitions(old,s,emit,'groups','unit.social') end
+function changes(old,s,emit,interests)
+    if (old.talks or s.talks) and (not interests or interests.talk) then
+        transitions(old,s,emit,'talks','unit.talk')
+    end
+    if (old.groups or s.groups) and (not interests or interests.social) then
+        if interests and not interests.compared then interests.compared={} end
+        transitions(old,s,emit,'groups','unit.social',interests and interests.compared)
+    end
+    if interests and not interests.stress then return end
     if old.stress==nil or s.stress==nil then return end
     local changed=old.stress_category~=s.stress_category
     if old.stress==s.stress and not changed then return end
@@ -199,9 +235,11 @@ local function date()
     return year*year_length+tick
 end
 
-local function timestamp(e)
-    local tick,year=e.year_tick,e.year
-    if tick>=0 and tick<year_length and year>=0 then return year*year_length+tick end
+local function timestamp(e,min_year)
+    local year=e.year
+    if year<min_year then return end
+    local tick=e.year_tick
+    if tick>=0 and tick<year_length then return year*year_length+tick end
 end
 
 local function original(e)
@@ -221,7 +259,7 @@ function latest(s)
         local now,best,record=date(),-1
         if p then
             for _,e in ipairs(p.emotions) do
-                local t=timestamp(e)
+                local t=timestamp(e,0)
                 if t and t>best and t<=now and original(e) then best,record=t,e end
             end
         end
@@ -231,28 +269,37 @@ function latest(s)
 end
 
 local function scan(p,cursor,now,old,s,emit)
-    local fresh,seen,prior={},{},{}
+    local fresh,seen,prior
     local newest=cursor.time
+    -- A prior year can never reach this cursor, even for unordered memories.
+    local min_year=math.max(0,math.floor(cursor.time/year_length))
     for _,e in ipairs(p.emotions) do
-        local t=timestamp(e)
+        local t=timestamp(e,min_year)
         if t and t<=now and (t>cursor.time or (t==cursor.time and cursor.counts)) and original(e) then
             local key=table.concat({e.type,e.thought,e.subthought},'/')
             if t>newest then newest,seen=t,{} end
-            if t==cursor.time then prior[key]=(prior[key] or 0)+1
+            if t==cursor.time then
+                prior=prior or {}
+                prior[key]=(prior[key] or 0)+1
             elseif t==newest then seen[key]=(seen[key] or 0)+1 end
             if t>cursor.time or prior[key]>(cursor.counts[key] or 0) then
                 local row=emotion(e)
                 row.last_scan_tick=cursor.tick
+                fresh=fresh or {}
                 fresh[#fresh+1]=row
             end
         end
     end
-    if newest==cursor.time and cursor.counts then
-        seen=prior
-        for key,n in pairs(cursor.counts) do seen[key]=math.max(n,seen[key] or 0) end
+    if newest>cursor.time then
+        cursor.counts=seen
+    elseif prior then
+        -- Preserve multiplicities even when old emotions disappear or reorder.
+        for key,n in pairs(prior) do
+            if n>(cursor.counts[key] or 0) then cursor.counts[key]=n end
+        end
     end
-    if newest>cursor.time or cursor.counts then cursor.counts=seen end
     cursor.time,cursor.tick=newest,s.tick
+    if not fresh then return end
     table.sort(fresh,function(a,b)
         if a.year~=b.year then return a.year<b.year end
         return a.year_tick<b.year_tick

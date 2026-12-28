@@ -30,6 +30,15 @@ function text_entry()
     return not ok or not not active
 end
 
+-- Dormant overlays opt out before DFHack has to resolve a native focus.
+-- Never reuse a focus decision across input, drawing or a menu transition.
+function default_focus()
+    local match=dfhack.gui and dfhack.gui.matchFocusString
+    if not match then return false end
+    local ok,visible=pcall(match,'dwarfmode/Default')
+    return ok and visible==true
+end
+
 function input_allowed()
     if not dfhack.gui or not dfhack.gui.getCurFocus then return false end
     local ok,focus=pcall(dfhack.gui.getCurFocus)
@@ -108,8 +117,45 @@ function native(text)
     if back and utf==text then return s end
 end
 
+-- Screen paint calls copy the supplied pen before applying tile overrides.
+-- Keep only the standard palette and never retain arbitrary client colors.
+local palette={}
+for i=0,15 do palette[i]={fg=i%8,bold=i>=8} end
 local function pen(color)
-    return {fg=color%8,bold=color>=8}
+    return palette[color] or {fg=color%8,bold=color>=8}
+end
+
+-- Only Button:render supplies an origin, after verifying the entire icon
+-- fits the clip. Preserve custom painters and clipping on all other paths.
+-- As in gui.Painter, numeric foregrounds inherit the live parent pen. Only
+-- the complete table style is reusable between frames, never a texture ID.
+local tile_parser,tile_style,tile_pen
+function paint_icon(dc,left,top,rows,style,marker)
+    local module=package.loaded.gui
+    local painter=type(module)=='table' and module.Painter
+    local parse=dfhack and dfhack.pen and dfhack.pen.parse
+    if not painter or not parse or not dc.cur_pen or dc.to_map or dc.seek~=painter.seek
+            or dc.string~=painter.string or dc.tile~=painter.tile then return false end
+    local x,y=dc.x1+left,dc.y1+top
+    if type(style)=='number' then
+        local put=dfhack.screen.paintString
+        if not put then return false end
+        local ink=parse(dc.cur_pen,style)
+        for i=1,3 do put(ink,x,y+i-1,rows[i],false) end
+        if marker then put(marker==style and ink or parse(dc.cur_pen,marker),x+3,y,'!',false) end
+    else
+        local put=dfhack.screen.paintTile
+        if not put then return false end
+        if tile_parser~=parse or tile_style~=style then
+            tile_pen=parse(dc.cur_pen,style)
+            tile_parser,tile_style=parse,style
+        end
+        for i=1,3 do
+            local row=rows[i]
+            for j=1,4 do put(tile_pen,x+j-1,y+i-1,32,row[j],false) end
+        end
+    end
+    return true
 end
 
 function text(x,y,s,color)

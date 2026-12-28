@@ -50,9 +50,13 @@ function new()
     end
     j:reset()
 
-    local function row(owner,kind,level)
+    local function row(owner,kind,level,existing)
         seq=seq+1
         j.revision=j.revision+1
+        if existing then
+            existing.seq,existing.tick=seq,tick()
+            return existing
+        end
         return {owner=owner,kind=kind,level=level,seq=seq,tick=tick()}
     end
     function j:log(owner,level,text)
@@ -78,7 +82,8 @@ function new()
             if set.size>=per_mod or watch_count>=capacity then return false,'watch limit reached' end
             set.size,watch_count=set.size+1,watch_count+1
         end
-        local r=row(owner,'watch','info')
+        -- Watches retain only the latest value. Snapshots expose copies.
+        local r=row(owner,'watch','info',prev)
         r.key,r.value,r.changes=key,value,prev and prev.changes+1 or 0
         set.items[key],watches[owner]=r,set
         return true

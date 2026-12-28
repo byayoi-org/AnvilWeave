@@ -106,18 +106,22 @@ function resolve()
     return atlas
 end
 
-function paint(dc,atlas,hot,blocked,changed)
-    if not atlas then
-        local color=hot and COLOR_YELLOW or COLOR_WHITE
-        dc:seek(0,0):string('+--+',color)
-        dc:seek(0,1):string('|AW|',color)
-        dc:seek(0,2):string('+--+',color)
-        if blocked or changed then dc:seek(3,0):string('!',blocked and COLOR_LIGHTRED or COLOR_YELLOW) end
+local text={'+--+','|AW|','+--+'}
+function paint(dc,atlas,hot,blocked,changed,left,top)
+    local rows=atlas and atlas[1+(hot and 1 or 0)+(blocked and 2 or changed and 4 or 0)]
+    local style=rows and ink or hot and COLOR_YELLOW or COLOR_WHITE
+    local marker=not rows and (blocked and COLOR_LIGHTRED or changed and COLOR_YELLOW)
+    if left and top and host.paint_icon and
+            host.paint_icon(dc,left,top,rows or text,style,marker) then return end
+    left,top=left or 0,top or 0
+    if not rows then
+        for i=1,3 do dc:seek(left,top+i-1):string(text[i],style) end
+        if marker then dc:seek(left+3,top):string('!',marker) end
         return
     end
-    local rows=atlas[1+(hot and 1 or 0)+(blocked and 2 or changed and 4 or 0)]
-    for y,row in ipairs(rows) do
-        dc:seek(0,y-1)
-        for _,pos in ipairs(row) do dc:tile(32,pos,ink) end
+    for y=1,3 do
+        local row=rows[y]
+        dc:seek(left,top+y-1)
+        for x=1,4 do dc:tile(32,row[x],ink) end
     end
 end

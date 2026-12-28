@@ -138,3 +138,76 @@ onstate('map_unloaded')
 m:activate(5)
 assert(not quick.view and opened==count)
 print('PASS quick menu watch, one read per open, preserved controls, 36 layouts and stale view')
+
+-- Use the real launcher to test the gap between a preference change and
+-- DFHack's next update. A hidden icon still polls the compatibility watch.
+local state={config={},db={}}
+local parent={width=120,height=60}
+local widget={frame={l=9,t=0,w=4,h=3},frame_parent_rect=parent,getMousePos=function() end}
+local function peer(id,x,y)
+    local w={frame={l=x,t=y,w=4,h=3},frame_parent_rect=parent,
+        viewscreens='dwarfmode',updateLayout=function() end}
+    state.config[id]={enabled=true}
+    state.db[id]={widget=w}
+    return w
+end
+local overlay={get_state=function() return state end}
+local gui={compute_frame_rect=function(_,_,f)
+    return {x1=f.l,y1=f.t,x2=f.l+f.w-1,y2=f.t+f.h-1}
+end}
+local amber,refuse
+modules['host-ui'].overlay=function() return overlay end
+modules['host-ui'].gui=function() return gui end
+modules['launcher-art']={resolve=function() end,
+    paint=function(_,_,_,_,changed) amber=changed end}
+modules['compat-watch'].pending=function(auto) assert(auto);return alert end
+modules.registry={has_blocked=function() return false end}
+modules.data={read=function() return {} end,write=function() assert(not refuse) end}
+modules.launcher=nil
+local launcher=reqscript('internal/anvilweave/launcher')
+for i=1,48 do peer(i,20+i,0) end
+local obstacle=peer('obstacle',9,4)
+launcher.update(widget)
+if ...=='bench' then
+    for i=1,3 do
+        collectgarbage('collect')
+        collectgarbage('stop')
+        local base=collectgarbage('count')
+        local start=os.clock()
+        for j=1,1000 do launcher.update(widget) end
+        local ms=(os.clock()-start)*1000
+        local kb=collectgarbage('count')-base
+        collectgarbage('restart')
+        print(('1000 launcher updates with 49 peers: %.2f KiB, %.2f ms'):format(kb,ms))
+    end
+end
+-- A removed obstacle must not reserve its slot in a later conflict.
+state.config.obstacle.enabled=false
+local displaced=peer('conflict',9,0)
+launcher.update(widget)
+assert(displaced.frame.l==9 and displaced.frame.t==4)
+state.config.obstacle.enabled=true
+launcher.update(widget)
+assert(displaced.frame.l==4 and displaced.frame.t==4 and obstacle.frame.l==9)
+alert=true
+launcher.update(widget)
+launcher.draw(widget)
+assert(amber)
+refuse=true
+assert(not launcher.set('shown',false))
+launcher.draw(widget)
+assert(amber and launcher.visible())
+refuse=false
+assert(launcher.set('shown',false) and not launcher.visible())
+assert(displaced.frame.l==9 and displaced.frame.t==0)
+launcher.update(widget)
+assert(launcher.set('shown',true) and launcher.visible())
+launcher.draw(widget)
+assert(not amber,'stale compatibility badge after re-show')
+launcher.update(widget)
+launcher.draw(widget)
+assert(amber)
+assert(launcher.set('badge',false) and launcher.set('badge',true))
+launcher.draw(widget)
+assert(not amber,'stale compatibility badge after badge toggle')
+print('PASS launcher preferences clear stale notices and preserve dynamic layout')

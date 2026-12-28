@@ -16,7 +16,7 @@ end
 local function plain(t,what)
     assert(type(t)=='table' and not getmetatable(t),'expected a plain '..what..' table')
 end
-function host() return hosts.info() end
+function host(previous) return hosts.info(previous) end
 
 -- Numeric stable releases reuse AW's arbitrary-precision comparison.
 -- Pre-release/build suffixes must be named explicitly and never pass a range.

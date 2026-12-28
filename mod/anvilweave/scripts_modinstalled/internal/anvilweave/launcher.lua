@@ -11,6 +11,7 @@ local art=reqscript('internal/anvilweave/launcher-art')
 local path='anvilweave.ui/launcher'
 local watch=reqscript('internal/anvilweave/compat-watch')
 local prefs,atlas,blocked,changed
+local bounds=setmetatable({},{__mode='k'})
 local function reset()
     release()
     prefs,atlas,blocked,changed=nil,nil,false,false
@@ -43,11 +44,11 @@ function set(key,value)
     local p=read()
     if not p or p.invalid then return nil,'Cannot read fortress icon settings.' end
     if p[key]==value then return true end
-    local changed=settings()
-    changed[key]=value
-    local ok,err=pcall(data.write,path,changed)
+    local next_prefs=settings()
+    next_prefs[key]=value
+    local ok,err=pcall(data.write,path,next_prefs)
     if not ok then return nil,tostring(err) end
-    prefs=changed
+    prefs=next_prefs
     if not prefs.shown then release() end
     blocked,changed=false,false
     return true
@@ -66,6 +67,7 @@ end
 -- Reserve the AW anchor before assigning positions to other small toolbar
 -- buttons. Keep both DFHack's config and the player's original frame intact.
 local moved={}
+local spare
 local function owns(peer,record)
     local f=peer.frame
     return f==record.frame and f.l==record.x and f.t==record.y
@@ -82,10 +84,30 @@ local function relayout(peer,frame)
 end
 
 function release()
+    spare=nil
+    bounds=setmetatable({},{__mode='k'})
     for peer,record in pairs(moved) do
         if owns(peer,record) then relayout(peer,record.original) end
         moved[peer]=nil
     end
+end
+
+-- DFHack and other overlays can mutate a frame in place. Cache only the
+-- geometry, checking every input to compute_frame_rect on each observation.
+-- Weak keys allow a replaced frame to disappear without waiting for unload.
+local function rect(compute,parent,f)
+    local w,h=parent.width,parent.height
+    if not f then return compute(w,h,f,0,0) end
+    local hit=bounds[f]
+    if hit and hit.compute==compute and hit.width==w and hit.height==h
+            and hit.l==f.l and hit.r==f.r and hit.t==f.t and hit.b==f.b
+            and hit.w==f.w and hit.h==f.h and hit.xalign==f.xalign and hit.yalign==f.yalign then
+        return hit.rect
+    end
+    local r=compute(w,h,f,0,0)
+    bounds[f]={compute=compute,width=w,height=h,l=f.l,r=f.r,t=f.t,b=f.b,w=f.w,h=f.h,
+        xalign=f.xalign,yalign=f.yalign,rect=r}
+    return r
 end
 
 local function overlaps(a,b)
@@ -113,10 +135,14 @@ local function arrange(widget)
     local overlay=host.overlay()
     local state=overlay.get_state and overlay.get_state()
     if not parent or not state then return end
-    local gui=host.gui()
-    local function rect(f) return gui.compute_frame_rect(parent.width,parent.height,f,0,0) end
-    local anchor=rect(widget.frame)
-    local occupied,queue,keep={anchor},{},{}
+    local compute=host.gui().compute_frame_rect
+    local anchor=rect(compute,parent,widget.frame)
+    -- Reuse only the empty space list from a completed, conflict-free
+    -- update. A reentrant update must not share the current list.
+    local occupied=spare or {}
+    spare=nil
+    occupied[1]=anchor
+    local count,queue=1
     for name,entry in pairs(state.db) do
         local peer,cfg=entry.widget,state.config[name]
         if peer and peer~=widget and cfg and cfg.enabled and not peer.fullscreen and
@@ -126,16 +152,28 @@ local function arrange(widget)
             if record and not owns(peer,record) then moved[peer],record=nil,nil end
             local f=record and record.original or peer.frame
             if f and f.w and f.h and f.w>0 and f.h>0 then
-                local r=rect(f)
+                local r=rect(compute,parent,f)
                 if overlaps(anchor,r) and f.w<=4 and f.h<=3 and peer.updateLayout
                         and peer.frame_parent_rect and name~='hotkeys.menu' then
+                    queue=queue or {}
                     queue[#queue+1]={name=name,widget=peer,frame=f}
                 elseif name~='anvilweave-text.translations' or type(peer.visible)~='function' or peer.visible() then
-                    occupied[#occupied+1]=r
+                    count=count+1
+                    occupied[count]=r
                 end
             end
         end
     end
+    if not queue then
+        if next(moved) then
+            release()
+        else
+            for i=1,count do occupied[i]=nil end
+            spare=occupied
+        end
+        return
+    end
+    local keep={}
     -- DFHack enumerates widgets in hash order. Resolve ties consistently.
     table.sort(queue,function(a,b) return a.name<b.name end)
     for _,item in ipairs(queue) do
@@ -170,18 +208,21 @@ function update(widget)
     if not p then return end
     -- Reuse the existing half-second overlay update. No new frame, game
     -- timer or IO on draw. A hidden icon still has a session reference.
-    changed=watch.pending(true)
+    local sample
+    changed,sample=watch.pending(true)
     if not p.shown then return end
     arrange(widget)
     if p.badge then
-        local ok,result=pcall(registry.has_blocked)
+        local ok,result=pcall(registry.has_blocked,sample)
         blocked=ok and result
     end
 end
 
-local function visible()
-    local p=read()
-    return p and p.shown
+-- Let DFHack skip allocating painters for a hidden button. Its update hook
+-- remains active so the compatibility watch still gets its observations.
+function visible()
+    local p=prefs or read()
+    return p and p.shown or false
 end
 
 function input(widget,keys)
@@ -195,8 +236,9 @@ function input(widget,keys)
     return true
 end
 
-function draw(widget,dc)
-    if not visible() then return end
+function draw(widget,dc,x,y)
+    local p=prefs or read()
+    if not p or not p.shown then return end
     if atlas==nil then atlas=art.resolve() or false end
-    art.paint(dc,atlas,widget:getMousePos()~=nil,prefs.badge and blocked,prefs.badge and changed and not blocked)
+    art.paint(dc,atlas,widget:getMousePos()~=nil,p.badge and blocked,p.badge and changed and not blocked,x,y)
 end

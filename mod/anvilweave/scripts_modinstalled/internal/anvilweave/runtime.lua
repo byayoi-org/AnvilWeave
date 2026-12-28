@@ -1468,28 +1468,37 @@ local function remove(event, id)
     return true
 end
 
+-- A batch is immutable once captured: subscription changes invalidate the
+-- cache, never the batch already held by an in-flight sample or callback.
+local empty_batch = {}
+local function by_listener_id(a,b) return a.id < b.id end
 local function batch_for(event)
-    local bucket = listeners[event]
     local batch = snapshots[event]
-    if not batch then
+    if batch then return batch end
+    local bucket = listeners[event]
+    if next(bucket) then
         batch = {}
         for _, entry in pairs(bucket) do batch[#batch+1] = entry end
-        table.sort(batch, function(a, b) return a.id < b.id end)
-        snapshots[event] = batch
+        if #batch>1 then table.sort(batch, by_listener_id) end
+    else
+        batch = empty_batch
     end
+    snapshots[event] = batch
     return batch
 end
 
 local function dispatch(event, value, batch, state, detail)
-    local bucket = listeners[event]
     batch=batch or batch_for(event)
+    if #batch==0 then return end
+    local bucket = listeners[event]
     local created
     if event=='item.created' then
         local ok,result=pcall(inventory.created,value,batch)
         if ok then created=result
         else dfhack.printerr('[AnvilWeave] item.created: '..tostring(result)) end
     end
-    for _, entry in ipairs(batch) do
+    for i=1,#batch do
+        local entry=batch[i]
         -- Modifications during delivery take effect before the next callback.
         if bucket[entry.id] == entry and (not entry.matches or entry.matches(detail or value)) then
             local ok
@@ -1590,8 +1599,14 @@ local function attach(event, spec)
     end)
 end
 
+local function listener_bucket(event)
+    local bucket=listeners[event]
+    if not bucket then error('AnvilWeave: unknown event '..tostring(event),3) end
+    return bucket
+end
+
 local function subscribe(self, event, key, fn, matches, watch, selection)
-    local bucket = assert(listeners[event], 'AnvilWeave: unknown event '..tostring(event))
+    local bucket = listener_bucket(event)
     assert(event~='unit.range' or watch,'use watchRange to specify a center and radius')
     assert(event~='unit.need' or watch,'use watchNeed to specify a need and threshold')
     assert(event~='unit.trigger' or watch,'use trigger to specify a condition')
@@ -1786,14 +1801,22 @@ end
 
 function Client:off(event, key)
     current(self)
-    assert(listeners[event], 'AnvilWeave: unknown event '..tostring(event))
+    listener_bucket(event)
     return remove(event, self.id..'/'..name(key))
 end
 
+-- Adapters often check a single binding key across many different events.
+-- Cache just its validated spelling, never membership, a client, or a callback.
+local last_owner,last_key,last_binding
 function Client:isListening(event, key)
     current(self)
-    local bucket = assert(listeners[event], 'AnvilWeave: unknown event '..tostring(event))
-    return bucket[self.id..'/'..name(key)]~=nil
+    local bucket=listener_bucket(event)
+    if self.id==last_owner and key==last_key and last_binding then
+        return bucket[last_binding]~=nil
+    end
+    local binding=self.id..'/'..name(key)
+    if #binding<=256 then last_owner,last_key,last_binding=self.id,key,binding end
+    return bucket[binding]~=nil
 end
 
 local function cancel(client, key)

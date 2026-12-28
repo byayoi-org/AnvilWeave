@@ -43,19 +43,24 @@ local function read(getter)
     if ok and type(s)=='string' and s:find('%S') then return s end
 end
 function release() return read(dfhack.getDFHackVersion) end
-function info()
+-- Only the registry supplies its private previous snapshot. Re-read all
+-- three getters so a replaced host or a failed getter is noticed immediately.
+function info(previous)
     local raw=read(dfhack.getDFVersion)
-    local df=raw and raw:match('^v?([^%s]+)')
-    if df then
-        df=df:gsub('^0%.(%d+%.%d+)$','%1')
-        if not df:match('^%d+%.%d+$') then df=nil end
-    end
     local platform=read(dfhack.getOSType)
     if platform then
         platform=platform:lower()
         if platform=='win32' or platform=='win64' then platform='windows' end
     end
-    return {df=df,df_raw=raw,dfhack=release(),platform=platform}
+    local hack=release()
+    if previous and previous.df_raw==raw and previous.platform==platform and
+            previous.dfhack==hack then return previous end
+    local df=raw and raw:match('^v?([^%s]+)')
+    if df then
+        df=df:gsub('^0%.(%d+%.%d+)$','%1')
+        if not df:match('^%d+%.%d+$') then df=nil end
+    end
+    return {df=df,df_raw=raw,dfhack=hack,platform=platform}
 end
 
 -- One refresh for the whole audit, regardless of how many mods depend on

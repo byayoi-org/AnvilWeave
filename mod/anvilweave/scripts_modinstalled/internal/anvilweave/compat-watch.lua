@@ -96,6 +96,9 @@ end
 
 function pending(auto)
     local r=safe(auto)
+    -- Only a successful automatic observation can lend the launcher
+    -- its current graph for the badge in this update.
+    if auto and r then return r.pending,current end
     return r and r.pending or false
 end
 
