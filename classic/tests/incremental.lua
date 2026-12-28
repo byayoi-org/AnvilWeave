@@ -370,7 +370,7 @@ for x=0,15 do
     for y=0,15 do target.designation[x][y]={hidden=false} end
 end
 modules.hosts.tile_block=function()return target end
-modules.art={new=function(f)return {open=f} end}
+modules.art={new=function(f)return {open=f,accepts_effect=function(token)return token=='FLARE' end} end}
 modules.boot={track=function()end}
 owners.anvilweave=owners.a
 local private=map.packs().open
@@ -398,5 +398,102 @@ p.mouse_x,p.mouse_y=-1,-1
 check(rt..lt..rb..lb)
 step.dx,step.dy,send=nil,nil,true
 check(bytes(3))
+-- Format 10. A transformed shard refers to a dense per-slot table,
+-- including when UI masks or a hidden designation change between paints.
+local calls,last=0,nil
+driver.warps=function(slot,data)
+    assert(slot==0)
+    calls,last=calls+1,data
+end
+step.warp={w=1,h=1,px=8,py=8,x=8,y=8,angle=60,scale=115}
+send=true
+local tagged=string.pack('<I2I2I2I2I2BB',210,324,0x800a,1,3,0,255)
+local function record(angle)
+    return string.pack('<BBI2I2i2i2i2I2I2',1,1,8,8,8,8,angle,115,16)
+end
+check(tagged)
+assert(calls==1 and last==record(60))
+step.warp.angle=-45
+check(tagged)
+assert(calls==1 and last==record(60))
+send=true
+check(tagged)
+assert(calls==2 and last==record(-45))
+target.designation[5][4].hidden=true
+check('')
+target.designation[5][4].hidden=false
+p.mouse_x,p.mouse_y=21,20
+check('')
+p.mouse_x,p.mouse_y=-1,-1
+check('',function(f)assert(map.reserve(f,21,20,1,1)) end)
+check(tagged)
+assert(calls==4 and last==record(-45),calls)
+step.warp,send=nil,true
+check(bytes(3))
+-- A fast weapon arc adds samples at fractional ages. Their depth
+-- stays below the main stroke even when delta insertion order reverses.
+local marks,update=true,true
+local a1,a2,a3=tile('a1',0),tile('a2',1),tile('a3',2)
+a1.trail_age,a2.trail_age,a3.trail_age=1,2/3,1/3
+assert(m:onDelta(function()
+    if update then update=false;return marks and {a3,a1,step,a2} or {a1,a3,a2},{} end
+end))
+check(bytes(0)..bytes(1)..bytes(2)..bytes(3))
+a1.trail_age,a3.trail_age,marks,update=0.25,1.5,false,true
+check(bytes(2)..bytes(1)..bytes(0)..bytes(3))
 assert(m:stop() and next(loaded)==nil)
+
+-- Drive the public emitter through the actual queue, effects provider,
+-- retained deltas and clipper. Check the exact bytes submitted to the
+-- mocked native driver: four fragments, all bound to a single map tile.
+local tick=21
+modules['host-time']={tick=function()return tick end}
+for _,file in ipairs{'signals','effects'} do
+    local mod=setmetatable({reqscript=map.reqscript},{__index=_G})
+    assert(loadfile(dir..'/../'..file..'.lua','t',mod))()
+    modules[file]=mod
+end
+local fx=assert(private({id='dust',kind='effects',slot=0,interpolate=true},
+    modules['media-files'].read_file('','full.png')))
+assert(fx:atlas('art','full.png',16,16)==8)
+local provider=assert(modules.effects.compile{format=10,layer=32767,
+    rules={['effect[spell:FLARE,style:burst,count:4,life:3]']=1},
+    signals=modules.signals.source{FLARE=true}})
+assert(fx:onDelta(provider))
+local function flare()return map.emitEffect(owners.a,'FLARE',53,84,5) end
+rejected('no_effect',map.emitEffect(owners.a,'MISSING',53,84,5))
+rejected('not_visible',map.emitEffect(owners.a,'FLARE',53,84,4))
+rejected('argument',map.emitEffect(owners.a,'bad',53,84,5))
+check('')
+local sid=assert(flare())
+assert(flare()==sid)
+local function burst(distance,alpha)
+    local function fragment(w,h)
+        return string.pack('<I2I2I2I2I2BB',210,324,w,h,1,0,alpha)
+    end
+    -- Tagged dimensions store a signed offset above the low ten bits.
+    local offset=distance*1024
+    return fragment(0xc00a+offset,16)..fragment(10,0xc010+offset)
+        ..fragment(0xc00a-offset,16)..fragment(10,0xc010-offset)
+end
+check(burst(2,255))
+check(burst(2,255)) -- paused
+check('',function(f)assert(map.reserve(f,21,20,1,1))end)
+check(burst(2,255))
+tick=tick+1
+check(burst(4,170))
+p.mouse_x,p.mouse_y=21,20
+check('')
+p.mouse_x,p.mouse_y=-1,-1
+tick=tick+1
+check(burst(6,85))
+target.designation[5][4].hidden=true
+rejected('not_visible',flare())
+check('')
+target.designation[5][4].hidden=false
+check(burst(6,85))
+tick=tick+1
+check('')
+assert(fx:stop() and next(loaded)==nil)
+print('PASS simulated emitEffect, particle packet bytes, alpha, pause, UI masks and expiry')
 print(('PASS %d incremental frames, %d rejected writes, %d-tile limit'):format(checks,failures,limit))

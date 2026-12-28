@@ -2,8 +2,8 @@
 --@ module=true
 local aw=reqscript('anvilweave')
 aw.register('anvilweave_demo_fr',{
-    version='1.54.21',
-    requires={anvilweave='^1.54.21',anvilweave_demo='^1.54.21'},
+    version='1.54.22',
+    requires={anvilweave='^1.54.22',anvilweave_demo='^1.54.22'},
     resource_packs={
         anvilweave_demo={translations={
             fr={jobs='Travaux terminés enregistrés : {count}',

@@ -2,7 +2,7 @@
 -- AnvilWeave Classic ASCII map, component preview. This module is optional.
 -- Registration is synchronous. The renderer consumes each batch exactly once.
 API=1
-VERSION='0.14.0'
+VERSION='0.53.0'
 local aw=reqscript('anvilweave')
 local root='internal/anvilweave/'
 local spatial_module
@@ -92,11 +92,50 @@ function capability()
     return {api=API,version=VERSION,limit=MAX,backend='sdl2-classic',incremental=true,
         regions=true,region_size=16,native_projection=type(driver.project)=='function',
         composition=true,terrain_watch=true,deltas=true,adaptive=type(driver.clock_us)=='function',
-        shared_budget_us=POOL_US,pack_format=9,terrain4=true,terrain8=true,seasonal=true,
+        shared_budget_us=POOL_US,pack_format=10,terrain4=true,terrain8=true,seasonal=true,
         pose_conditions=true,attack_phases=true,body_plan=true,corpse_layers=true,
         keyframe_tracks=true,joint_offsets=true,
         actor_spans=true,body_parts=true,animal_patterns=true,paired_roles=true,
         walk_interpolation=true,turn_blending=true,
+        joint_rotation=type(driver.warps)=='function',joint_scale=type(driver.warps)=='function',
+        action_blending=true,weapon_trails=true,foot_contact=true,
+        attack_timers=true,weapon_arc_samples=true,terrain_footsteps=true,
+        combat_pairs=true,impact_cues=true,projectile_animation=true,
+        combat_effects=true,particles=true,flow_effects=true,spell_effects=true,environment_light=true,
+        travelling_particles=true,dynamic_light=true,fire_fronts=true,weather_effects=true,
+        surface_effects=true,smoke_emitters=true,sky_blend=true,environment_budget=true,
+        current_direction=true,bank_mask=true,water_drop=true,contact_effects=true,linked_wind=true,wall_occlusion=true,
+        water_reflection=true,water_refraction=true,water_ripples=true,wading=true,splash=true,
+        snow_thaw=true,season_tint=true,
+        tree_canopy=true,wind_sway=true,falling_leaves=true,petals=true,grass_steps=true,
+        snow_cover=true,sun_shadows=true,
+        plant_species=true,plant_stages=true,seasonal_canopy=true,growth_windows=true,
+        forest_density=true,canopy_fade=true,
+        tree_profile=true,canopy_levels=true,vine_rules=true,shrub_rules=true,
+        harvest_animation=true,felling_animation=true,
+        tree_fall=true,crown_joins=true,visible_roots=true,underground_plants=true,
+        fruit_windows=true,fruit_picking=true,
+        forest_wind=true,building_occlusion=true,tree_damage=true,tree_fire=true,
+        fruit_drops=true,ground_piles=true,
+        fire_edges=true,wild_smoke=true,ash_cover=true,vegetation_recovery=true,
+        item_stacks=true,ecology_packs=true,
+        forest_succession=true,ground_stains=true,item_materials=true,item_grades=true,stockpile_tiles=true,
+        item_subtypes=true,container_contents=true,stockpile_categories=true,
+        item_decay=true,item_wear=true,mineral_identity=true,
+        furniture_tiles=true,workshop_production=true,display_contents=true,
+        food_subtypes=true,drink_sources=true,pantry_contents=true,
+        room_zones=true,furniture_facing=true,furniture_joins=true,building_finishes=true,
+        workshop_stocks=true,gate_states=true,room_glow=true,indoor_shadows=true,
+        finish_transitions=true,zone_borders=true,indoor_transitions=true,room_trim=true,
+        workshop_footprints=true,table_servings=true,dining_activity=true,
+        location_values=true,room_styles=true,building_extents=true,building_facades=true,furniture_actions=true,
+        keep=true,castle_levels=true,roof_surfaces=true,gate_joins=true,building_condition=true,
+        floor_plans=true,compound_buildings=true,pitched_roofs=true,wall_banners=true,
+        fort_scan=true,ward_joins=true,split_sectors=true,observed_wind=true,
+        room_purposes=true,scan_jobs=true,fort_editor=true,studio_templates=true,studio_grid=type(driver.grid)=="function",studio_zoom=true,studio_motifs=true,studio_groups=true,studio_blending=true,studio_transform=true,studio_edges=true,studio_favorites=true,studio_search=true,studio_preflight=true,studio_edge8=true,studio_masks=true,studio_brush_generator=true,studio_cover=true,studio_versions=true,studio_partitions=true,studio_capacity=4096,studio_project_bytes=33554432,studio_regions=true,studio_seamless_edits=true,studio_visible_priority=true,studio_write_behind=true,studio_recovery=true,studio_streaming=true,studio_prefetch=true,studio_lazy_layers=true,studio_adaptive_budget=true,studio_canvas_jobs=true,studio_revision_preview=true,studio_revision_diff=true,studio_aperiodic=true,studio_transitions=true,studio_pack_jobs=true,studio_project_backups=true,studio_seams=true,studio_layer_fx=true,studio_clipping=true,studio_presets=true,studio_extend=true,studio_delta=true,studio_rollback=true,studio_pack_import=true,studio_direct=true,studio_layers=true,studio_library=true,studio_share=true,studio_follow=true,studio_png=type(driver.rgba)=="function",room_groups=true,fort_zones=true,fort_paint=true,flag_regions=true,
+        district_sectors=true,district_orientations=true,district_storeys=true,wind_vanes=true,layout_survey=true,
+        citadel=true,bridge_states=true,vertical_joins=true,mechanism_links=true,structure_shadows=true,
+        effect_tracks=4,effect_timeline_ticks=16,
         machine_power=true,actor_conditions=true,equipment_layers=true,
         actor_appearance=true,animal_growth=true,equipment_finish=true,hand_layers=true,
         combat_conditions=true,movement8=true,
@@ -105,18 +144,21 @@ function capability()
         texture_cache=type(driver.cache)=='function'}
 end
 
-local function layout()
+local function layout(editing)
     if not runtime.ready() or dfhack.screen.inGraphicsMode() then return nil,'not_classic' end
     local g=df.global
     local mi=g.game.main_interface
     local focus=dfhack.gui.getCurFocus()
-    if #focus~=1 or focus[1]~='dwarfmode/Default'
-        or not df.viewscreen_dwarfmodest:is_instance(dfhack.gui.getCurViewscreen())
-        or mi.options.open or mi.squads.open or mi.bottom_mode_selected~=-1 then return nil,'ui' end
+    if editing then
+        if not editing:hasFocus() or not df.viewscreen_dwarfmodest:is_instance(editing._native.parent)
+            or dfhack.gui.getCurFocus(true)[1]~='dfhack/lua/anvilweave/studio' then return nil,'ui' end
+    elseif #focus~=1 or focus[1]~='dwarfmode/Default'
+        or not df.viewscreen_dwarfmodest:is_instance(dfhack.gui.getCurViewscreen()) then return nil,'ui' end
+    if mi.options.open or mi.squads.open or mi.bottom_mode_selected~=-1 then return nil,'ui' end
     if mi.hover_instructions_on or mi.current_hover_alert or mi.hover_announcement_alert
         or mi.current_hover~=-1 then return nil,'hover' end
     local r,c,p=g.enabler.renderer,g.world.viewport.corner,g.gps
-    if p.top_in_use then return nil,'ui_layer' end
+    if p.top_in_use and not editing then return nil,'ui_layer' end
     local width,height=p.screen_pixel_x,p.screen_pixel_y
     local tw,th=p.tile_pixel_x,p.tile_pixel_y
     if not r or tw<=0 or th<=0 or c.x~=g.window_x or c.y~=g.window_y or c.z~=g.window_z
@@ -141,6 +183,16 @@ local function layout()
         cols=p.dimx,rows=p.dimy,ui_x=ui.x1,ui_y=ui.y1,ui_w=ui.width,ui_h=ui.height,
         map_w=mw,map_h=mh,depth=depth}
 end
+-- Active zone ID. A verified linked location is the scope of the returned
+-- value, even if it has several zones. No private room estimate.
+function roomValue(zone_id)
+    local ok,record,reason=pcall(function()
+        return reqscript(root..'ascii-v1/decor').room_value(zone_id)
+    end)
+    if not ok then return nil,'host_error' end
+    return record,reason
+end
+
 function viewport()
     local ok,v,why=pcall(layout)
     if not ok then return nil,'host_error' end
@@ -283,15 +335,118 @@ local function copy_tile(state,t,region)
         or not int(t.index,0,a.n-1) or not int(layer,-32768,32767) or not int(opacity,0,255) then
         return nil,'tile'
     end
-    local dx,dy,cut
+    local dx,dy,cut,warp
     -- Private sublayer: stable during a turn even if the old facing is
     -- reinserted after clipping. External API rows retain integer layers.
+    if state.surface then layer=layer+0.125 end
+    if state.meadow then layer=layer+(3+t.meadow_pass)/256 end
+    local edge_opacity
+    if state.keep then
+        local pass=t.keep_pass
+        if not int(pass,0,2) then return nil,'tile' end
+        layer=layer+(4026+pass)/32768
+    end
+    if state.citadel then
+        local pass=t.citadel_pass
+        if not int(pass,0,2) then return nil,'tile' end
+        layer=layer+(4023+pass)/32768
+    end
+    if state.decor then
+        local pass=t.decor_pass
+        if not int(pass,0,8) then return nil,'tile' end
+        -- Material, seams, border and trim below room shadows. Place large
+        -- machines below their badges and meal cues above furniture.
+        layer=layer+(pass==8 and 100.5 or pass<=4 and (100+pass) or pass==5 and 4019 or (4022.25+(pass-6)*0.25))/32768
+    end
+    if state.rooms then
+        if not int(t.rooms_pass,0,8) then return nil,'tile' end
+        -- Floors below item overlays, furniture and progress above the frame,
+        -- keeping the display badge free. All nine slices stay below fire.
+        layer=layer+(t.rooms_pass<3 and (106+t.rooms_pass) or (4021.30+(t.rooms_pass-3)*0.10))/32768
+    end
+    if state.interior then
+        if not int(t.interior_pass,0,2) then return nil,'tile' end
+        -- Keep detailed food above the ordinary shell, below wear and rot.
+        layer=layer+(4021.25+t.interior_pass*0.75)/32768
+    end
+    if state.goods then
+        if not int(t.goods_pass,0,5) then return nil,'tile' end
+        -- Zone floors behind items, badges above inventory. Fire cells are skipped.
+        layer=layer+(t.goods_pass==0 and 13/4096 or (4020+t.goods_pass)/32768)
+    end
+    if state.habitat then
+        if not int(t.habitat_pass,0,4) then return nil,'tile' end
+        -- Habitat ground below trees, items above the ground and below fire.
+        layer=layer+(t.habitat_pass<3 and (10+t.habitat_pass)/4096 or (1001+t.habitat_pass)/8192)
+    end
+    if state.wild then
+        if not int(t.wild_pass,0,8) then return nil,'tile' end
+        -- Low ground cover sits behind whole trees; fire and smoke over them.
+        layer=layer+(t.wild_pass<2 and (1+t.wild_pass)/1024 or (498+t.wild_pass)/4096)
+    end
+    if state.forest then
+        if not int(t.forest_pass,0,10) or not int(t.edge_opacity,1,255) then return nil,'tile' end
+        layer=layer+(488+t.forest_pass)/4096
+        edge_opacity=t.edge_opacity
+    end
+    if state.arbor then
+        if not int(t.arbor_pass,0,10) then return nil,'tile' end
+        layer=layer+(232+t.arbor_pass)/2048
+    end
+    if state.canopy then
+        if not int(t.canopy_pass,0,8) or not int(t.edge_opacity,1,255) then return nil,'tile' end
+        layer=layer+(20+t.canopy_pass)/256
+        edge_opacity=t.edge_opacity
+    end
+    if state.orchard then
+        if not int(t.orchard_pass,0,4) or not int(t.edge_opacity,1,255) then return nil,'tile' end
+        layer=layer+(15+t.orchard_pass)/256
+        edge_opacity=t.edge_opacity
+    end
+    if state.grove then layer=layer+(7+t.grove_pass)/256 end
+    if state.optics then layer=layer+(33+t.optics_pass)/256 end
+    if state.wake then layer=layer+(57+t.wake_pass)/256 end
+    if state.climate then layer=layer+(60+t.climate_pass)/256 end
+    if state.river then layer=layer+(9+t.river_pass)/64 end
+    if state.contact then layer=layer+(12+t.contact_pass)/64 end
+    if state.light then layer=layer+0.25 end
+    if state.tint then layer=layer+0.28125+t.sky_pass/32 end
+    if state.smoke then layer=layer-0.75 end
+    if state.effect or state.weather then
+        local track=t.fx_track or 1
+        if not int(track,1,4) then return nil,'tile' end
+        -- catalog reserves top+42. Leave room for trail samples below
+        -- each track. Light stays above ambient tint but below actors.
+        if t.glow and state.effect then
+            layer=layer-42+0.375+(track-1)/16
+        elseif state.weather then
+            layer=layer-0.625+(track-1)/8
+        else
+            layer=layer+(track-1)/4
+        end
+    end
     if state.parent and t.turning==true then layer=layer+0.5 end
+    if state.parent and t.trail_age then
+        -- Fractional ages order the samples between adjacent game
+        -- ticks independently of provider insertion and block order.
+        if type(t.trail_age)~='number' or not (t.trail_age>0 and t.trail_age<=4) then return nil,'tile' end
+        layer=layer-t.trail_age/8
+    end
     if state.interpolate then
+        if state.parent and t.warp then
+            local f=t.warp
+            if type(f)~='table' or getmetatable(f) or not int(f.w,1,8) or not int(f.h,1,8)
+                    or not int(f.px,0,f.w*16) or not int(f.py,0,f.h*16)
+                    or not int(f.x,-32768,32767) or not int(f.y,-32768,32767)
+                    or not int(f.angle,-180,180) or not int(f.scale,25,200) then return nil,'tile' end
+            -- Value snapshot for retained deltas. A shared Lua table can be
+            -- mutated by a provider after validation, a byte string cannot.
+            warp=string.pack('<BBI2I2i2i2i2I2',f.w,f.h,f.px,f.py,f.x,f.y,f.angle,f.scale)
+        end
         dx,dy,cut=t.dx or 0,t.dy or 0,t.cut or 0
         if not int(dx,-15,15) or not int(dy,-15,15) or not int(cut,0,7) then return nil,'tile' end
     end
-    return {id=t.id,x=t.x,y=t.y,z=t.z,index=t.index,atlas=t.atlas,layer=layer,opacity=opacity,dx=dx,dy=dy,cut=cut}
+    return {id=t.id,x=t.x,y=t.y,z=t.z,index=t.index,atlas=t.atlas,layer=layer,opacity=opacity,dx=dx,dy=dy,cut=cut,warp=warp,edge_opacity=edge_opacity}
 end
 local function new_scene()
     return {index={},rows={},blocks={},count=0,entered=0,exited=0,projections=0}
@@ -346,8 +501,8 @@ local function patch(state,scene,upserts,removals)
         local pos=scene.index[t.id] or (#scene.rows+1)
         local old=scene.rows[pos]
         if not old or old.x~=t.x or old.y~=t.y or old.z~=t.z or old.atlas~=t.atlas or
-            old.index~=t.index or old.opacity~=t.opacity or old.layer~=t.layer or
-            old.dx~=t.dx or old.dy~=t.dy or old.cut~=t.cut then
+            old.index~=t.index or old.opacity~=t.opacity or old.edge_opacity~=t.edge_opacity or old.layer~=t.layer or
+            old.dx~=t.dx or old.dy~=t.dy or old.cut~=t.cut or old.warp~=t.warp then
             scene.rows[pos]=t
             scene.index[t.id]=pos
             changed(scene,pos)
@@ -392,13 +547,14 @@ local function fragment(block,v,mask,t,a,x,y,w,h,moving)
     else
         local bucket=block.layers[t.layer]
         if not bucket then bucket={};block.layers[t.layer]=bucket end
-        bucket[#bucket+1]=string.pack('<I2I2I2I2I2BB',v.ox+x*v.cell_w,v.oy+y*v.cell_h,w,h,t.index,a.slot,t.opacity)
+        bucket[#bucket+1]=string.pack('<I2I2I2I2I2BB',v.ox+x*v.cell_w,v.oy+y*v.cell_h,w,h,t.index,a.slot,
+            x~=t.x and t.edge_opacity or t.opacity)
         block.visible=block.visible+1
     end
     block.min=math.min(block.min or cell,cell)
     block.max=math.max(block.max or cell,cell)
 end
-local function encode_block(state,scene,first,v,mask)
+local function encode_block(state,scene,first,v,mask,transforms)
     local block={layers={},visible=0,occluded=0}
     local tw,th=v.cell_w,v.cell_h
     for i=first,math.min(#scene.rows,first+BLOCK-1) do
@@ -411,7 +567,18 @@ local function encode_block(state,scene,first,v,mask)
             if t.index>=a.n then return nil,'tile' end
             local x,y=t.x,t.y
             if t.opacity>0 and t.z==v.z and x>=v.x1 and x<=v.x2 and y>=v.y1 and y<=v.y2 then
-                if t.dx and (t.dx~=0 or t.dy~=0) and tw<1024 and th<1024 then
+                if t.warp then
+                    if not driver.warps or tw>1023 or th>1023 then return nil,'unsupported_transform' end
+                    -- Keep composition and palette commands at 12 bytes.
+                    -- A reserved width tag selects per-slot rows. Rebuild
+                    -- *all* tagged blocks together, even on a paused frame.
+                    block.moving=true
+                    local list=transforms[a.slot]
+                    if not list then list={atlas=a};transforms[a.slot]=list end
+                    local count=block.visible
+                    fragment(block,v,mask,t,a,x,y,0x8000|tw,#list+1,true)
+                    if block.visible~=count then list[#list+1]=t.warp..string.pack('<I2',th) end
+                elseif t.dx and (t.dx~=0 or t.dy~=0) and tw<1024 and th<1024 then
                     block.moving=true
                     local sx,sy=t.dx<0 and -1 or 1,t.dy<0 and -1 or 1
                     for j=0,t.dy==0 and 0 or sy,sy do
@@ -467,14 +634,14 @@ local function compile(state,v,mask,signature)
     end
     scene.view,scene.signature,scene.mouse=v,signature,mouse
     if scene.layers then state.reused=state.reused+1;return scene end
-    local layers={}
+    local layers,transforms={},{}
     local visible,occluded=0,0
     for first=1,#scene.rows,BLOCK do
         local idx=(first-1)//BLOCK+1
         local block=scene.blocks[idx]
         if not block then
             local err
-            block,err=encode_block(state,scene,first,v,mask)
+            block,err=encode_block(state,scene,first,v,mask,transforms)
             if not block then return nil,err end
             scene.blocks[idx]=block
             state.rebuilt=state.rebuilt+1
@@ -488,6 +655,15 @@ local function compile(state,v,mask,signature)
         end
     end
     for layer,bucket in pairs(layers) do layers[layer]=join(bucket) end
+    for slot,records in pairs(transforms) do
+        local a=records.atlas
+        local payload=table.concat(records)
+        if a.transforms~=payload then
+            local err=driver.warps(slot,payload)
+            if err then invalidate(scene);return nil,err end
+            a.transforms=payload
+        end
+    end
     scene.layers,scene.visible,scene.occluded=layers,visible,occluded
     return scene
 end
@@ -625,7 +801,17 @@ local function flush(batches,covered,rects)
     if not mask then return why end
     local layers,order,total={},{},0
     local signature,sole
-    local entries,grouped={},false
+    local entries,grouped,effects,weather,lights={},false,{},{},{}
+    local surfaces,smoke,skies={},{},{}
+    local rivers,contacts={},{}
+    local groves,meadows,orchards,canopies,arbors,forests,wilds,habitats,goods,interiors,rooms,decor,citadel,keeps={},{},{},{},{},{},{},{},{},{},{},{},{},{}
+    local optics,wakes,climates={},{},{}
+    -- Packet metadata belongs to one presentation, including cached batches.
+    -- Compensate for the pixel origin so distortion follows the world.
+    local lenses
+    local function submit(data)
+        return driver.submit(data,v.width,v.height,lenses and string.char(table.unpack(lenses))) or 'submitted'
+    end
     for _,b in ipairs(batches) do
         local state=b.state
         if not b.skip and clients[state.owner]==state and state.rev==b.rev then
@@ -643,10 +829,24 @@ local function flush(batches,covered,rects)
                 state.error=why
                 if scene then
                     compiled,n=scene.layers,scene.visible
+                    if state.optics and n>0 then
+                        if not lenses then
+                            lenses={}
+                            for i=1,64 do lenses[i]=0 end
+                        end
+                        local t=reqscript(root..'host-time').tick()
+                        lenses[1+state.atlases.art.slot]=1+((t//2-v.ox//v.cell_w-2*(v.oy//v.cell_h))%8)
+                    end
                     if state.timeline then
                         local frame_error
                         compiled,frame_error=state.timeline.apply(scene,driver.remap)
                         if not compiled then n=0;scene.output=nil;state.error=frame_error end
+                    end
+                    if state.tint and compiled then
+                        local tinted,why=state.tint(compiled)
+                        if tinted~=scene.tinted then scene.output=nil;scene.tinted=tinted end
+                        compiled=tinted
+                        if not compiled then n=0;state.error=why end
                     end
                     state.occluded=scene.occluded
                     -- Even this fast path submits only to this presentation.
@@ -655,7 +855,7 @@ local function flush(batches,covered,rects)
                         sole=scene
                         if sole.output then
                             state.visible=n
-                            return driver.submit(sole.output,v.width,v.height) or 'submitted'
+                            return submit(sole.output)
                         end
                     end
                 end
@@ -676,15 +876,54 @@ local function flush(batches,covered,rects)
             end
             if compiled and n>0 then
                 grouped=grouped or (state.policy and state.policy.group)
-                entries[#entries+1]={id=state.owner.id,policy=state.policy,state=state,layers=compiled,n=n}
+                local dst=state.keep and keeps or state.citadel and citadel or state.decor and decor or state.rooms and rooms or state.interior and interiors or state.goods and goods or state.habitat and habitats or state.wild and wilds or state.forest and forests or state.arbor and arbors or state.canopy and canopies or state.orchard and orchards or state.grove and groves or state.meadow and meadows
+                    or state.optics and optics or state.wake and wakes or state.climate and climates
+                    or state.river and rivers or state.contact and contacts or state.surface and surfaces or state.smoke and smoke or state.tint and skies
+                    or state.light and lights or state.weather and weather or state.effect and effects or entries
+                dst[#dst+1]={id=state.owner.id,policy=state.policy,state=state,layers=compiled,n=n}
             end
         end
+    end
+    -- Admit cosmetic overlays last so neither particles nor a full-screen
+    -- tint displaces terrain, projectiles or actors under frame pressure.
+    for _,e in ipairs(effects) do entries[#entries+1]=e end
+    for _,e in ipairs(surfaces) do entries[#entries+1]=e end
+    for _,e in ipairs(decor) do entries[#entries+1]=e end
+    for _,e in ipairs(citadel) do entries[#entries+1]=e end
+    for _,e in ipairs(keeps) do entries[#entries+1]=e end
+    for _,e in ipairs(rooms) do entries[#entries+1]=e end
+    for _,e in ipairs(interiors) do entries[#entries+1]=e end
+    for _,e in ipairs(goods) do entries[#entries+1]=e end
+    for _,e in ipairs(habitats) do entries[#entries+1]=e end
+    for _,e in ipairs(wilds) do entries[#entries+1]=e end
+    for _,e in ipairs(forests) do entries[#entries+1]=e end
+    for _,e in ipairs(arbors) do entries[#entries+1]=e end
+    for _,e in ipairs(canopies) do entries[#entries+1]=e end
+    for _,e in ipairs(orchards) do entries[#entries+1]=e end
+    for _,e in ipairs(groves) do entries[#entries+1]=e end
+    for _,e in ipairs(meadows) do entries[#entries+1]=e end
+    for _,e in ipairs(wakes) do entries[#entries+1]=e end
+    for _,e in ipairs(optics) do entries[#entries+1]=e end
+    for _,e in ipairs(rivers) do entries[#entries+1]=e end
+    for _,e in ipairs(contacts) do entries[#entries+1]=e end
+    for _,e in ipairs(smoke) do entries[#entries+1]=e end
+    for _,e in ipairs(weather) do entries[#entries+1]=e end
+    for _,e in ipairs(lights) do entries[#entries+1]=e end
+    for _,e in ipairs(climates) do entries[#entries+1]=e end
+    for _,e in ipairs(skies) do entries[#entries+1]=e end
+    -- Prefer intact map and actor batches over cosmetic overlays. Let
+    -- composition arbitrate first so another pack can supply missing cells.
+    for _,e in ipairs(entries) do
+        if e.state.tint or e.state.weather or e.state.smoke or e.state.surface or e.state.river or e.state.contact
+            or e.state.keep or e.state.citadel or e.state.decor or e.state.rooms or e.state.interior or e.state.goods or e.state.habitat or e.state.wild or e.state.forest or e.state.arbor or e.state.canopy or e.state.orchard or e.state.grove or e.state.meadow or e.state.optics or e.state.wake or e.state.climate then e.requested=e.n end
     end
     if grouped and #entries>1 then entries,reports=composition().resolve(entries,MAX) end
     for _,e in ipairs(entries) do
         local state=e.state
         state.suppressed=e.suppressed or 0
-        if e.error or total+e.n>MAX then state.error=e.error or 'capacity'
+        if e.requested and (e.error=='capacity' or total+e.n>MAX) then
+            state.budget_skipped=e.requested
+        elseif e.error or total+e.n>MAX then state.error=e.error or 'capacity'
         elseif e.n>0 then
             total=total+e.n
             state.visible=e.n
@@ -706,7 +945,7 @@ local function flush(batches,covered,rects)
     for i,layer in ipairs(order) do out[i]=join(layers[layer]) end
     local output=join(out)
     if sole then sole.output=output end
-    return driver.submit(output,v.width,v.height) or 'submitted'
+    return submit(output)
 end
 function service.present(batches,covered,rects)
     if not next(clients) then return end
@@ -742,15 +981,31 @@ function stats()
         end
         if j~=#fields+1 then return nil,'unsupported_abi' end
     end
+    if driver.warp_stats then
+        local names={'entries','pixels','hits','samples','updates','evictions','rows','source_pixels','capacity'}
+        local j=1
+        out.transforms={}
+        for n in driver.warp_stats():gmatch('%S+') do
+            if not names[j] or not tonumber(n) then return nil,'unsupported_abi' end
+            out.transforms[names[j]]=tonumber(n)
+            j=j+1
+        end
+        if j~=#names+1 then return nil,'unsupported_abi' end
+    end
     out.mean_us=out.us/math.max(1,out.active)
     return out
 end
-local function channel(client,pack,png)
+local function current_client(client)
     if busy then return nil,'drawing' end
     if type(client)~='table' or type(client.id)~='string' or not aw.check(client.id) or
         not runtime.has_client(client.id) then return nil,'not_registered' end
     local ok,owner=pcall(aw.mod,client.id,1)
     if not ok or owner~=client then return nil,'stale_session' end
+    return owner
+end
+local function channel(client,pack,png)
+    local owner,err=current_client(client)
+    if not owner then return nil,err end
     local origin=pack or registry.script_origin(client.id)
     if not origin then return nil,'no_origin' end
     local cap,why=capability()
@@ -763,7 +1018,34 @@ local function channel(client,pack,png)
     local h={}
     local state={handle=h,owner=owner,origin=origin,atlases={},visible=0,occluded=0,rev=0,rebuilt=0,reused=0}
     clients[owner]=state
-    if pack then state.parent,state.timeline,state.interpolate=client,pack.timeline,pack.interpolate end
+    if pack then
+        state.parent,state.timeline,state.interpolate=client,pack.timeline,pack.interpolate
+        state.tint=pack.tint
+        state.smoke=pack.kind=='smoke'
+        state.keep=pack.kind=='keep'
+        state.citadel=pack.kind=='citadel'
+        state.decor=pack.kind=='decor'
+        state.rooms=pack.kind=='rooms'
+        state.interior=pack.kind=='interior'
+        state.goods=pack.kind=='goods'
+        state.habitat=pack.kind=='habitat'
+        state.wild=pack.kind=='wild'
+        state.forest=pack.kind=='forest'
+        state.arbor=pack.kind=='arbor'
+        state.canopy=pack.kind=='canopy'
+        state.orchard=pack.kind=='orchard'
+        state.grove=pack.kind=='grove'
+        state.meadow=pack.kind=='meadow'
+        state.optics=pack.kind=='optics'
+        state.wake=pack.kind=='wake'
+        state.climate=pack.kind=='climate'
+        state.river=pack.kind=='river'
+        state.contact=pack.kind=='contact'
+        state.surface=pack.kind=='surface'
+        state.light=pack.kind=='lights'
+        state.effect=pack.kind=='effects'
+        state.weather=pack.kind=='weather'
+    end
     local function writable()
         if clients[owner]~=state then return false,'closed' end
         if busy then return false,'drawing' end
@@ -800,7 +1082,7 @@ local function channel(client,pack,png)
         return true
     end
     local function run(frame,fn)
-        state.visible,state.occluded=0,0
+        state.visible,state.occluded,state.budget_skipped=0,0,0
         local v,err=viewport()
         if not v then state.error=err;return end
         if not fn then
@@ -901,6 +1183,7 @@ local function channel(client,pack,png)
         if not scene then return nil,why end
         local cfg=scene.cfg
         if cfg.budget_us and type(driver.clock_us)~='function' then return nil,'unsupported_clock' end
+        if state.light and pack.timed then scene.season_reader=reqscript(root..'ascii-v1/light').phase end
         if cfg.seasonal then scene.season_reader=reqscript(root..'ascii-v1/terrain').season end
         if cfg.watch=='terrain' or cfg.watch=='terrain4' or cfg.watch=='terrain8' then
             local terrain=reqscript(root..'ascii-v1/terrain')
@@ -939,10 +1222,11 @@ local function channel(client,pack,png)
         local s=state.scene or {}
         local policy=state.policy or {}
         return {error=state.error,visible=state.visible,occluded=state.occluded,closed=clients[owner]~=state,
-            group=policy.group,priority=policy.priority,suppressed=state.suppressed or 0,
+            group=policy.group,priority=policy.priority,suppressed=state.suppressed or 0,budget_skipped=state.budget_skipped or 0,
             dynamic=s.delta~=nil,updates=s.updates or 0,checks=s.checks or 0,watch_errors=s.watch_errors or 0,
             frame_changes=state.timeline and state.timeline.changes or 0,
-            season=s.season or nil,season_changes=s.season_changes or 0,
+            season=not state.light and s.season or nil,season_changes=not state.light and s.season_changes or 0,
+            light_phase=state.light and s.season or nil,
             budget_us=s.cfg and s.cfg.budget_us,granted_us=s.granted or 0,spent_us=s.spent or 0,
             quota=s.quota or 0,load_us=s.load_us or 0,overruns=s.overruns or 0,deferred=s.deferred or 0,
             mode=state.mode,retained=s.count or 0,regions=s.regions or 0,
@@ -966,13 +1250,176 @@ function open(client)
     return channel(client)
 end
 
-local manager
+-- Only the foreground, paused editor can use the three transient sheets.
+-- Occupy real allocator slots and clear on dismissal, including a failed frame.
+local studio
+function closeStudio(screen)
+    if not studio or (screen and studio.screen~=screen) then return end
+    for _,slot in ipairs(studio.slots) do free(slot) end
+    studio=nil
+end
+-- Keep the module environments only, never a screen, save, or renderer.
+-- Rechecking focus and the active instance is still mandatory every frame.
+local studio_module,studio_ui
+local function front(screen)
+    studio_module=studio_module or reqscript(root..'ascii-v1/studio')
+    return df.global.pause_state and not dfhack.screen.inGraphicsMode()
+        and studio_module.active()==screen and screen:hasFocus()
+        and dfhack.gui.getCurFocus(true)[1]=='dfhack/lua/anvilweave/studio'
+end
+function studioClockUs()
+    if driver and driver.clock_us then return micros() end
+end
+function paintStudio(screen)
+    if not front(screen) then return nil,'not_focused' end
+    if not driver then
+        local ok,err=capability()
+        if not ok then return nil,err end
+    end
+    if not studio or studio.screen~=screen then
+        closeStudio()
+        local avail={}
+        for i=63,0,-1 do
+            if not slots[i] then avail[#avail+1]=i end
+            if #avail==3 then break end
+        end
+        if #avail<3 then return nil,'capacity' end
+        for _,i in ipairs(avail) do slots[i]=true end
+        studio={screen=screen,slots=avail}
+    end
+    local p=df.global.gps
+    local renderer=df.global.enabler.renderer
+    if not renderer or renderer.cur_w~=p.screen_pixel_x or renderer.cur_h~=p.screen_pixel_y then
+        return nil,'transition'
+    end
+    studio_ui=studio_ui or reqscript(root..'ascii-v1/studio-ui')
+    return studio_ui.render(studio,driver,p,renderer)
+end
+function importStudioPNG(screen,bytes)
+    if not front(screen) or not driver then return nil,'not_focused' end
+    return reqscript(root..'ascii-v1/pigment').import(bytes,driver)
+end
+function importStudioGrid(screen,bytes,cols,rows,first,count,span)
+    if not front(screen) or not driver then return nil,'not_focused' end
+    return reqscript(root..'ascii-v1/pigment').grid(bytes,driver,cols,rows,first,count,span)
+end
+function studioViewport(screen)
+    if not front(screen) then return nil,'ui' end
+    local v,why=layout(screen)
+    if not v then return nil,why end
+    local saved=last_rects
+    last_rects={}
+    local ok,mask=pcall(occlusion,v,{})
+    last_rects=saved
+    if not ok or not mask then return nil,'overlay_layout' end
+    v.revealed=revealed
+    return v,mask
+end
+local manager,signals
+-- On-demand, visible-only inspection. Never loads a renderer.
+function treeProfile(x,y,z)
+    if not reqscript(root..'host-site').loaded() then return nil,'no_fortress' end
+    return reqscript(root..'ascii-v1/canopy').profile(x,y,z)
+end
+function scanFort()
+    if not runtime.ready() or dfhack.screen.inGraphicsMode() then return nil,'not_classic' end
+    if busy then return nil,'drawing' end
+    local ok,data,reason=pcall(function()return reqscript(root..'ascii-v1/keep').scan_fort()end)
+    if not ok then return nil,'host_error' end
+    return data,reason
+end
+-- The job owns its coroutine. Keep absolute survey origins private.
+function scanFortJob(opts)
+    if not runtime.ready() or dfhack.screen.inGraphicsMode() then return nil,'not_classic' end
+    if busy then return nil,'drawing' end
+    packs()
+    local job,why=reqscript(root..'ascii-v1/keep').scan_job(opts)
+    if not job then return nil,why end
+    return {
+        cancel=function() return job:cancel() end,
+        step=function()
+            if busy then return nil,'drawing' end
+            if not runtime.ready() or dfhack.screen.inGraphicsMode() then
+                job:cancel()
+                return nil,'not_classic'
+            end
+            local data,reason,status=job:step()
+            return data,reason,status
+        end,
+    }
+end
+function projectionStatus()
+    return reqscript(root..'ascii-v1/keep').projection_status()
+end
+function observedWind(...)
+    if not reqscript(root..'host-site').loaded() then return nil,'no_fortress' end
+    return reqscript(root..'ascii-v1/wind').observed(...)
+end
+function setWindProvider(client,callback)
+    local owner,why=current_client(client)
+    if not owner then return nil,why end
+    if not reqscript(root..'host-site').loaded() then return nil,'no_fortress' end
+    packs() -- install the map-unload hook even if no artwork is enabled
+    return reqscript(root..'ascii-v1/wind').set_provider(owner.id,callback)
+end
+function visualWind()
+    if not reqscript(root..'host-site').loaded() then return nil,'no_fortress' end
+    return reqscript(root..'ascii-v1/wind').sample()
+end
+-- Cosmetic, opt-in one-shot. Never starts a renderer, reads a hidden
+-- location on behalf of a caller, or authorizes a gameplay action.
+function emitEffect(client,token,x,y,z)
+    local owner,why=current_client(client)
+    if not owner then return nil,why end
+    if type(token)~='string' or #token>48 or not token:match('^[A-Z][A-Z0-9_]*$')
+        or not int(x,0,32767) or not int(y,0,32767) or not int(z,0,32767) then return nil,'argument' end
+    if not manager or not manager.accepts_effect(token) then return nil,'no_effect' end
+    local v,err=viewport()
+    if not v then return nil,err end
+    if z~=v.z or x<v.x1 or x>v.x2 or y<v.y1 or y>v.y2 then return nil,'not_visible' end
+    local ok,hidden,tick=pcall(function()
+        local b=host.tile_block(x,y,z)
+        return b and b.designation[x%16][y%16].hidden,reqscript(root..'host-time').tick()
+    end)
+    if not ok or not int(tick,0,math.maxinteger) then return nil,'host_error' end
+    if hidden~=false and hidden~=0 then return nil,'not_visible' end
+    signals=signals or reqscript(root..'ascii-v1/signals')
+    return signals.push(owner.id,token,x,y,z,tick)
+end
+-- Read a relative snapshot without enabling packs or writing a file.
+function survey(x,y,z,width,height,levels)
+    if not runtime.ready() or dfhack.screen.inGraphicsMode() then return nil,'not_classic' end
+    if x==nil and y==nil and z==nil then
+        local v,why=viewport()
+        if not v then return nil,why end
+        local c=df.global.cursor
+        local cursor=c and c.x>=0 and c.y>=0 and c.x<v.map_w and c.y<v.map_h
+        width,height=math.min(32,v.map_w),math.min(32,v.map_h)
+        local cx,cy=cursor and c.x or (v.x1+v.x2)//2,cursor and c.y or (v.y1+v.y2)//2
+        x=math.max(0,math.min(v.map_w-width,cx-width//2))
+        y=math.max(0,math.min(v.map_h-height,cy-height//2))
+        z=cursor and c.z or v.z
+    end
+    local ok,data,reason=pcall(function()
+        return reqscript(root..'ascii-v1/keep').inspect_layout(x,y,z,width,height,levels or 1)
+    end)
+    if not ok then return nil,'host_error' end
+    return data,reason
+end
+
 function packs()
     if not manager then
         manager=reqscript(root..'ascii-v1/art').new(function(pack,bytes)
             return channel(aw.mod('anvilweave',1),pack,bytes)
         end,function() return busy end)
-        reqscript(root..'ascii-v1/boot').track(manager.reset)
+        reqscript(root..'ascii-v1/boot').track(function()
+            if signals then signals.clear() end
+            reqscript(root..'ascii-v1/wind').clear_provider()
+            reqscript(root..'ascii-v1/keep').cancel_jobs()
+            reqscript(root..'ascii-v1/follow').stop()
+            closeStudio()
+            manager.reset()
+        end)
     end
     return manager
 end

@@ -1,8 +1,18 @@
-# AnvilWeave Classic ASCII 地图绘制 0.14.0
+# AnvilWeave Classic ASCII 地图绘制 0.53.0
 
-本组件由月之神社同人社区开发维护。[社区官网](https://byayoi.org/) · [AW 主工程](https://github.com/byayoi-org/AnvilWeave)
+由[月之神社同人社区](https://byayoi.org/)开发维护 · [AW 主工程](https://github.com/byayoi-org/AnvilWeave) · [下载美术工具包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/AW-Classic-ASCII-0.53.0-artist-kit.zip)
 
-随 AW 1.54.21（9118）工坊版和 Windows x64 组件版提供，默认关闭。核心 API 仍为 1，图包接口单独使用 API 1。已验证的宿主为 Windows x64、DF 53.18、DFHack 53.18-r1、SDL2 软件渲染、Direct3D 11 与 OpenGL、默认 ASCII 字体。只在默认要塞地图绘制，其他界面保留原有字符和菜单。现有 `registerImage`、`paintTile` 和 UI 回退路径不变。
+Classic ASCII 为《矮人要塞》的字符地图叠加 PNG 图块。图包能跟随地图移动、楼层变化与可见状态更新。玩家按要塞选择图包，美术作者可以用 PNG 和配置完成作品，Lua 模组可以通过地图 API 提交自己的图层。
+
+AW 1.54.22（9119）工坊版和 Windows x64 组件版提供这项可选功能，默认关闭。纯 Lua 标准包不含原生地图组件。适配 DF 53.18、DFHack 53.18-r1、Windows x64。0.53 的实机覆盖以 D3D11 和默认 ASCII 字体为主。保持 Classic ASCII 与 `anvilweave-render.layers` 开启。只在默认要塞地图绘制，菜单和遮挡区域优先显示原界面。核心与地图接口均为 API 1，图包格式支持 1～10。
+
+| 用途 | 从这里开始 |
+|---|---|
+| 安装或管理图包 | 在默认要塞地图运行 `aw-art`，选择图包后按回车。需要检查多个包的冲突时用 `aw-art check` 检查配置，用 `map.conflicts()` 查看合成冲突 |
+| 画第一块地砖 | [入门步骤](START.md)。解压工具包，双击 `开始制作.html`，拖入同目录的 `aw-fort.json` |
+| 给当前要塞装修 | `aw-art edit zh` 打开画室。`aw-art paint zh` 在地图上画。`aw-art region zh` 浏览或恢复分区 |
+| 制作独立图包 | [美术作者指南](ARTIST.md)介绍图集、规则、分层工程、导出和工坊分发 |
+| 编写 Lua 模组 | [地图 API](#lua-图包作者接入) · [分帧扫描和可见信息](#分帧扫描和可见信息) · [限制与回退](#限制与回退) |
 
 ## 美术作者与玩家
 
@@ -16,15 +26,15 @@
 
 第一次画角色，点击「试用示例 · 铁盔矮人的七组动作与八层装备」。在「角色试衣间」切换行为、逐帧检查手持物对齐。要开始自己的图包，展开「人物模板与自动绑定」，选择单层角色或八层纸娃娃。只画一张图也能使用。试衣间使用模拟条件，不读游戏进程或存档。
 
-同一制作器保留水轮木工坊和地形示例。模拟地图可以分别切换生产工单、施工和动力，再观察动画及回退。格式 6 新增机械动力、种族、职业、行为、装备和人物分层，格式 7 在此基础上增加人物条件与左右手独立绘制，格式 8 增加多格生物与组合条件。格式 9 新增姿态、身体部位、阶段和关键帧，兼容格式 1～8 与 Lua API 1。普通本地图包只需 PNG 和配置。
+同一制作器保留水轮木工坊和地形示例。模拟地图可以分别切换生产工单、施工和动力，再观察动画及回退。格式 6 新增机械动力、种族、职业、行为、装备和人物分层，格式 7 在此基础上增加人物条件与左右手独立绘制，格式 8 增加多格生物与组合条件。格式 9 新增姿态、身体部位、阶段和关键帧。格式 10 支持旋转、缩放、战斗特效、天气、水体和植被、地面物品与建筑陈设。普通本地图包只需 PNG 和配置。
 
 ## 在独立便携副本试用
 
 1. 关闭副本，确认 `prefs/portable.txt` 存在，保持 `[USE_CLASSIC_ASCII:YES]`。使用可丢弃的世界副本。
-2. 将 `anvilweave-1.54.21-windows-x64.zip` 解压至副本的 `mods`。其中已含完整标准核心。请只保留一份 AW，避免和工坊同 ID 副本并装。保持 `anvilweave-render.layers` 启用。不要覆盖正式目录。
+2. 将 `anvilweave-1.54.22-windows-x64.zip` 解压至副本的 `mods`。其中已含完整标准核心。请只保留一份 AW，避免和工坊同 ID 副本并装。保持 `anvilweave-render.layers` 启用。不要覆盖正式目录。
 3. 选择一个图包 ZIP 解压至同一 `mods`。例如 `aw_riverwing.zip` 提供野鸭多层动作，需在能看到 BIRD_DUCK 的地图位置观察。带工坊元数据的 `aw_riverwing-workshop.zip` 可用 `aw-art workshop aw_riverwing` 本地检查。两者选一个。启动游戏，载入要塞，执行 `aw-art` 或 `anvilweave ui packs`。在资源包页用回车启停、Ctrl-H 调整优先级，用 `ASCII packs` 行重新加载。回到默认要塞地图观察。`aw-art check` 可报告配置错误，原生完整解码发生在启用时。
 4. 图包默认关闭。偏好跟随要塞，正常保存游戏才会写入存档。普通模组不需要联网或图包。删除测试组件前退出整个测试进程，再恢复原标准包。DLL 只保存在独立组件目录。
-5. 如需验证旧 Lua 接入，另将 `aw-ascii-demo-0.5.0.zip` 解压到 `mods`，重启后执行 `aw-ascii-demo`、`aw-ascii-demo swap` 和 `aw-ascii-demo stop`。此旧版独立示例保留原来的版本号。
+5. 如需验证 Lua 接入，从仓库的 classic/example 复制 aw_ascii_demo 整个目录到 mods，重启后执行 aw-ascii-demo、aw-ascii-demo swap 和 aw-ascii-demo stop。
 
 ## 自动化与图包管理
 
@@ -42,9 +52,75 @@ local ok, code, detail = art.change('enable', 'my_floor', nil, revision)
 - 地形通道使用 16×16 分区、每帧最多 4 次加载、最多保留 128 个分区、900 微秒目标和地形轮询。实体通道使用相同视口独立增量投影。建筑整图按视口内已揭示的占地格查询原生建筑，逐格核实归属，按规则读取阶段、子类型、作业与材质，只保留标量用于下一帧差分。建筑组和实体组分别为 `buildings.` 和 `actors.` 加地形组名，过长时后缀换为摘要。每个非空通道占一个图集槽，替换期间还需要临时槽和像素预算。全局上限为 64 个槽。
 - 高级 Lua 模组仍能直接使用地图绘制 API 1，按下节实现自己的投影与刷新逻辑。
 
+### 分帧扫描和可见信息
+
+下例按帧读取一份相对布局。适合在用户打开自定义编辑器时启动。需要保留布局时，读取返回的普通 Lua 表。等用户选择导出后再写文件。
+
+```lua
+if not dfhack.findScript('anvilweave-ascii') then return end
+local map = reqscript('anvilweave-ascii')
+if map.API ~= 1 or not map.scanFortJob then return end
+local job, why = map.scanFortJob{blocks_per_step=32}
+if not job then return nil, why end
+
+local function step()
+    local fort, err, progress = job:step()
+    if err == 'pending' then
+        dfhack.timeout(1, 'frames', step)
+    elseif fort then
+        print(#fort.buildings, progress.steps)
+    else
+        print(err)
+    end
+end
+step()
+```
+
+- `blocks_per_step` 为 1～512，默认 32，按 16×16 地图块的等价工作量计费。`progress.phase` 表示阶段，`progress.steps` 为步数。未完成时没有可用的局部布局。
+- 关闭自己的界面时取消后续调度并调用 `job:cancel()`。切档或场景发生变化时检查 `cancelled`、`stale_scan`、`not_classic`。建造条目数量没变时，原位修改可能无法识别。需要一致快照时先暂停。
+- `map.scanFort()` 同步返回 `aw-fort-1` 布局。`buildings` 包括房间、层轮廓和可选的 `group`、`uses`、`pins`。分组来自围合结构及门的连接，缺少可靠用途时保留 `Unknown`。`map.projectionStatus()` 查询最近的实时投影进度。
+- `map.survey(x,y,z,width,height,levels)` 读取局部建筑。起点为底层左上角，宽高各 3～32，层数 1～4。不传坐标时优先使用有效光标，再用当前视野中心。命令 `aw-art survey`、`aw-art scan` 会写出文件，相应 Lua 查询只返回数据。
+- `map.roomValue(zone_id)` 查询活动区对应的原版地点结算总值。神殿、公会厅可返回 `location_id`、`value` 和 `tier` 等字段。同一地点的多个区不能重复累加。读数可能滞后，未知时保留 `nil` 和原因。
+- `map.treeProfile(x,y,z)` 按需读取已揭示且归属明确的树干或枝叶。`species` 是树种，`levels` 按根层向上排列。`observed_height` 是已确认的高度下限，只有能核实整株时才使用 `height`。
+
+### 风向与视觉信号
+
+`map.observedWind()` 读站点风向。传入 `x,y,z` 可优先读已揭示格所属区域，缺少可靠读数时返回 `nil, 'unavailable'`。区域气团的水平分量用于表现朝向，不能据此推算局部实时风速。`map.visualWind()` 可读取当前图包使用的方向及来源。
+
+已登记的模组可用 `map.setWindProvider(client, callback)` 临时提供风向。无参数回调返回 −1 到 1 的有限数，负向西，正向东，零表示水平方向静止。保持回调只读且快速。冲突返回 `provider_busy`。原提供者传 `nil` 可释放提供权。
+
+若已启用的图包声明了特效代号，已注册模组可在当前视野内发出一次视觉请求。下例与[格式十示例](ARTIST.md#格式十的动作和环境)配套。
+
+```lua
+if map.emitEffect then
+    local id, why = map.emitEffect(client, 'JADE_SPARK', x, y, z)
+    if not id then return nil, why end
+end
+```
+
+请求 ID 只代表已进入本地显示队列。相同客户、同刻、同格、同代号的请求合并。没有对应图包时返回 `no_effect`，目标不可见时返回 `not_visible`。界面避让、优先级和预算都可能使特效不显示。玩法模组应自行决定行动及结算。
+
+### 格式 10 与画室能力
+
+查询 `map.capability()` 时先检查返回值，按需检测具体字段。`pack_format=10` 表示可以解析这代格式。不同组件版本支持的选择器和扩展能力可能不同。
+
+| 能力字段 | 用途 |
+|---|---|
+| `studio_capacity`、`studio_project_bytes` | 当前允许 4,096 个手绘或蒙版位置、33,554,432 字节的分层工程。旧版本缺少位置字段时按 512 保守处理 |
+| `studio_partitions`、`studio_regions`、`studio_seamless_edits` | 8×8 分区、局部恢复和跨区连续笔触 |
+| `studio_prefetch`、`studio_streaming`、`studio_lazy_layers` | 预读工程，渐进预览，按需建立图层索引 |
+| `studio_visible_priority`、`studio_adaptive_budget`、`studio_canvas_jobs` | 优先合成当前视野，按帧分摊填充和预览。单次文件操作或合并可能超过预算 |
+| `studio_write_behind`、`studio_recovery`、`studio_revision_diff` | 停笔后增量保存本机恢复稿，核对恢复来源，对比历史画稿 |
+| `studio_delta`、`studio_rollback` | 导出本机版本增量，或以新版本号恢复旧内容 |
+| `joint_rotation`、`joint_scale`、`action_blending`、`weapon_trails`、`foot_contact` | 旋转和缩放、动作混合、武器轨迹、贴地动画 |
+| `combat_pairs`、`impact_cues`、`projectile_animation`、`spell_effects` | 协调动作、受击与飞行物体表现，以及模组触发的可选特效 |
+| `fort_scan`、`scan_jobs`、`room_purposes`、`observed_wind` | 要塞布局、分帧任务、房间用途与区域风向 |
+
+画室主工程保留分层信息。浏览分区时可借相邻八块的一格边缘参与合成，首次索引或正式编辑仍要核验主工程。避免依赖本机分区页的文件名和内部格式。不同模组交换外观请使用独立图包，跨要塞复用请使用装修模板。`art.roofs()` 查询屋顶模式，玩家明确选择后可调用 `art.roofs('hide')` 或 `art.roofs('auto')`。
+
 ### 格式 9 与运行时能力
 
-- `map.capability()` 中 `pack_format` 为 9。`body_plan`、`pose_conditions`、`attack_phases`、`corpse_layers`、`keyframe_tracks`、`joint_offsets` 表示支持原生挂点条件、姿态、攻击视觉阶段、完整遗体、关键帧及父子位移。可用性随宿主字段与实际可见样本而变。未取得事实时，相应条件不匹配。
+- `map.capability()` 中 `pack_format` 至少为 9 时可用。`body_plan`、`pose_conditions`、`attack_phases`、`corpse_layers`、`keyframe_tracks`、`joint_offsets` 表示支持原生挂点条件、姿态、攻击视觉阶段、完整遗体、关键帧及父子位移。可用性随宿主字段与实际可见样本而变。未取得事实时，相应条件不匹配。
 - `art.list()` 和资源包详情增加 `poses`、`phases`、`bones`、`joints`、`timelines`、`keyframes`，依次统计姿态、攻击阶段、挂点检查、跟随关系、时间轴条数和关键帧总数。命令行中用 `links` 表示跟随关系、`keys` 表示关键帧。`updates` 记录增量变化，`frame_changes` 只跟踪旧式全局图集时钟。两种动画可以混用。
 - `anatomy.lua` 内部使用当帧的种族与亚种身体连接缓存。按需检查身体、移动与攻击。每个单位最多检查 1024 个部位，每条连接链最多向上 64 级，动作列表最多 128 条。仅查询可见、未笼禁的活体。遗体走可见区域的地面物品索引，不跟踪历史死亡位置。`rig.lua` 计算每层当前格号和相对位移，活动单位分开计时，暂停不会额外推进。
 - 支持身体连接检查和二维部件平移。原生部位代码与画师的图层名各自独立。贴图不参与碰撞、动作调度或伤害判断。未知飞行、部位或昏迷状态可留普通图兜底。已有 Lua API 1 客户端不需要更改数据包或渲染命令。
@@ -98,7 +174,7 @@ end
 
 ### 运行时与兼容性
 
-`map.capability()` 的 `pack_format` 为 7。`building_conditions` 和 `rectangle_animations` 分别表示支持建筑条件与多格动画。`native_remap` 标出原生索引替换是否可用，缺少快速路径时可用 Lua 处理。动画通道在投影后按游戏刻换图集索引，复用相同投影和纹理。`h:status().frame_changes` 包含初次建立索引表的次数。相同静态画面可直接复用。纯变体通道在加载分区或处理标记时稳定选格。地形快照包括室外标志，条件按地块事实缓存，状态变动由现有增量轮询处理。普通 API 1 的格号始终表示物理图集位置。
+`map.capability()` 的 `pack_format` 表示最高可读格式。`building_conditions` 和 `rectangle_animations` 分别表示支持建筑条件与多格动画。`native_remap` 标出原生索引替换是否可用，缺少快速路径时可用 Lua 处理。动画通道在投影后按游戏刻换图集索引，复用相同投影和纹理。`h:status().frame_changes` 包含初次建立索引表的次数。相同静态画面可直接复用。纯变体通道在加载分区或处理标记时稳定选格。地形快照包括室外标志，条件按地块事实缓存，状态变动由现有增量轮询处理。普通 API 1 的格号始终表示物理图集位置。
 
 ## Lua 图包作者接入
 
@@ -107,7 +183,7 @@ end
 
 ```lua
 local aw = reqscript('anvilweave')
-aw.register('my_pack', {version='1.0.0', requires={anvilweave='^1.54.21'}})
+aw.register('my_pack', {version='1.0.0', requires={anvilweave='^1.54.22'}})
 
 -- 从已载入要塞的启动入口执行。缺少组件时保持 ASCII。
 if not dfhack.findScript('anvilweave-ascii') then return end
@@ -211,7 +287,7 @@ end
 
 先取得 `local cap=map.capability()` 并检查返回值。老图包的 `onFrame`、`setTiles` 与原有分区配置可继续使用。下面的示例沿用已注册图集的句柄 h。独立示例 `aw-ascii-demo live` 每区最多显示一个已揭示的中心标记，干燥和有液体的格用不同图案。`refresh` 与 `stop` 仍有效。
 
-**八邻与多格图。** `map.capability().terrain8` 为真时，可用 `watch='terrain8'`。该选项在四邻范围上增加四个角格，完整快照最多 1298 字节。区域手动失效也会纳入受影响的对角区域。格式 4～9 的数据包根据规则自动选择普通、四邻或八邻观察。每分区仍限 1024 条，恰好覆盖 16×16 格各四层。全局容量按命令数计算，透明叠层也占用预算。世界坐标平铺按图集实际列数取图，动画通道先映射到逻辑格，再复用现有动画与缓存。图包层高依次为地形底层、可选叠加层、建筑整图、居民与物品。每个非空通道会单独占用纹理和槽位。
+**八邻与多格图。** `map.capability().terrain8` 为真时，可用 `watch='terrain8'`。该选项在四邻范围上增加四个角格，完整快照最多 1298 字节。区域手动失效也会纳入受影响的对角区域。格式 4～10 的数据包根据规则自动选择普通、四邻或八邻观察。每分区仍限 1024 条，恰好覆盖 16×16 格各四层。全局容量按命令数计算，透明叠层也占用预算。世界坐标平铺按图集实际列数取图，动画通道先映射到逻辑格，再复用现有动画与缓存。图包层高依次为地形底层、可选叠加层、建筑整图、居民与物品。每个非空通道会单独占用纹理和槽位。
 
 **四邻与换季。** Lua 提供者可按需启用 `watch='terrain4'` 和 `seasonal=true`。先检查 `map.capability().terrain4` 和 `.seasonal`。例如给已有分区函数绑定四邻快照与换季刷新。
 
@@ -320,9 +396,11 @@ end)
 - 常见回退原因包括 `unsupported_host`、`graphics_mode`、`no_fortress`、`overlay_disabled`、`not_installed`、`invalid_component`、`load_failed`、`unsupported_abi`。帧状态可能为 `ui`、`ui_layer`、`hover`、`aw_ui`、`overlay_layout`、`transition`、`window`、`rebind`、`reset`、`renderer_closed`、`target`、`resize`、`viewport` 或 `idle`。出现错误时保留原版 ASCII，勿尝试开启图形模式绕过。
 - `not_registered`、`stale_session`、`closed` 需要核对本次要塞客户端。`invalid_path`、`missing`、`invalid_png`、`dimensions`、`decode` 和 `capacity` 表示素材或预算问题。`unknown_atlas`、`sparse`、`tile` 表示整个作者批次无效。回调抛错沿用 AW 单图层故障隔离。
 - SDL 纹理仅在游戏窗口的呈现线程创建和回收。先淘汰本帧不用且最久未用的图集。同帧所有图集都需要时，超出常驻预算的部分使用临时纹理，峰值可高于常驻预算。连续闲置超过 180 个呈现帧会回收。删除或更换图集后在下一次有效呈现时回收，释放句柄时 CPU 图集立即释放。渲染器销毁或设备重置会使原绑定失效。彻底卸载组件需退出测试进程。
-- 组件处于可选预览阶段。尚未测试跨版本、不同字体、所有第三方控件组合、其他 SDL 扩展共存或连续数小时高负载。API 1 仍兼容原有 AW 模组。
+- 更换游戏版本、字体或渲染后端后，请先在独立副本核对地图对齐、菜单避让和图包切换。宿主不匹配时保留原字符显示。
 
 ## 构建和复验
+
+以下命令使用 GitHub 源码树。美术工具包可直接离线使用，不需要安装构建工具。
 
 在仓库根目录准备 PowerShell 7.3+ 和 Zig 0.13.0。`AW_ZIG` 指向 Zig 可执行文件。设置 `$mods` 为已审核的 Dwarf Actions 与 Dwarf Walking 原组件输入目录（目录结构和校验见 `tools/build-components.ps1`）。构建脚本先解压标准包，额外编译 ASCII 和音频，保持纯 Lua 包独立。可选的 Windows 构建命令如下。
 
@@ -335,6 +413,11 @@ lua ./tests/buildings.lua
 lua ./tests/looks.lua
 lua ./tests/actors.lua
 lua ./tests/actors9.lua
+lua ./tests/pack53.lua
+lua ./tests/cross53.lua
+lua ./tests/sector53.lua
+lua ./tests/region-recovery53.lua
+lua ./tests/actors10.lua
 lua ./tests/anatomy.lua
 lua ./tests/rig.lua
 lua ./tests/actors8.lua
@@ -363,7 +446,9 @@ lua ./tests/composition.lua
 lua ./tests/demo.lua
 ```
 
-制作器另用 Node.js、Playwright 和已安装的 Edge 执行 `node tests/actor-tool.cjs`、`node tests/artist-tool.cjs`、`node tests/preview-test.cjs`、`node tests/editor7.cjs`、`node tests/studio.cjs` 、`node tests/editor8.cjs` 和 `node tests/editor9.cjs`。
+画室网页回归需要 Node.js、Playwright、pngjs 和已安装的 Edge。运行 `node tests/editor52.cjs` 验证 2,048 格旧工程，再用 `node tests/editor53.cjs` 覆盖 4,096 格、跨房间拖动、超限回退和撤销重做。两组测试均在浏览器离线环境执行。
+
+角色和基础图集另执行 `node tests/actor-tool.cjs`、`node tests/artist-tool.cjs`、`node tests/preview-test.cjs`、`node tests/editor7.cjs`、`node tests/studio.cjs` 、`node tests/editor8.cjs` 和 `node tests/editor9.cjs`。
 
 `build.ps1 -Probe` 仅供隔离验收。普通组件不含帧读回、窗口调整和单帧裁剪测试入口。发布构建固定校验 DLL 的 SHA-256。
 

@@ -10,7 +10,7 @@ $MinHook="$PSScriptRoot/vendor/minhook"
 $internal="$scripts/internal/anvilweave"
 Copy-Item -LiteralPath $Renderer -Destination "$internal/render.lua" -Force
 $bin=[IO.Directory]::CreateDirectory("$internal/ascii-v1").FullName
-foreach($file in 'spatial.lua','terrain.lua','composition.lua','manifest.lua','mapping.lua','markers.lua','looks.lua','fauna.lua','rig.lua','anatomy.lua','catalog.lua','art.lua','boot.lua','art-view.lua','workshop.lua','patterns.lua','buildings.lua'){
+foreach($file in 'spatial.lua','terrain.lua','composition.lua','manifest.lua','mapping.lua','markers.lua','looks.lua','fauna.lua','rig.lua','motion.lua','encounter.lua','projectile.lua','effects.lua','weather.lua','wind.lua','river.lua','contact.lua','keep.lua','district.lua','ward.lua','purpose.lua','rebind.lua','studio.lua','shelf.lua','layers.lua','onsite.lua','mosaic.lua','paintbox.lua','seams.lua','revisions.lua','revision-ui.lua','canvas.lua','stream.lua','prefetch.lua','vault.lua','folio.lua','regional.lua','sha256.lua','easel.lua','studio-ui.lua','workbench.lua','pigment.lua','follow.lua','collection.lua','brush.lua','brush-atlas.lua','citadel.lua','decor.lua','rooms.lua','interior.lua','goods.lua','habitat.lua','wild.lua','forest.lua','arbor.lua','canopy.lua','orchard.lua','grove.lua','meadow.lua','optics.lua','wake.lua','climate.lua','smoke.lua','surface.lua','sky.lua','light.lua','signals.lua','anatomy.lua','catalog.lua','art.lua','boot.lua','art-view.lua','workshop.lua','patterns.lua','buildings.lua'){
     Copy-Item -LiteralPath "$PSScriptRoot/$file" -Destination "$bin/$file"
 }
 Copy-Item -LiteralPath "$PSScriptRoot/aw-art.lua" -Destination $scripts
@@ -30,7 +30,7 @@ foreach($action in 'submit','priority'){
 }
 $dll="$BuildDirectory/aw-ascii-map.dll"
 $sha=& "$PSScriptRoot/build.ps1" -Zig $Zig -MinHook $MinHook -Out $dll
-if($sha -cne '041a03d4361879308f762a764fe4c6094068f940ca7f4d199562c28577016458'){
+if($sha -cne '1c42e4b1f3b7d4eee2fb4bfe4816df260aa9507671e04b0751bdf672cf5584bc'){
     throw "Unreviewed Classic ASCII component ($sha)"
 }
 Copy-Item -LiteralPath $dll -Destination $bin

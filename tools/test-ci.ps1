@@ -48,10 +48,14 @@ try {
     # Pure Lua fixtures exercise the optional renderer without loading the game.
     Push-Location ./classic
     try {
-        foreach ($name in 'rig','actors9','anatomy','actors8','fauna','looks','actors','power','building-state','rectangles','corners','buildings','seasonal','direction','neighbors','patterns','distribution','workshop','art','manifest','mapping','markers','composition','coverage','demo','fallback','incremental','regions','spatial','terrain','endurance') {
-            & $exe "tests/$name.lua"
-            if ($LASTEXITCODE) { throw "Classic ASCII regression in $name" }
+        $suites = @(Get-ChildItem -LiteralPath ./tests -File -Filter '*.lua' |
+            Where-Object Name -notin 'dynamic-cases.lua','portrait-cases.lua' | Sort-Object Name)
+        if ($suites.Count -lt 124) { throw 'Missing Classic ASCII regression suites' }
+        foreach ($suite in $suites) {
+            & $exe $suite.FullName
+            if ($LASTEXITCODE) { throw "Classic ASCII regression in $($suite.Name)" }
         }
+        Write-Output "Passed $($suites.Count) Classic ASCII suites."
     } finally { Pop-Location }
 
     # Includes host boundary lint, frozen client digests, SDK generation and client ordering.

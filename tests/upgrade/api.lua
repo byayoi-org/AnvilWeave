@@ -43,6 +43,7 @@ local known={
     ['1.54.18']={core=62,methods=274,flags=69},
     ['1.54.19']={core=62,methods=274,flags=69},
     ['1.54.20']={core=62,methods=274,flags=69},
+    ['1.54.21']={core=62,methods=274,flags=69},
 }
 local expected=assert(old.API==1 and known[old.VERSION],'Expected a frozen AW baseline')
 local upgrade=('AW %s -> %s'):format(old.VERSION,tostring(new.VERSION))

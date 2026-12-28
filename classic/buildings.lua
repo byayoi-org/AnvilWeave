@@ -36,7 +36,7 @@ local function parse(spec,key)
         local field,value=pair:match('^(%a+):([%w_%.%-]+)$')
         if not field or c[field]~=nil then return end
         if field~='size' then
-            if spec.format~=5 and spec.format~=6 and spec.format~=7 and spec.format~=8 and spec.format~=9 then return end
+            if spec.format~=5 and spec.format~=6 and spec.format~=7 and spec.format~=8 and spec.format~=9 and spec.format~=10 then return end
             if field=='subtype' then
                 local enum=subtype_enums[name] and df[subtype_enums[name]]
                 if not enum then return end
@@ -59,7 +59,7 @@ local function parse(spec,key)
             elseif field=='state' then
                 if value~='working' and value~='idle' then return end
             elseif field=='power' then
-                if spec.format~=6 and spec.format~=7 and spec.format~=8 and spec.format~=9 or (value~='active' and value~='inactive') then return end
+                if spec.format~=6 and spec.format~=7 and spec.format~=8 and spec.format~=9 and spec.format~=10 or (value~='active' and value~='inactive') then return end
             else return end
             if field~='stage' or value~='any' then c.count=c.count+1 end
         end
@@ -308,7 +308,7 @@ function compile(spec)
         return a<b
     end)
     for order,key in ipairs(keys) do
-        if (spec.format~=4 and spec.format~=5 and spec.format~=6 and spec.format~=7 and spec.format~=8 and spec.format~=9) or not integer(columns,1,2048) then
+        if (spec.format~=4 and spec.format~=5 and spec.format~=6 and spec.format~=7 and spec.format~=8 and spec.format~=9 and spec.format~=10) or not integer(columns,1,2048) then
             return nil,'unknown_rule',key
         end
         local ok,size,kind,c,sig=pcall(parse,spec,key)

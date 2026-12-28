@@ -46,13 +46,18 @@ local function size(u)
 end
 
 local combat_actions={Attack='attack',Shoot='shoot',ShootRangedWeapon='shoot',Block='block',Parry='parry',Dodge='dodge'}
-local function combat(u)
+local function combat(u,prefer_attack)
     local actions=u.actions
     if #actions>128 then return end
+    local guard
     for _,a in ipairs(actions) do
         local token=combat_actions[df.unit_action_type[a.type]]
-        if token then return token end
+        if token then
+            if not prefer_attack or token=='attack' or token=='shoot' then return token end
+            guard=guard or token
+        end
     end
+    return guard
 end
 
 local function damage(p)
@@ -174,7 +179,7 @@ function person(u,need)
     if need.age then f.age=read(age,u) end
     if need.size then f.size=read(size,u) end
     if need.injury then f.injury=read(injury,u) end
-    if need.combat then f.combat=read(combat,u) end
+    if need.combat then f.combat=read(combat,u,need.prefer_attack) end
     if need.hair or need.beard or need.skin or need.hairstyle or need.beardstyle then
         local caste=read(caste_raw,u)
         local a=read(appearance_of,u)

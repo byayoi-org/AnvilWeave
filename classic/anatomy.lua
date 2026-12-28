@@ -150,20 +150,51 @@ end
 -- A recovery action is an explicit visual cue, not evidence of a hit.
 local attacks={Attack='attack',Shoot='shoot',ShootRangedWeapon='shoot',
     Recover='recover',PostShootRecovery='recover'}
-local function action(u)
+-- Read a union arm only for its own action type. A missing host field
+-- degrades to an unidentified attack; never guess from the first weapon.
+local function field(record,key)
+    if record then
+        local ok,value=pcall(function()return record[key] end)
+        if ok and uint(value) then return value end
+    end
+end
+local function detail(a,k)
+    if k=='Attack' then
+        local d=a.data.attack
+        return field(d,'attack_item_id'),field(d,'timer1')
+    elseif k=='ShootRangedWeapon' then
+        local d=a.data.shootrangedweapon
+        return field(d,'shooter_itid'),field(d,'movewait')
+    elseif k=='Recover' then
+        return field(a.data.recover,'item_id')
+    end
+end
+local function action(u,enhanced)
     local list=u.actions
     if #list>128 then return end
-    local current,id,kind
+    local current,record,tag,recovery,recovery_tag
     for _,a in ipairs(list) do
         local k=df.unit_action_type[a.type]
         local v=attacks[k]
         if v then
             if not uint(a.id) then return end
-            if v=='recover' then return v,a.id,k=='PostShootRecovery' and 'shoot' or nil end
-            if not current then current,id,kind=v,a.id,v end
+            if v=='recover' then
+                if not enhanced then return v,a.id,k=='PostShootRecovery' and 'shoot' or nil end
+                if recovery==nil then recovery,recovery_tag=a,k else recovery=false end
+            elseif not current then
+                current,record,tag=v,a,k
+            elseif enhanced then
+                -- Multiple plausible owners cannot be resolved by array order.
+                return
+            end
         end
     end
-    return current,id,kind
+    if not current and recovery then current,record,tag='recover',recovery,recovery_tag end
+    if not current then return end
+    local kind=current~='recover' and current or tag=='PostShootRecovery' and 'shoot' or nil
+    if not enhanced then return current,record.id,kind end
+    local ok,item,timer=pcall(detail,record,tag)
+    return current,record.id,kind,ok and item or false,ok and timer or nil
 end
 
 function observe(u,budget,need)
@@ -173,8 +204,11 @@ function observe(u,budget,need)
         if ok then facts.pose=value end
     end
     if not need or need.phase then
-        local ok,attack,id,kind=pcall(action,u)
-        if ok then facts.attack,facts.action_id,facts.attack_kind=attack,id,kind end
+        local ok,attack,id,kind,item,timer=pcall(action,u,need and need.enhanced)
+        if ok then
+            facts.attack,facts.action_id,facts.attack_kind=attack,id,kind
+            facts.attack_item,facts.strike_timer=item,timer
+        end
     end
     if not need or need.bones then
         local ok,value=pcall(skeleton,u,budget,need and need.bones)

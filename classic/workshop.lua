@@ -51,7 +51,7 @@ local depths={
 }
 depths[2]={[8]=true,[16]=true}
 depths[4],depths[6]=depths[2],depths[2]
-local function preview(png)
+local function verify_png(png,checkpoint)
     if #png<57 or png:sub(1,16)~='\137PNG\r\n\26\n\0\0\0\13IHDR' then return end
     local w,h,bits,colour,compression,filter,interlace=string.unpack('>I4I4BBBBB',png,17)
     if w<1 or w>0x7fffffff or h<1 or h>0x7fffffff or not depths[colour]
@@ -62,7 +62,12 @@ local function preview(png)
         local last=i+length+7
         if last+4>#png or not kind:match('^[A-Za-z]+$') then return end
         local sum=0xffffffff
-        for j=i+4,last do sum=(sum>>8) ~ crc[(sum ~ png:byte(j))&255] end
+        for offset=i+4,last,16384 do
+            if checkpoint then checkpoint() end
+            for j=offset,math.min(last,offset+16383) do
+                sum=(sum>>8) ~ crc[(sum ~ png:byte(j))&255]
+            end
+        end
         if sum ~ 0xffffffff ~= string.unpack('>I4',png,last+1) then return end
         if kind=='IHDR' then
             if i~=9 then return end
@@ -81,7 +86,31 @@ local function preview(png)
     end
 end
 
-function inspect(origin,spec,dir)
+-- A sliced history check can see the same two image strings dozens of
+-- times. Only identical bytes count, and only inside that task. Never reuse
+-- a result by filename, length, timestamp or metadata.
+local images=setmetatable({},{__mode='k'})
+local function preview(png,checkpoint)
+    if not checkpoint then return verify_png(png) end
+    local task=coroutine.running()
+    local pair=images[task]
+    if not pair then pair={};images[task]=pair end
+    for _,image in ipairs(pair) do
+        if image.bytes==png then return image.w,image.h end
+    end
+    local w,h=verify_png(png,checkpoint)
+    if w then pair[2],pair[1]=pair[1],{bytes=png,w=w,h=h} end
+    return w,h
+end
+
+-- Shared container check for the editor's own PNGs. Validate all chunks,
+-- not just the header, before writing an atlas or reusing an old ZIP.
+function image_size(bytes,checkpoint,atlas)
+    local limit=atlas==true and 2097152 or 1048576
+    if type(bytes)=='string' and #bytes<=limit then return preview(bytes,checkpoint) end
+end
+
+local function check(origin,spec,dir,read,checkpoint)
     local folder,version=tostring(dir):match('^(%d+) %((%d+)%)$')
     local r={kind=folder and 'workshop' or 'local',ready=false}
     local function bad(code,detail)
@@ -92,7 +121,7 @@ function inspect(origin,spec,dir)
         not origin:gsub('\\','/'):match('/aw%-ascii%.txt$') then
         return bad('argument','Expected a catalog entry')
     end
-    local raw,why=media.read_file(origin,'info.txt',65536,'invalid_info')
+    local raw,why=read(origin,'info.txt',65536,'invalid_info')
     if not raw and why=='missing' then return bad('missing_info','info.txt') end
     r.kind='workshop'
     if not raw then return bad(why=='too_large' and 'info_too_large' or 'invalid_info','info.txt') end
@@ -116,13 +145,30 @@ function inspect(origin,spec,dir)
         return bad('file_id_mismatch','Check STEAM_FILE_ID')
     end
     r.file_id=file
-    local png,err=media.read_file(origin,'preview.png',1048576,'invalid_preview')
+    local png,err=read(origin,'preview.png',1048576,'invalid_preview')
     if not png then
         local issues={missing='missing_preview',too_large='preview_too_large'}
         return bad(issues[err] or 'invalid_preview','preview.png')
     end
-    local w,h=preview(png)
+    local w,h=preview(png,checkpoint)
     if not w then return bad('invalid_preview','Check PNG chunks and checksum') end
     r.width,r.height,r.ready=w,h,true
     return r
+end
+
+function inspect(origin,spec,dir,checkpoint)
+    return check(origin,spec,dir,media.read_file,checkpoint)
+end
+
+-- Validate the exact bytes about to ship. No extraction, file access,
+-- network calls or fabricated Workshop file IDs during an editor check.
+function inspect_bytes(spec,info,cover,checkpoint)
+    local data={['info.txt']=info,['preview.png']=cover}
+    return check('@draft/aw-ascii.txt',spec,'draft',function(_,name,limit,invalid)
+        local raw=data[name]
+        if raw==nil then return nil,'missing' end
+        if type(raw)~='string' or #raw==0 then return nil,invalid end
+        if #raw>limit then return nil,'too_large' end
+        return raw
+    end,checkpoint)
 end

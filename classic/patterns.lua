@@ -3,9 +3,10 @@
 -- Native textures always see validated physical indices.
 local function variation(t,seed,n)
     local h=seed
-    if t.id then
+    local id=t.variant_id or t.id
+    if id then
         -- A moving marker keeps its variant even after leaving the viewport.
-        for i=1,#t.id do h=(h*33+t.id:byte(i))&0xffffffff end
+        for i=1,#id do h=(h*33+id:byte(i))&0xffffffff end
     else
         h=h ~ (t.x*73856093) ~ (t.y*19349663) ~ (t.z*83492791)
     end
@@ -110,11 +111,14 @@ function prepare(spec,rules)
             rectangles=true
             selectors[key]=131072+n
             local w,h=size and size.w or 1,size and size.h or 1
+            -- A single-cell track can compile before the PNG header is
+            -- read. It has no row offset and needs no atlas stride.
+            local stride=size and spec.columns or 1
             frames=frames+w*h*#track.frames
             if frames>1048576 then return nil,'animation_capacity' end
             for _,tile in ipairs(track.frames) do
                 for y=0,h-1 do
-                    for x=0,w-1 do constant(tile+y*spec.columns+x) end
+                    for x=0,w-1 do constant(tile+y*stride+x) end
                 end
             end
         elseif size and effect then

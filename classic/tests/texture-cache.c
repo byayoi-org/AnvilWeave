@@ -25,12 +25,16 @@ static void (*flip)(void *);
 static void (*dispose)(void *);
 static Surface *(*create_surface)(uint32_t,int,int,int,uint32_t);
 static int (*fill)(void *,const Rect *,uint32_t);
-static uint32_t first;
+static uint32_t first,readback[64*48];
+static int check_pixels;
+static int (*key_pixel)(Surface *,int,uint32_t);
+static int (*user_clip)(void *,const Rect *);
 enum { RGBA32=0x16762004 };
 
 static void sample(void *r){
     Rect one={0,0,1,1};
     assert(!read_rgb(r,&one,RGBA32,&first,4));
+    if(check_pixels)assert(!read_rgb(r,NULL,RGBA32,readback,64*4));
     original_present(r);
 }
 static void frame(void *r,const char *expect){
@@ -85,6 +89,182 @@ static void fragments(void){
     }
     printf("PASS %d translated split pairs with clipping\n",n);
 }
+/* RGB and alpha readback through SDL's dummy software renderer. No live
+ * game, SDL_image decoder or Lua state is needed. Check destination centres
+ * in absolute map coordinates, independently of the per-cell split. */
+static struct {
+    int slot;
+    size_t len;
+    const void *data;
+    const char *error;
+} packet;
+static int64_t fake_integer(LState *L,int i){return i==1?packet.slot:i==2?64:48;}
+static const char *fake_bytes(LState *L,int i,size_t *n){*n=packet.len;return packet.data;}
+static const char *fake_text(LState *L,const char *str){packet.error=str;return str;}
+static int band_y,band_tw;
+static int64_t band_integer(LState *L,int i){return i==1?2:i==3?band_y:band_tw;}
+static void wide_sheet(void *r){
+    static uint32_t rgba[256*1800];
+    integer=band_integer;bytes=fake_bytes;text=fake_text;
+    create_rgba=create_surface;
+    packet.data=rgba;packet.len=256*12*4;
+    band_tw=16;
+    assert(editor_rows_wide(NULL)==1 && !strcmp(packet.error,"argument"));
+    band_tw=8;
+    assert(!editor_rows_wide(NULL) && loaded==256*768);
+    band_y=1788;
+    assert(editor_rows_wide(NULL)==1 && !strcmp(packet.error,"uninitialized"));
+    assert(loaded==256*768);
+    band_y=0;packet.len=sizeof(rgba);
+    for(int i=0;i<256*1800;i++)rgba[i]=0xff0000ff;
+    assert(!editor_rows_wide(NULL) && loaded==256*1800);
+    tiles(1,2);commands[0]=(Tile){0,0,8,12,4799,2,255};
+    frame(r,"ok");
+    assert((first&0xffffff)==255 && drawn==1 && retained_pixels==256*1800);
+    uint64_t before=uploads;
+    band_y=1788;packet.len=256*12*4;
+    for(int i=0;i<256*12;i++)rgba[i]=0xff00ff00;
+    assert(!editor_rows_wide(NULL));
+    band_y=1800;
+    assert(editor_rows_wide(NULL)==1 && !strcmp(packet.error,"dimensions"));
+    band_y=1788;packet.len++;
+    assert(editor_rows_wide(NULL)==1 && !strcmp(packet.error,"dimensions"));
+    assert(dynamic_rows[2].top==1788 && dynamic_rows[2].end==1800);
+    count=1;frame(r,"ok");
+    assert((first&0xffffff)==0xff00 && drawn==1 && uploads==before);
+    count=1;commands[0].index=0;frame(r,"ok");assert((first&0xffffff)==255);
+    clear(NULL);frame(r,"idle");assert(!resident && !loaded && !retained_pixels);
+    puts("PASS dynamic 4608 patches + 192 base, first and last pixel, row retry, bounds, upload reuse");
+}
+static int bind_pose(int slot,const void *data,size_t size){
+    packet.slot=slot;packet.data=data;packet.len=size;packet.error=NULL;
+    return warps(NULL);
+}
+static int send_tiles(const Tile *batch,size_t n){
+    packet.data=batch;packet.len=n*sizeof(Tile);packet.error=NULL;
+    return submit(NULL);
+}
+static uint32_t swatch(int x,int y){
+    return ((x+y)%5?0xff000000u:0) | (uint32_t)(0x10000+x+64*y);
+}
+static void affine(void *r){
+    integer=fake_integer;bytes=fake_bytes;text=fake_text;
+    Surface *a=create_surface(0,28,27,32,RGBA32);
+    assert(a && !sheet[0].image && !plane.used);
+    for(int y=0;y<a->h;y++)for(int x=0;x<a->w;x++){
+        uint32_t v=swatch(x,y);
+        memcpy((uint8_t*)a->pixels+y*a->pitch+x*4,&v,4);
+    }
+    sheet[0]=(Sheet){a,4,3,7,9};
+    loaded=a->w*a->h;
+    Warp pose={3,2,7,11,8,8,90,100,12};
+    assert(!bind_pose(0,&pose,sizeof pose));
+    assert(bind_pose(-1,&pose,sizeof pose) && bind_pose(64,&pose,sizeof pose));
+    assert(bind_pose(63,&pose,sizeof pose) && bind_pose(0,&pose,14));
+    assert(bind_pose(0,&pose,(LIMIT+1)*sizeof(Warp)));
+    Warp invalid[]={pose,pose};
+    assert(!bind_pose(0,invalid,sizeof invalid));
+    Warp defaults=invalid[1];
+#define BAD(f,v) do{invalid[1]=defaults;invalid[1].f=(v);assert(bind_pose(0,invalid,sizeof invalid));}while(0)
+    BAD(w,0);BAD(w,9);BAD(h,0);BAD(h,9);BAD(px,49);BAD(py,33);BAD(angle,-181);BAD(angle,181);
+    BAD(scale,24);BAD(scale,201);BAD(cell_h,0);BAD(cell_h,1024);
+#undef BAD
+    assert(banks[0].length==2 && !memcmp(&banks[0].rows[1],&defaults,sizeof defaults));
+    Tile base={56,36,0x8008,1,5,0,255},bad;
+#define BAD(f,v) do{bad=base;bad.f=(v);assert(send_tiles(&bad,1) && !count);}while(0)
+    BAD(w,0x8000);BAD(w,0xc008);BAD(h,0);BAD(h,3);BAD(h,65535);
+    BAD(slot,63);BAD(slot,64);BAD(slot,255);BAD(index,6);BAD(index,9);BAD(x,57);BAD(y,37);
+#undef BAD
+    assert(!send_tiles(&base,1) && count==1 && inside(base,((Rect){56,36,8,12})));
+    assert(!inside(base,((Rect){56,36,8,11})));
+    assert(!bind_pose(0,&pose,sizeof pose) && !count);
+    assert(!send_tiles(&base,1) && !bind_pose(0,&pose,sizeof pose) && count==1);
+    assert(!bind_pose(0,"",0) && !count && send_tiles(&base,1));
+    Warp list[32];Tile batch[32];
+    int tested=0;
+    check_pixels=1;
+    for(int angle=-180;angle<=180;angle++){
+        int zoom=angle%45==0?100:25+(angle+180)%176;
+        for(int i=0;i<32;i++){
+            int col=i%8,row=i/8;
+            list[i]=(Warp){3,2,7,11,51-col*16,25-row*16,angle,zoom,12};
+            batch[i]=(Tile){col*8,row*12,0x8008,i+1,5,0,255};
+        }
+        assert(!bind_pose(0,list,sizeof list) && !send_tiles(batch,32));
+        frame(r,"ok");
+        assert(drawn==32 && plane.gpu && !resident && !count);
+        const double rad=angle*acos(-1.0)/180.0;
+        for(int y=0;y<48;y++)for(int x=0;x<64;x++){
+            double ax=((x+0.5)/8.0-51.0/16)*100/zoom,ay=((y+0.5)/12.0-25.0/16)*100/zoom;
+            int sx=(int)floor(7*(ax*cos(rad)+ay*sin(rad)+7.0/16)+1e-9);
+            int sy=(int)floor(9*(-ax*sin(rad)+ay*cos(rad)+11.0/16)+1e-9);
+            uint32_t expected=sx>=0 && sx<21 && sy>=0 && sy<18?swatch(7+sx,9+sy):0;
+            if(!(expected>>24))expected=0;
+            assert(!((expected^readback[y*64+x])&0x00ffffffu));
+            ++tested;
+        }
+        uint64_t prev=warp_updates,samples=warp_samples;
+        assert(!send_tiles(batch,32));frame(r,"ok");
+        assert(warp_updates==prev && warp_samples==samples);
+    }
+    Rect clip={8,12,23,13};
+    assert(!user_clip(r,&clip) && !send_tiles(batch,32));
+    frame(r,"ok");
+    Rect copy;clip_rect(r,&copy);
+    assert(drawn==2 && clipped_count==30 && clipped(r) && !memcmp(&copy,&clip,sizeof(Rect)));
+    assert(!user_clip(r,NULL));
+    /* Interleaved layers preserve source alpha, tint opacity and solids.
+     * A transparent keyed corner must not borrow the next atlas entry. */
+    put(63,4,0xff0000ff);
+    const Rect corner={0,0,1,1};
+    assert(!fill(sheet[63].image,&corner,0xffff0000));
+    assert(!key_pixel(sheet[63].image,1,0xffff0000));
+    put(62,4,0xff00ff00);
+    Warp edge={1,1,8,8,8,8,90,100,4};
+    assert(!bind_pose(63,&edge,sizeof edge));
+    Tile mix[3]={{0,0,4,4,0,62,255},{0,0,0x8004,1,0,63,128},{4,0,0x8004,1,0,63,255}};
+    assert(!send_tiles(mix,3));frame(r,"ok");
+    assert(drawn==3 && (first&255)==128 && ((first>>8)&255)==127);
+    assert((readback[3]&0xffffff)==0xff00 && (readback[4]&0xffffff)==255 && !(readback[7]&0xffffff));
+    assert(!bind_pose(63,"",0) && !banks[63].length && banks[0].length==32);
+    assert(send_tiles(mix,3) && !count);
+    check_pixels=0;
+    /* Many cells using the same descriptor share one physical sample. */
+    Warp *maximum=calloc(LIMIT,sizeof(Warp));
+    assert(maximum);
+    for(int i=0;i<LIMIT;i++)maximum[i]=pose;
+    assert(!bind_pose(0,maximum,LIMIT*sizeof(Warp)));
+    free(maximum);
+    base.h=LIMIT;
+    assert(!send_tiles(&base,1));
+    frame(r,"ok");
+    uint64_t prev=warp_updates;
+    for(int i=0;i<LIMIT;i++)commands[i]=base;
+    assert(!prepare_warps(r,LIMIT,LIMIT) && prev==warp_updates);
+    for(int i=0;i<5;i++){
+        list[i]=(Warp){1,1,8,8,i,5,45,75,1023};
+        commands[i]=(Tile){0,0,0x83ff,i+1,0,0,255};
+    }
+    assert(!bind_pose(0,list,sizeof list));
+    assert(!strcmp(prepare_warps(r,5,5),"warp_capacity") && !plane.used);
+    event(0x2000);
+    frame(r,"reset");
+    assert(!plane.gpu && !plane.used);
+    assert(!bind_pose(0,&pose,sizeof pose) && !send_tiles(&base,0));
+    base.h=1;
+    assert(!send_tiles(&base,1));frame(r,"ok");
+    assert(banks[0].rgba && plane.used==1);
+    for(int i=0;i<=CACHE_IDLE;i++)frame(r,"idle");
+    assert(!plane.gpu && !banks[0].rgba && banks[0].length==1);
+    assert(!send_tiles(&base,1));frame(r,"ok");
+    integer=remove_slot;bytes=empty;text=display;
+    assert(!atlas(NULL) && !banks[0].length && !banks[0].rgba && plane.retired);
+    frame(r,"idle");
+    assert(!plane.gpu && !plane.used && loaded==32);
+    clear(NULL);frame(r,"idle");assert(!loaded && !resident);
+    warp_stats(NULL);
+    printf("PASS %d inverse samples, 361 angles, transparent multigrid clipping, warp limits, reuse and reset\n",tested);
+}
 int wmain(int argc,wchar_t **argv){
     fragments();
     assert(argc==2);
@@ -115,6 +295,9 @@ int wmain(int argc,wchar_t **argv){
     SYM(draw,RenderCopy);SYM(watch,AddEventWatch);SYM(unwatch,DelEventWatch);
     SYM(clear_frame,RenderClear);SYM(read_rgb,RenderReadPixels);SYM(push,PushEvent);
     SYM(create_surface,CreateRGBSurfaceWithFormat);SYM(release,FreeSurface);SYM(fill,FillRect);
+    SYM(key_pixel,SetColorKey);
+    SYM(make_texture,CreateTexture);SYM(update_texture,UpdateTexture);
+    SYM(to_rgba,ConvertSurfaceFormat);SYM(user_clip,RenderSetClipRect);
     SYM(show,ShowWindow);SYM(hide,HideWindow);
 #undef SYM
     integer=remove_slot;bytes=empty;text=display;
@@ -186,6 +369,8 @@ int wmain(int argc,wchar_t **argv){
            cache_slots[1].gpu && cache_slots[63].gpu && retained_pixels==CACHE_PIXELS);
     clear(NULL);frame(r,"idle");assert(!resident && !retained_pixels);
     cache(NULL);status(NULL);
+    wide_sheet(r);
+    affine(r);
     dispose(r);dispose_window(w);unwatch(on_reset,NULL);
     assert(MH_Uninitialize()==MH_OK);
     quit();FreeLibrary(sdl);

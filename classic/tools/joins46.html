@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>八向拼接定位 · AnvilWeave</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#11181d;color:#f3ead7;font:16px/1.65 system-ui,sans-serif}
+main{max-width:1096px;margin:auto;padding:26px 24px 58px}header,footer,.fields{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{letter-spacing:.06em;color:#ffcf72;padding-bottom:20px;border-bottom:1px solid #364349}
+h1{font-size:clamp(26px,4vw,38px);margin:26px 0 6px}h2{font-size:18px;margin:0 0 17px}a{color:#76e2c3}p{margin:4px 0 18px;color:#bfced3}
+article{display:grid;grid-template-columns:minmax(305px,2fr) 3fr;gap:16px;margin:24px 0}
+section{background:#1a242b;padding:24px;border-top:2px solid #4d6569}
+button,.label{background:#243039;color:#f3ead7;border:1px solid #4a606a;cursor:pointer;font:inherit;padding:6px 10px;border-radius:4px}
+button[aria-pressed=true],.focus{border-color:#ffcf72;background:#40362a;color:#ffcf72}
+button:hover,.label:hover,button:focus-visible,.label:focus-within{outline:2px solid #76e2c3}
+button:disabled{opacity:.35;cursor:default;outline:0}
+#grid,#map{display:grid;gap:4px}#grid{grid-template-columns:repeat(8,1fr)}
+#map{width:225px;grid-template-columns:repeat(3,1fr);margin:22px auto}
+#map>*{aspect-ratio:1;display:grid;place-items:center;font-size:16px}
+#map[role=group]>button[aria-pressed=true]{background:#285556;border-color:#76e2c3;color:#befff0}
+#grid button,#grid span{padding:3px 0 1px;display:grid;justify-items:center;font-size:12px}
+#grid button[aria-pressed=true]{box-shadow:0 0 0 2px #ffcf72}
+canvas{width:80%;max-width:40px;height:auto;image-rendering:pixelated;background:repeating-conic-gradient(#18232a 0 25%,#27373d 0 50%) 50%/16px 16px}
+#tile{width:44px}#out{display:block;color:#ffcf72;font-size:22px;text-align:center;font-weight:600}
+#status{display:block;color:#a2bec4;font-size:14px;overflow-wrap:anywhere}#bits{margin:8px 0 24px;text-align:center}
+#file{position:absolute;opacity:0;width:1px;height:1px}footer{font-size:14px}
+@media(max-width:760px){article{grid-template-columns:1fr}main{padding:16px}section{padding:15px}#grid{gap:3px}}
+</style>
+<main>
+<header><b>ANVILWEAVE　/　CLASSIC ASCII</b><a href="../artist-tool.html#fortMaker">打开离线制作器</a></header>
+<h1>这个拐角画在哪一格？</h1>
+<p>点选中心周围的邻格，找到对应画稿。也可以点击右侧图块，反查它在什么情况下出现。</p>
+<article>
+<section>
+<h2>01　选择连通方向</h2>
+<div id="map" role="group" aria-label="八邻域"></div>
+<output id="out" aria-live="polite"></output>
+<p id="bits"></p>
+<div class="fields"><button id="clear">清空方向</button><button id="full">全部连接</button></div>
+<p style="margin-top:18px">对角格需要两条直边相连才会生效。试试先点「全部连接」，再取消东北角，观察中心格如何变化。</p>
+</section>
+<section>
+<h2>02　定位手绘图块</h2>
+<div id="grid" role="group" aria-label="从一开始编号的四十七格"></div>
+<div class="fields" style="margin-top:22px">
+<label class="label">查看自己的图集<input type="file" accept="image/png" id="file"></label>
+<a href="aw_tile_01_8x6.png" download>下载示例 PNG</a></div>
+<span id="status" role="status"></span>
+</section>
+</article>
+<p>每格 8×12 像素，整图 64×72。第 48 格留空。绘制后保留文件名末尾的 <code>_8x6.png</code>，放到 <code>dfhack-config/aw-brushes/</code>。在画室按 Ctrl-I 选回素材，再点「八向拼接与自动补全」。只会补齐完全透明的空格。</p>
+<footer><span>仅在本机预览，原始文件保持不变。</span><a href="../ARTIST.md">阅读作者指南</a></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),names=['北','东','南','西','东北','东南','西南','西北'];
+const needs=[0,0,0,0,3,6,12,9],directions=[],slots=[],masks=[];
+let mask=239,art=null,rev=0;
+function normalize(n){for(let d=4;d<8;d++)if((n&needs[d])!==needs[d])n&=~(1<<d);return n}
+function tile(i){const cv=document.createElement('canvas');cv.width=8;cv.height=12;cv.setAttribute('aria-hidden','true');return cv}
+function draw(cv,i){const ctx=cv.getContext('2d');ctx.clearRect(0,0,8,12);if(art)ctx.drawImage(art,i%8*8,Math.floor(i/8)*12,8,12,0,0,8,12)}
+function show(n){
+ mask=normalize(n);
+ const i=masks.indexOf(mask),x=i%8,y=Math.floor(i/8);
+ directions.forEach((b,d)=>{b.disabled=(mask&needs[d])!==needs[d];b.setAttribute('aria-pressed',Boolean(mask&(1<<d)))});
+ slots.forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ $('out').textContent='第 '+(i+1)+' 格　'+(y+1)+' 行 '+(x+1)+' 列';
+ $('bits').textContent='左上像素 ('+(x*8)+', '+(y*12)+')　连接值 '+mask;
+ draw($('tile'),i);
+}
+for(const d of [7,0,4,3,-1,1,6,2,5]){
+ if(d<0){const center=document.createElement('div'),cv=tile();cv.id='tile';center.append(cv);$('map').append(center);continue}
+ const b=document.createElement('button');b.textContent=names[d];b.onclick=()=>show(mask^(1<<d));directions[d]=b;$('map').append(b)
+}
+for(let n=0;n<256;n++)if(normalize(n)===n){
+ const b=document.createElement('button'),id=slots.length+1;
+ b.append(tile(),String(id));b.setAttribute('aria-label','第 '+id+' 格');b.onclick=()=>show(n);
+ masks.push(n);slots.push(b);$('grid').append(b)
+}
+const blank=document.createElement('span');blank.textContent='留空';$('grid').append(blank);
+$('clear').onclick=()=>show(0);$('full').onclick=()=>show(255);
+function load(url,name){
+ const token=++rev,img=new Image();
+ const clean=()=>{if(url.startsWith('blob:'))URL.revokeObjectURL(url)};
+ img.onerror=()=>{clean();if(token===rev)$('status').textContent='无法打开图集，请检查 PNG。'};
+ img.onload=()=>{
+  clean();if(token!==rev)return;
+  if(img.naturalWidth!==64||img.naturalHeight!==72){$('status').textContent='请选择 64×72 像素的 PNG。';return}
+  art=img;slots.forEach((b,i)=>draw(b.firstChild,i));show(mask);$('status').textContent=name+'　·　64 × 72 px';
+ };img.src=url
+}
+$('file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;const seq=++rev;
+ const sig=new Uint8Array(await f.slice(0,24).arrayBuffer());
+ if(seq!==rev)return;
+ const v=new DataView(sig.buffer);
+ if(f.size>8*1024*1024||sig.length<24||v.getUint32(0)!==0x89504e47||v.getUint32(4)!==0x0d0a1a0a||v.getUint32(16)!==64||v.getUint32(20)!==72){$('status').textContent='请选择 64×72 像素的 PNG。';return}
+ load(URL.createObjectURL(f),f.name)
+};
+show(mask);load('aw_tile_01_8x6.png','画室实测图集')
+</script>
+</html>

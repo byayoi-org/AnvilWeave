@@ -1,7 +1,11 @@
 --@ module=true
--- AW Classic ASCII data packs, formats 1 to 9. Text only.
+-- AW Classic ASCII data packs, formats 1 to 10. Text only.
 -- The mapping compiler checks selector names against the current game's enums.
 local MAX_BYTES,MAX_LINE,MAX_RULES=65536,512,1024
+-- Only pin-addressed, ward-only format 10 sheets may use this envelope.
+-- Keep the original limits for general terrain, actors and mixed packs.
+ward_bytes=589824
+local WARD_RULES,WARD_TILES,WARD_ZONES=6656,4096,2048
 local function failure(reason,line,key,info)
     local where=line and ('line '..line..(key and ' ('..key..')' or '')) or key or 'aw-ascii.txt'
     return nil,reason,where..' '..info
@@ -26,7 +30,7 @@ local function number(s,lo,hi)
     local n=tonumber(s)
     if math.type(n)=='integer' and n>=lo and n<=hi then return n end
 end
-local bounds={priority={0,999},layer={-32768,32767},opacity={0,255},smooth={0,12},turn={0,12}}
+local bounds={priority={0,999},layer={-32768,32767},opacity={0,255},smooth={0,12},turn={0,12},blend={0,12}}
 local directions={n=true,e=true,s=true,w=true,idle=true}
 local neighbors={near=true,mask=true,side=true,edge=true}
 local diagonals={mask8=true,blob=true,inner=true,outer=true}
@@ -78,14 +82,32 @@ end
 -- costume wins. A parent need not be drawn in every pose.
 local joints={body=1,torso=2,hands=3,face=4,forelegs=5,hindlegs=6,wings=7,tail=8,mane=9,saddle=10}
 local poses={stand=true,prone=true,sleep=true,unconscious=true,fly=true,swim=true,dead=true}
-local dead_fields={pose=true,race=true,part=true,span=true,anchor=true,parent=true,play=true}
+local contacts={ground=true,floor=true,ramp=true,stairs=true,shallow=true,dry=true}
+local dead_fields={pivot=true,pose=true,race=true,part=true,span=true,anchor=true,parent=true,play=true}
+local duels={attack=true,target=true,mutual=true,crowded=true}
+local impacts={wound=true,block=true,parry=true,dodge=true}
 function pose_field(k,v)
+    if k=='duel' and duels[v] or k=='impact' and impacts[v] then return 'unit' end
+    if k=='contact' and contacts[v] then return 'unit' end
+    if k=='trail' and v:match('^[1-4]$') then return 'layout' end
+    if k=='pivot' then
+        local x,y=v:match('^(%d%d?)x(%d%d?)$')
+        if x and tonumber(x)<=16 and tonumber(y)<=16 then return 'layout' end
+    end
     if k=='pose' and poses[v] or k=='phase' and (v=='windup' or v=='strike' or v=='recover')
         or (k=='bone' or k=='missing') and v:match('^[A-Z0-9_%-]+$') then return 'unit' end
     if k=='parent' and joints[v] or k=='play' and (v=='once' or v=='loop') then return 'layout' end
 end
 function pose_valid(c,base)
     local part=c.part or 'body'
+    if c.contact and ((part~='feet' and part~='forelegs' and part~='hindlegs')
+            or c.pose and c.pose~='stand') then
+        return nil,'contact requires feet, forelegs or hindlegs on land'
+    end
+    if c.trail and (part~='weapon' or c.combat and c.combat~='attack' and c.combat~='shoot'
+            or c.action and c.action~='fight') then
+        return nil,'trail requires a weapon and an attack-compatible action'
+    end
     if c.parent and (not joints[c.parent] or joints[c.parent]>=(joints[part] or 11)) then
         return nil,'choose an earlier parent joint'
     end
@@ -134,6 +156,12 @@ local function person(spec,base,body,name)
     if not valid then return nil,why end
     if condition.pose then spec.poses=spec.poses+1 end
     if condition.phase then spec.phases=spec.phases+1 end
+    if condition.duel then spec.duels=spec.duels+1 end
+    if condition.impact then spec.impacts=spec.impacts+1 end
+    if condition.pivot or condition.trail or condition.contact or condition.duel or condition.impact then spec.transform=spec.transform or name end
+    if condition.pivot then spec.pivots=spec.pivots+1 end
+    if condition.trail then spec.trails=spec.trails+1 end
+    if condition.contact then spec.contacts=spec.contacts+1 end
     if condition.parent then spec.joints=spec.joints+1 end
     if condition.bone or condition.missing then spec.bones=spec.bones+1 end
     local naked=part=='body' or part=='hair' or part=='beard' or overlays[part]
@@ -165,7 +193,7 @@ local function person(spec,base,body,name)
     end
     if condition.dye or condition.wear then spec.finishes=spec.finishes+1 end
     if condition.hand then spec.hands=spec.hands+1 end
-    if condition.combat or condition.injury then spec.combat=spec.combat+1 end
+    if condition.combat or condition.injury or condition.duel or condition.impact then spec.combat=spec.combat+1 end
     if base~='citizen' or not body:match('^move:%a+$') then spec.dynamic=spec.dynamic or name end
     return true,true
 end
@@ -250,24 +278,31 @@ local function track(v)
     local t={frames={},keys={},duration=0,text=v}
     for piece in (v..','):gmatch('([^,]*),') do
         if #t.frames>=32 then return nil,'sequence_length','maximum 32 keyframes' end
-        local i,s,x,y=piece:match('^(%d+):(%d+):(%-?%d+):(%-?%d+)$')
+        local i,s,x,y,a,z=piece:match('^(%d+):(%d+):(%-?%d+):(%-?%d+):(%-?%d+):(%d+)$')
+        if i then
+            a,z=number(a,-180,180),number(z,25,200)
+            if not a or not z then return nil,'invalid_sequence','angle -180..180, scale 25..200 percent' end
+            t.transforms=(t.transforms or 0)+1
+        else
+            i,s,x,y=piece:match('^(%d+):(%d+):(%-?%d+):(%-?%d+)$')
+        end
         i,s,x,y=number(i,0,65535),number(s,1,1200),number(x,-16,16),number(y,-16,16)
         if not i or not s or not x or not y then
-            return nil,'invalid_sequence','expected tile:ticks:x:y, ticks 1-1200 and x/y -16 to 16'
+            return nil,'invalid_sequence','expected tile:ticks:x:y[:angle:scale], ticks 1-1200 and x/y -16 to 16'
         end
         t.frames[#t.frames+1]=i
-        t.keys[#t.keys+1]={index=i,ticks=s,dx=x,dy=y}
+        t.keys[#t.keys+1]={index=i,ticks=s,dx=x,dy=y,angle=a,scale=z}
         t.duration=t.duration+s
     end
     return t
 end
-local function field(spec,line,k,v)
+local function field(spec,line,k,v,wardOnly)
     local function bad(code,detail) return failure(code,line,k,detail) end
     if spec.lines[k] then return bad('duplicate_key','first set on line '..spec.lines[k]) end
     if v=='' then return bad('empty_value','needs a value') end
     spec.lines[k]=line
     if k=='format' then
-        if not v:match('^[1-9]$') then return bad('unsupported_format','expected 1 to 9') end
+        if v~='10' and not v:match('^[1-9]$') then return bad('unsupported_format','expected 1 to 10') end
         spec.format=tonumber(v)
     elseif k=='id' then
         if not valid_id(v) then return bad('invalid_id','expected a lowercase pack ID') end
@@ -292,13 +327,15 @@ local function field(spec,line,k,v)
         end
         spec.group=v
     elseif bounds[k] then
+        if k=='blend' then spec.transform=spec.transform or k end
         if k=='smooth' or k=='turn' then spec.stage=spec.stage or k end
         local lo,hi=table.unpack(bounds[k])
         local n=number(v,lo,hi)
         if not n then return bad('range',('expected an integer from %d to %d'):format(lo,hi)) end
         spec[k]=n
     else
-        if spec.rule_count>=MAX_RULES then return bad('rule_limit','maximum 1024 rules') end
+        if spec.rule_count>=MAX_RULES and not wardOnly then return bad('rule_limit','maximum 1024 rules') end
+        if spec.rule_count>=WARD_RULES then return bad('rule_limit','maximum 6656 ward rules') end
         local index=number(v,0,65535)
         if v:find(':',1,true) then
             local actor=k:match('^(%a+)%[') or k
@@ -306,6 +343,10 @@ local function field(spec,line,k,v)
             local seq,code,why=track(v)
             if not seq then return bad(code,why) end
             spec.rig=spec.rig or k
+            if seq.transforms then
+                spec.transform=spec.transform or k
+                spec.transforms=spec.transforms+seq.transforms
+            end
             spec.tracks[k]=seq
             spec.timelines=spec.timelines+1
             spec.keyframes=spec.keyframes+#seq.frames
@@ -327,6 +368,10 @@ local function field(spec,line,k,v)
                 spec.rectangle_animations=spec.rectangle_animations+1
             end
             spec.effects[k]=seq
+            -- Drop and sprout clocks start on local ground transitions. Reserve all
+            -- physical frames in the palette, without a shared animation clock.
+            if k:match('^forest%[') and k:match('[%[,]kind:drop[,%]]')
+                or k:match('^wild%[') and k:match('[%[,]kind:sprout[,%]]') then spec.tracks[k]=seq end
             index=seq.frames[1]
             if seq.ticks then spec.animations=spec.animations+1
             else spec.variants=spec.variants+1 end
@@ -340,15 +385,22 @@ local function field(spec,line,k,v)
     return true
 end
 
-function parse(text,fallback_id)
+function parse(text,fallback_id,checkpoint)
     if type(text)~='string' then return failure('argument',nil,nil,'expected text') end
-    if #text>MAX_BYTES then return failure('too_large',nil,nil,'maximum 65536 bytes') end
+    local large=#text>MAX_BYTES
+    if #text>ward_bytes or large and
+        (not text:find('keep[',1,true) or not text:find('kind:ward',1,true) or not text:find('pin:',1,true)) then
+        return failure('too_large',nil,nil,'maximum 65536 bytes or 589824 for pinned ward packs')
+    end
+    local wards,tiles,zones=0,0,0
     local spec={id=fallback_id,format=1,version='1.0.0',image='tiles.png',tw=16,th=16,
         group='terrain',priority=0,layer=0,opacity=255,lines={},rules={},rule_count=0,
         animations=0,variants=0,conditions=0,joins=0,seasons=0,directions=0,effects={},
         corners=0,planes=0,top_plane=0,buildings=0,repeats=0,rectangles={},
         rectangle_animations=0,building_conditions=0,actor_rules=0,actions=0,outfits=0,power_rules=0,
-        appearances=0,finishes=0,hands=0,combat=0,
+        appearances=0,finishes=0,hands=0,combat=0,duels=0,impacts=0,projectiles=0,
+        fx_rules=0,particles=0,lights=0,weather=0,keep=0,citadel=0,decor=0,rooms=0,interior=0,goods=0,habitat=0,wild=0,forest=0,arbor=0,canopy=0,orchard=0,grove=0,meadow=0,optics=0,wake=0,climate=0,river=0,contact=0,auto_wind=0,wall_glows=0,surface=0,smoke=0,sky=0,glows=0,fronts=0,travelling=0,fx_tracks=0,spells=0,spell_tokens={},
+        blend=0,transforms=0,pivots=0,contacts=0,trails=0,
         smooth=0,turn=0,footprints=0,roles=0,parts=0,coats=0,
         tracks={},timelines=0,keyframes=0,joints=0,poses=0,phases=0,bones=0}
     text=text:gsub('^\239\187\191',''):gsub('\r\n','\n'):gsub('\r','\n')
@@ -356,6 +408,7 @@ function parse(text,fallback_id)
     local extended,long_key
     for raw in (text..'\n'):gmatch('([^\n]*)\n') do
         line=line+1
+        if checkpoint and line%32==0 then checkpoint() end
         if #raw>MAX_LINE then return failure('line_limit',line,nil,'maximum 512 bytes') end
         -- Lua 5.3 utf8.len also accepts UTF-16 surrogate code points.
         if not utf8.len(raw) or raw:find('\237[\160-\191]') or raw:find('[%z\1-\8\11-\31\127]') then
@@ -378,7 +431,7 @@ function parse(text,fallback_id)
             local token=base or key
             local actor=base=='citizen' or base=='creature'
             if actor and #key>128 then spec.portrait=spec.portrait or key end
-            if not key or #key>(actor and 256 or base and 128 or 96) or not (token:match('^[a-z][a-z0-9_]*$') or
+            if not key or #key>(actor and 256 or base=='effect' and 192 or base and 128 or 96) or not (token:match('^[a-z][a-z0-9_]*$') or
                 token:match('^[a-z][a-z0-9_]*%.[A-Za-z0-9_]+$')) then
                 return failure('syntax',line,nil,'expected key = value')
             end
@@ -391,7 +444,114 @@ function parse(text,fallback_id)
                 spec.actor_rules=spec.actor_rules+1
                 if token=='creature' then spec.dynamic=spec.dynamic or key end
             end
-            if base then
+            if token=='keep' or token=='citadel' or token=='decor' or token=='rooms' or token=='interior' or token=='goods' or token=='habitat' or token=='wild' or token=='forest' or token=='arbor' or token=='canopy' or token=='orchard' or token=='grove' or token=='meadow' or token=='optics' or token=='wake' or token=='climate' or token=='river' or token=='contact' or token=='surface' or token=='smoke' or token=='sky' then
+                local r=reqscript('internal/anvilweave/ascii-v1/'..token).parse(key)
+                if not r then
+                    return failure('invalid_condition',line,key,'invalid '..token..' kind or parameters')
+                end
+                if token=='keep' and r.kind=='ward' then
+                    wards=wards+1
+                    if r.pin then
+                        if r.part=='zone' then zones=zones+1 else tiles=tiles+1 end
+                        if zones>WARD_ZONES or tiles>WARD_TILES then
+                            return failure('rule_limit',line,key,'maximum 4096 pinned tiles and 2048 zones')
+                        end
+                    end
+                end
+                spec.transform=spec.transform or key
+                if token=='orchard' then
+                    if not number(value,0,65535) then
+                        return failure('invalid_index',line,key,'orchard needs one static top-left index')
+                    end
+                    if r.kind=='tree' then spec.rectangles[key]={w=3,h=3} end
+                end
+                if (token=='interior' or token=='goods' or token=='habitat') and not number(value,0,65535) then
+                    return failure('invalid_index',line,key,token..' rules need one static tile')
+                end
+                if token=='keep' and r.w then spec.rectangles[key]={w=r.w,h=r.h} end
+                if (token=='decor' or token=='citadel') and (r.kind=='shop' or r.kind=='facade') then
+                    spec.rectangles[key]={w=r.w or 3,h=r.h or 3}
+                end
+                if (token=='rooms' or token=='decor' or token=='citadel' or token=='keep' or token=='wild') and not number(value,0,65535)
+                    and not (r.animated and value:match('^[%d,]+@%d+$')) then
+                    return failure('invalid_index',line,key,'this '..token..' rule needs a static tile')
+                end
+                if token=='forest' then
+                    local animated=r.kind=='flame' or r.kind=='ember' or r.kind=='drop'
+                    if not number(value,0,65535) and not (animated and value:match('^[%d,]+@%d+$')) then
+                        return failure('invalid_index',line,key,'only flame, ember and drop accept timed frames')
+                    end
+                    if r.kind=='tree' or r.kind=='damaged' or r.kind=='burning' or r.kind=='dead' then
+                        spec.rectangles[key]={w=5,h=5}
+                    end
+                    spec.particle_key=key
+                end
+                if token=='arbor' then
+                    if not number(value,0,65535) and not (r.kind=='pick' and value:match('^[%d,]+@%d+$')) then
+                        return failure('invalid_index',line,key,'arbor accepts static art or timed picking frames')
+                    end
+                    if r.kind=='tree' then spec.rectangles[key]={w=5,h=5}
+                    elseif r.kind=='fall' then spec.rectangles[key]={w=10,h=6} end
+                end
+                if token=='canopy' then
+                    local work=r.kind=='harvest' or r.kind=='fell'
+                    if not number(value,0,65535) and not (work and value:match('^[%d,]+@%d+$')) then
+                        return failure('invalid_index',line,key,'canopy accepts single indices or timed work frames')
+                    end
+                    if r.kind=='tree' then spec.rectangles[key]={w=5,h=5} end
+                end
+                if token=='smoke' or token=='grove' or token=='orchard' or token=='canopy' then spec.particle_key=key end
+                if r.wind=='auto' then spec.auto_wind=spec.auto_wind+1 end
+                spec[token]=spec[token]+1
+            elseif token=='weather' then
+                local selector=reqscript('internal/anvilweave/ascii-v1/weather').parse(key)
+                if not selector then
+                    return failure('invalid_condition',line,key,'expected rain or snow, density, wind and valid timing')
+                end
+                spec.transform=spec.transform or key
+                spec.particle_key=key
+                if selector.wind=='auto' then spec.auto_wind=spec.auto_wind+1 end
+                spec.weather=spec.weather+1
+                spec.fx_tracks=math.max(spec.fx_tracks,selector.track or 1)
+            elseif token=='effect' or token=='light' then
+                local path=token=='effect' and 'effects' or 'light'
+                local selector=reqscript('internal/anvilweave/ascii-v1/'..path).parse(key)
+                if not selector then
+                    return failure('invalid_condition',line,key,token=='effect'
+                        and 'choose one event, flow or spell and a valid style' or 'expected zone with optional time and alpha')
+                end
+                spec.transform=spec.transform or key
+                if token=='light' then
+                    spec.lights=spec.lights+1
+                    if selector.time then spec.timed=true end
+                else
+                    if selector.occlude then spec.wall_glows=spec.wall_glows+1 end
+                    spec.fx_rules=spec.fx_rules+1
+                    if selector.spell then
+                        spec.spell_tokens[selector.spell]=true
+                        spec.spells=spec.spells+1
+                    end
+                    spec.fx_tracks=math.max(spec.fx_tracks,selector.track or 1)
+                    if selector.front then spec.fronts=spec.fronts+1 end
+                    if selector.reach then spec.travelling=spec.travelling+1 end
+                    if selector.style=='glow' then
+                        spec.glows=spec.glows+1
+                    elseif selector.style~='still' then
+                        spec.particles=spec.particles+1
+                        spec.particle_key=key
+                    end
+                end
+            elseif token=='projectile' then
+                local selector=reqscript('internal/anvilweave/ascii-v1/projectile').parse(key)
+                if not selector then
+                    return failure('invalid_condition',line,key,'expected projectile with item, ammo, dir or trail')
+                end
+                spec.transform=spec.transform or key
+                spec.projectiles=spec.projectiles+1
+                if selector.dir=='auto' then spec.rotate_projectile=key end
+                if selector.dir then spec.directions=spec.directions+1 end
+                if selector.trail then spec.trails=spec.trails+1 end
+            elseif base then
                 local valid,advanced=classify(spec,base,body,key)
                 if not valid then
                     return failure('invalid_condition',line,key,advanced or 'use citizen[move:n], e, s, w or idle')
@@ -399,11 +559,25 @@ function parse(text,fallback_id)
                 if advanced then extended=extended or key end
                 if #key>96 then long_key=long_key or key end
             end
-            local ok,code,detail=field(spec,line,key,value)
+            local ok,code,detail=field(spec,line,key,value,wards==spec.rule_count+1)
             if not ok then return nil,code,detail end
         end
     end
     -- The format declaration is allowed after any rule.
+    if (large or spec.rule_count>MAX_RULES) and
+        (spec.format~=10 or wards~=spec.rule_count or tiles+zones==0) then
+        return failure(large and 'too_large' or 'rule_limit',nil,nil,'extended limits require a pinned ward-only format 10 pack')
+    end
+    spec.ward_tiles=tiles
+    if spec.transform and spec.format<10 then
+        return failure('format_required',spec.lines[spec.transform],spec.transform,'add format = 10')
+    end
+    if spec.particle_key and (spec.tw>1023 or spec.th>1023) then
+        return failure('range',spec.lines[spec.particle_key],spec.particle_key,'moving particles require tile sides <= 1023')
+    end
+    if spec.rotate_projectile and (spec.tw>1023 or spec.th>1023) then
+        return failure('range',spec.lines[spec.rotate_projectile],spec.rotate_projectile,'auto rotation requires tile sides <= 1023')
+    end
     if spec.rig and spec.format<9 then
         return failure('format_required',spec.lines[spec.rig],spec.rig,'add format = 9')
     end

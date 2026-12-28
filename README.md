@@ -14,21 +14,28 @@ AnvilWeave 让多个 Mod 共用事件监听、定时器、配置界面和存档�
 
 Windows 上历次验证覆盖 DF 53.17 与 DFHack 53.17-r1 或 r2，以及 DF 53.18 与 DFHack 53.18-r1。详见[兼容范围与测试结果](HOST-53.18.md)。
 
-**[下载 1.54.21（9118）](https://github.com/byayoi-org/AnvilWeave/releases/tag/v1.54.21)** · [安装与升级](#下载安装-15421) · [English quick start](mod/anvilweave/README.md#english-quick-start)
+**[下载 1.54.22（9119）](https://github.com/byayoi-org/AnvilWeave/releases/tag/v1.54.22)** · [安装与升级](#下载安装-15422) · [English quick start](mod/anvilweave/README.md#english-quick-start)
 
-**升级到 1.54.21**　先备份存档并关闭游戏。工坊订阅者等 Steam 下载完成后重启。手动安装时替换旧核心，只保留一份。运行 `anvilweave doctor` 确认版本和依赖。API 1 保持兼容，普通模组可离线使用，联网默认关闭。
+**升级到 1.54.22**　先备份存档并关闭游戏。工坊订阅者等 Steam 下载完成后重启。手动安装时替换旧核心，只保留一份。运行 `anvilweave doctor` 确认版本和依赖。API 1 保持兼容，普通模组可离线使用，联网默认关闭。
 
-**1.54.21 for players**　Back up your saves and restart after updating. Keep one copy of AW. Left-click the anvil next to DFHack or run `gui/anvilweave` to open the manager. Right-click for shortcuts and icon settings. Press Ctrl-L to switch the home screen language. API 1 is retained. Networking is opt-in.
+**1.54.22 for players**　Back up your saves and restart after updating. Keep one copy of AW. Left-click the anvil next to DFHack or run `gui/anvilweave` to open the manager. Right-click for shortcuts and icon settings. Press Ctrl-L to switch the home screen language. API 1 is retained. Networking is opt-in.
 
-## 1.54.21 · Classic ASCII 图包
+## 1.54.22 · 在经典字符地图上绘制建筑
 
-工坊版和 Windows x64 组件版现在支持给经典字符地图叠加 PNG 图包。初次安装默认关闭。保持 Classic ASCII 开启，安装独立图包，进入要塞后执行 `aw-art`，按回车启用。普通图形模式和纯 Lua 标准版保持原有使用方式。
+创意工坊版与 Windows x64 版包含可选的 Classic ASCII 0.53.0。更新后重启游戏，只保留一份 AW。使用 Windows x64、DF 53.18 和 DFHack 53.18-r1 时，保持 Classic ASCII 开启，进入要塞地图并在 DFHack 控制台输入以下命令。
 
-[下载美术工具包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/AW-Classic-ASCII-0.14.0-artist-kit.zip) · [美术作者指南](classic/ARTIST.md) · [Lua 接口与兼容范围](classic/README.md)
+| 我想做什么 | 命令 |
+| --- | --- |
+| 选择独立 PNG 图包，按回车启用 | `aw-art` |
+| 扫描实际建筑布置，供离线制作器使用 | `aw-art scan` |
+| 在中文画室内分层绘制，一笔跨过多个分区 | `aw-art edit zh` |
+| 浏览保存内容和恢复稿，找回选定的 8×8 区域 | `aw-art region zh` |
 
-打开工具包里的 `artist-tool.html`，选择「暮河野鸭与关键帧」试用分层时间轴。支持地形拼接、多格建筑、人物外观和动物姿态。图包只需 PNG 和配置文件。当前原生地图组件仅适配 Windows x64、DF 53.18 和 DFHack 53.18-r1。飞行和攻击阶段仍需更多实机样本。
+[美术工具包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/AW-Classic-ASCII-0.53.0-artist-kit.zip) · [美术作者指南](classic/ARTIST.md) · [Lua 接口](classic/README.md)
 
-**Classic ASCII** is opt-in on Windows x64 with DF 53.18 and DFHack 53.18-r1. Install the Workshop or Windows component edition and a separate art pack. Keep Classic ASCII enabled, load a fortress and run `aw-art`. Press Enter to enable the pack. The [offline editor](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/AW-Classic-ASCII-0.14.0-artist-kit.zip) includes a layered timeline and examples. Flight and attack timing have simulation coverage only.
+解压后打开 `开始制作.html`，可用内置示例试画。游戏画室支持 8 层、4,096 个手绘位置和 32 MiB 工程。请保留分层原稿，网页端另存合成图。大型工程的备份和完整恢复可能短暂停顿。地图图包默认关闭。标准版继续只提供 Lua 核心。
+
+**Classic ASCII 0.53.0** is opt-in in the Workshop and Windows x64 editions for DF 53.18 with DFHack 53.18-r1. Load a fortress in Classic ASCII and use `aw-art` to select a pack, `aw-art edit` to paint or `aw-art region` to browse saved regions. The [offline art kit](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/AW-Classic-ASCII-0.53.0-artist-kit.zip) includes a Chinese editor and examples. Keep your layered original when saving a flattened copy in the browser.
 
 ## 1.54.20 · 自动兼容性巡检
 
@@ -836,17 +843,17 @@ m:listen('anvilweave_demo', 'produced', 'log', function(e) m:log(e.job) end)
 
 使用消息、服务或基本资源申请时声明 `requires={anvilweave='^1.1.0'}`。依赖同步交接回调时使用 `requires={anvilweave='^1.1.1'}`。参见[协作接口参考](mod/anvilweave/README.md#11-跨-mod-协作)和[示例操作](examples/anvilweave-demo/README.md)。使用 1.0.0 的玩家请更新前置库后再启用联动。
 
-## 下载安装 1.54.21
+## 下载安装 1.54.22
 
 **[在 Steam 创意工坊订阅核心库](https://steamcommunity.com/sharedfiles/filedetails/?id=3855339161)**，安装与游戏版本匹配的 DFHack，下载完成后重启游戏。已有手动安装版本时先备份，避免同时加载两份核心库。下方 ZIP 用于手动安装，示例模组独立分发。
 
-[标准版 1.54.21](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/anvilweave-1.54.21.zip) · [可选示例 1.54.21](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/anvilweave-demo-1.54.21.zip) · [SHA-256 清单](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/SHA256SUMS.txt)
+[标准版 1.54.22](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/anvilweave-1.54.22.zip) · [可选示例 1.54.22](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/anvilweave-demo-1.54.22.zip) · [SHA-256 清单](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/SHA256SUMS.txt)
 
-[示例法语包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/anvilweave-demo-fr-1.54.21.zip) · [作者 SDK 0.6.36](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/anvilweave-sdk-0.6.36.zip) · [可选原生插件管理工具 0.3.0](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/anvilweave-plugins-0.3.0.zip)
+[示例法语包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/anvilweave-demo-fr-1.54.22.zip) · [作者 SDK 0.6.36](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/anvilweave-sdk-0.6.36.zip) · [可选原生插件管理工具 0.3.0](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/anvilweave-plugins-0.3.0.zip)
 
-[Windows x64 组件版](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/anvilweave-1.54.21-windows-x64.zip) 包含核心库、短音效和可选渲染器。工坊订阅已包含这些组件。手动安装时仅保留一份 AW。纯 Lua 标准版适合无需原生渲染和音效的玩家。[Worldgen 0.1.2](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/anvilweave-worldgen-0.1.2.zip) 是用于新世界语言生成的独立实验，普通玩家无需安装。
+[Windows x64 组件版](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/anvilweave-1.54.22-windows-x64.zip) 包含核心库、短音效和可选渲染器。工坊订阅已包含这些组件。手动安装时仅保留一份 AW。纯 Lua 标准版适合无需原生渲染和音效的玩家。[Worldgen 0.1.2](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/anvilweave-worldgen-0.1.2.zip) 是用于新世界语言生成的独立实验，普通玩家无需安装。
 
-[作者试用包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/AnvilWeave-1.54.21-author-trial.zip)包含标准核心、SDK、示例与[独立接入任务](AUTHOR-TRIAL.md)。[通信联调包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.21/anvilweave-relay-test-kit-1.54.21.zip)只供开发者在隔离环境中测试，普通玩家无需安装。请勿将[模拟签发服务](relay/README.md)或本地测试目录暴露到公网。
+[作者试用包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/AnvilWeave-1.54.22-author-trial.zip)包含标准核心、SDK、示例与[独立接入任务](AUTHOR-TRIAL.md)。[通信联调包](https://github.com/byayoi-org/AnvilWeave/releases/download/v1.54.22/anvilweave-relay-test-kit-1.54.22.zip)只供开发者在隔离环境中测试，普通玩家无需安装。请勿将[模拟签发服务](relay/README.md)或本地测试目录暴露到公网。
 
 **从 0.5 升级请先备份。** 关闭游戏，替换核心库和已安装的示例。执行 `anvilweave doctor` 检查依赖，进入要塞后再检查一次。旧版示例的依赖上限是 `<1.0.0`，只换核心库会使示例被阻止。第三方 Mod 也需要符合各自声明的范围。
 

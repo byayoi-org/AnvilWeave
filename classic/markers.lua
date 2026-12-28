@@ -70,7 +70,7 @@ for part,offset in pairs(extended_parts) do
     if part~='body' then stage_parts[part]=8+offset end
 end
 local function worn_part(part) return parts[part] and part~='body' end
-local schema,looks,fauna,anatomy,rig
+local schema,looks,fauna,anatomy,rig,motion,encounter
 local function person_facts(u,need)
     looks=looks or reqscript(root..'ascii-v1/looks')
     return looks.person(u,need)
@@ -100,7 +100,8 @@ local function parse(key,format)
             local k,v=pair:match('^([a-z]+):([%w_.%-]+)$')
             if not k or c[k]~=nil then return end
             local extra=format>=7 and schema.appearance_field(k,v)
-            local field=format>=8 and schema.stage_field(k,v) or format==9 and schema.pose_field(k,v)
+            if format<10 and (k=='pivot' or k=='trail' or k=='contact' or k=='duel' or k=='impact') then return end
+            local field=format>=8 and schema.stage_field(k,v) or format>=9 and schema.pose_field(k,v)
             if field then
                 -- Layout and facing are evaluated separately from appearance.
             elseif extra=='unit' then
@@ -134,7 +135,12 @@ local function parse(key,format)
             if k~='part' and field~='layout' then count=count+1 end
         end
     end
-    if format==9 and not schema.pose_valid(c,name) then return end
+    if format>=9 and not schema.pose_valid(c,name) then return end
+    if c.pivot then
+        local px,py=c.pivot:match('^(%d+)x(%d+)$')
+        c.px,c.py=tonumber(px),tonumber(py)
+    end
+    if c.trail then c.trail=tonumber(c.trail) end
     -- Recovery is a distinct native action. Match its known source using
     -- the same action record as the phase, not another simultaneous action.
     if c.phase and match then match.combat=nil end
@@ -161,7 +167,7 @@ local function parse(key,format)
         c.size or '',c.injury or '',c.combat or '',c.hair or '',c.beard or '',c.skin or '',
         c.hairstyle or '',c.beardstyle or '',c.hand or '',c.wear or '',c.dye or '',
         c.role or '',c.facing or '',c.coat or '',c.pattern or '',c.marking or '',
-        c.pose or '',c.bone or '',c.missing or '',c.phase or ''},'/')
+        c.pose or '',c.bone or '',c.missing or '',c.phase or '',c.contact or '',c.duel or '',c.impact or ''},'/')
 end
 
 local function race(u)
@@ -267,6 +273,10 @@ local function read_piece(entry,wanted,result,budget,u)
         if mode~=role.Weapon and mode~=role.Strapped then return end
     elseif mode~=role.Worn then return end
     local e={item=token}
+    if need.identity then
+        local id=obj.id
+        if type(id)=='number' and math.tointeger(id) and id>=0 then e.id=id end
+    end
     if need.gear then e.gear=optional(subtype,obj,kind,budget.subtypes) end
     if need.family or need.token then optional(material,e,obj,need,budget.materials) end
     if need.hand or need.dye or need.wear then
@@ -287,9 +297,10 @@ local function inventory(u,wanted,budget)
     return result
 end
 
-local function equipped(entries,c)
+local function equipped(entries,c,attacking,require_attack)
     -- All equipment conditions must match one and the same physical item.
-    if not entries then return false end
+    if not entries or require_attack and not attacking then return false end
+    local fallback
     for _,e in ipairs(entries) do
         -- DF uses Weapon also for held books and scrolls. Tools must be
         -- opted into by type or raw code before replacing the weapon art.
@@ -297,9 +308,12 @@ local function equipped(entries,c)
             and (not c.hand or c.hand==e.hand) and (not c.wear or c.wear==e.wear)
             and (not c.dye or c.dye==e.dye)
             and (not c.gear or c.gear==e.gear) and (not c.item or c.item==e.item)
-            and (not c.material or c.material==e.family or c.material==e.token) then return true end
+            and (not c.material or c.material==e.family or c.material==e.token) then
+            if not attacking or e.id==attacking then return e end
+            if not require_attack then fallback=fallback or e end
+        end
     end
-    return false
+    return fallback or false
 end
 
 local function matches(need,facts)
@@ -321,13 +335,34 @@ local function anatomy_sample(u,need,budget,old,s)
     -- Visual choreography only. No hit, miss or damage is inferred. A real
     -- recovery action can be visible even if its attack was not observed.
     if not s or not f.attack or f.action_id==nil then return f end
-    s.attack,s.action_id=f.attack,f.action_id
-    s.begin=old and old.attack==s.attack and old.action_id==s.action_id and old.begin or s.tick
+    s.attack,s.action_id,s.attack_kind=f.attack,f.action_id,f.attack_kind
+    local continuing=old and old.attack==s.attack and old.action_id==s.action_id
+    if need.enhanced then
+        if s.attack=='recover' and old then
+            -- Only an adjacent shot can identify a PostShootRecovery item.
+            if s.attack_kind=='shoot' and (old.attack=='shoot' or continuing and old.attack_kind=='shoot') then
+                f.attack_item=old.attack_item
+            elseif s.attack_kind==nil and f.attack_item and f.attack_item==old.attack_item and
+                (old.attack=='attack' or continuing and old.attack_kind=='attack') then
+                f.attack_kind,s.attack_kind='attack','attack'
+            end
+        end
+        s.attack_item=f.attack_item
+        continuing=continuing and old.attack_item==s.attack_item
+        s.cooling=s.attack=='recover' or f.strike_timer==0
+    end
+    s.begin=continuing and old.begin or s.tick
     local age=s.tick-s.begin
     if not need.choreograph then return f end
     if s.attack=='recover' then s.phase='recover'
     elseif s.attack=='attack' or s.attack=='shoot' then
-        s.phase=age==0 and 'windup' or age==1 and 'strike' or 'recover'
+        -- DF's native countdown, when present, keeps long windups intact.
+        -- Phase-less tracks use the action clock and do not restart here.
+        if f.strike_timer then
+            s.phase=f.strike_timer>1 and 'windup' or f.strike_timer==1 and 'strike' or 'recover'
+        else
+            s.phase=age==0 and 'windup' or age==1 and 'strike' or 'recover'
+        end
     end
     return f
 end
@@ -335,10 +370,16 @@ end
 local function elapsed(old,s,cache,role)
     if not s then return 0 end
     s.pose,s.role,s.activity=cache.form and cache.form.pose,role,cache.action
-    s.combat=cache.facts and cache.facts.combat
+    local phased=cache.keep_phase and s.phase
+    s.combat=phased and s.attack or cache.facts and cache.facts.combat
     s.since=old and old.pose==s.pose and old.role==s.role and old.activity==s.activity
-        and old.combat==s.combat and old.action_id==s.action_id and old.attack==s.attack and old.phase==s.phase
+        and old.combat==s.combat and old.action_id==s.action_id and old.attack==s.attack
+        and old.attack_item==s.attack_item and (phased or old.phase==s.phase)
         and old.since or s.tick
+    if phased then
+        s.phase_since=old and old.since==s.since and old.phase==s.phase and old.phase_since or s.tick
+        return s.tick-s.phase_since
+    end
     return s.tick-s.since
 end
 
@@ -355,14 +396,19 @@ local function select_tiles(info,u,citizen,move,budget,role,facing,cache)
     local tiles,paired
     for _,c in ipairs(info.rules) do
         local part=c.part
+        local duel=c.duel and cache.cues and cache.cues[c.duel]
         if not c.dead and (not tiles or not tiles[c.slot]) and (not c.citizen or citizen)
             and (not c.move or c.move==move) and (not c.race or c.race==cache.species)
             and (not c.profession or c.profession==cache.job) and (not c.action or c.action==cache.action)
-            and (not c.role or c.role==role) and (not c.facing or c.facing==facing)
+            and (not c.role or c.role==role)
+            and (not c.duel or duel) and (not c.impact or cache.cues and cache.cues[c.impact])
+            and (not c.facing or duel and c.facing==duel.facing or not duel and c.facing==facing)
             and (not c.pose or c.pose==cache.form.pose)
+            and (not c.contact or cache.ground and cache.ground[c.contact])
             and (not c.bone or cache.form.bones and cache.form.bones[c.bone]==true)
             and (not c.missing or cache.form.bones and cache.form.bones[c.missing]==false)
-            and (not c.phase or c.phase==cache.phase and (not c.combat or c.combat==cache.form.attack_kind)) then
+            and (not c.phase or duel and c.phase==duel.phase and (not c.combat or c.combat==duel.kind)
+                or not duel and c.phase==cache.phase and (not c.combat or c.combat==cache.form.attack_kind)) then
             if c.match and cache.facts==nil then cache.facts=optional(person_facts,u,info.need) or false end
             if (c.coat or c.pattern or c.marking) and not cache.colors then
                 cache.colors=optional(fauna.appearance,u,budget) or {}
@@ -374,7 +420,20 @@ local function select_tiles(info,u,citizen,move,budget,role,facing,cache)
                 if worn_part(part) and cache.worn==nil then
                     cache.worn=optional(inventory,u,info.equipment,budget) or false
                 end
-                if not worn_part(part) or (cache.worn and equipped(cache.worn[part],c)) then
+                local worn=worn_part(part)
+                local weapon=info.enhanced and part=='weapon'
+                local attacking=weapon and cache.form and cache.form.attack_item
+                -- An incoming phase belongs to the opponent. It must not
+                -- require the defender to attack with the held item.
+                local specific=weapon and not (c.duel=='target' and c.phase)
+                    and (c.phase or c.duel=='attack' or c.duel=='mutual' or c.combat=='attack' or c.combat=='shoot'
+                    or c.action=='fight' and cache.form and cache.form.attack)
+                local piece=worn and cache.worn and equipped(cache.worn[part],c,attacking,specific)
+                if not worn or piece then
+                    if piece and cache.keep_items then
+                        cache.items=cache.items or {}
+                        cache.items[c.slot]=piece.id or false
+                    end
                     tiles=tiles or {}
                     tiles[c.slot]=info.stage and c or c.index
                     if c.role then paired=true end
@@ -443,9 +502,50 @@ local function stage_actors(v,cells,info,owners,members,observed,budget,previous
     -- Footprints cannot displace a different live anchor. When two outer
     -- pieces overlap, award the entire cell to the nearer group. Stable
     -- priority and unit ID resolve ties independently of Lua hash order.
-    local function stamp(owner,id,rule,layer,alpha,pose,turning,joint)
-        scanned=scanned+rule.w*rule.h
+    local function occupy(owner,x,y,rx,ry)
+        local k=x*65536+y
+        if not inside(v,x,y,v.z) or owners[k] and owners[k]~=owner
+            or owner~=owners[k] and not revealed(host.tile_block(x,y,v.z),x,y) then return end
+        local d=rx*rx+ry*ry
+        local t=cells[k]
+        if not t or d<t.d or d==t.d and (owner.rank>t.rank or
+            owner.rank==t.rank and owner.id<t.id) then
+            t={x=x,y=y,rank=owner.rank,id=owner.id,d=d,parts={},owner=owner}
+            cells[k]=t
+        end
+        if t.owner==owner then return t,k end
+    end
+    local extra=0
+    local function reserve(n,optional)
+        -- Bound decorative overdraw separately from actual sprite coverage.
+        if optional then
+            if extra+n>4096 or scanned+n>LIMIT then return false end
+            extra=extra+n
+        end
+        scanned=scanned+n
         assert(scanned<=LIMIT,'marker_limit')
+        return true
+    end
+    local function stamp(owner,id,rule,layer,alpha,pose,turning,joint,trail_age,variant)
+        if joint and (joint.angle~=0 or joint.scale~=100) then
+            local cell,x1,x2,y1,y2=rig.project(rule,joint,pose.dx or 0,pose.dy or 0)
+            if not reserve((x2-x1+1)*(y2-y1+1),trail_age) then return end
+            for ry=math.max(y1,v.y1-owner.y),math.min(y2,v.y2-owner.y) do
+                for rx=math.max(x1,v.x1-owner.x),math.min(x2,v.x2-owner.x) do
+                    local warp=cell(rx,ry)
+                    if warp then
+                        local t=occupy(owner,owner.x+rx,owner.y+ry,rx,ry)
+                        if t then
+                            local name=rx==0 and ry==0 and id or id..'.w.'..rx..'.'..ry
+                            t.parts[#t.parts+1]={id=name,index=joint.index,offset=layer,opacity=alpha,
+                                dx=0,dy=0,turning=turning,warp=warp,trail_age=trail_age,variant_id=variant or id}
+                        end
+                    end
+                end
+            end
+            return
+        end
+        if not reserve(rule.w*rule.h,trail_age) then return end
         local dx,dy,index=pose.dx,pose.dy,rule.index
         local sx,sy=0,0
         if joint then
@@ -462,47 +562,44 @@ local function stage_actors(v,cells,info,owners,members,observed,budget,previous
             for i=0,rule.w-1 do
                 local rx=i-rule.ax+sx
                 local x=owner.x+rx
-                local k=x*65536+y
-                if inside(v,x,y,v.z) and (not owners[k] or owners[k]==owner)
-                    and (owner==owners[k] or revealed(host.tile_block(x,y,v.z),x,y)) then
-                    local d=rx*rx+ry*ry
-                    local t=cells[k]
-                    if not t or d<t.d or (d==t.d and (owner.rank>t.rank or
-                        (owner.rank==t.rank and owner.id<t.id))) then
-                        t={x=x,y=y,rank=owner.rank,id=owner.id,d=d,parts={},owner=owner}
-                        cells[k]=t
-                    end
-                    if t.owner==owner then
-                        local name=i==rule.ax and j==rule.ay and id or id..'.'..i..'.'..j
-                        t.parts[#t.parts+1]={id=name,index=index+j*info.columns+i,
-                            offset=layer,opacity=alpha,dx=dx,dy=dy,turning=turning,cut=guards(owner,k,dx,dy)}
-                    end
+                local t,k=occupy(owner,x,y,rx,ry)
+                if t then
+                    local name=i==rule.ax and j==rule.ay and id or id..'.'..i..'.'..j
+                    t.parts[#t.parts+1]={id=name,index=index+j*info.columns+i,
+                        offset=layer,opacity=alpha,dx=dx,dy=dy,turning=turning,cut=guards(owner,k,dx,dy),
+                        trail_age=trail_age,variant_id=variant}
                 end
             end
         end
     end
     local function choose(u,role,pose)
         local citizen=host.is_citizen(u)==true
-        local cache={}
+        local cache={keep_items=info.enhanced,keep_phase=info.enhanced}
         local s=observed and observed[u.id]
         local old=consecutive(previous and previous[u.id],s)
+        cache.cues=s and s.cues
         if info.anatomy then
             cache.form=anatomy_sample(u,info.anatomy,budget,old,s)
             cache.phase=s and s.phase
+            if info.contact then cache.ground=optional(motion.footfall,s,old,cache.form.pose,role) end
         end
         local tiles,paired=select_tiles(info,u,citizen,pose.move,budget,role,pose.facing,cache)
+        cache.keep_items=false
         local before
         if tiles and pose.from and info.directed then
             before=select_tiles(info,u,citizen,pose.move=='idle' and 'idle' or pose.from,
                 budget,role,pose.from,cache)
         end
         return {tiles=tiles,before=before,paired=paired,id='u'..u.id,
-            age=info.tracked and elapsed(old,s,cache,role)}
+            state=s,old=old,items=cache.items,ground=cache.ground,age=info.tracked and elapsed(old,s,cache,role)}
     end
     local function draw(owner,actor,pose,base)
         if not actor.tiles then return end
-        local joints=info.tracked and rig.sample(actor.tiles,actor.age)
-        local former=joints and actor.before and rig.sample(actor.before,actor.age)
+        local adjust=(info.blend>0 or info.contact) and motion.adjust(rig,actor,info.blend)
+        local s=actor.state
+        local action_age=s and s.phase_since and s.tick-s.since
+        local joints=info.tracked and rig.sample(actor.tiles,actor.age,adjust,action_age,s and s.cues)
+        local former=joints and actor.before and rig.sample(actor.before,actor.age,nil,action_age,s and s.cues)
         for part,rule in pairs(actor.tiles) do
             local id=part=='body' and actor.id or actor.id..'.'..part
             local offset=base+stage_parts[part]
@@ -510,7 +607,24 @@ local function stage_actors(v,cells,info,owners,members,observed,budget,previous
             local old=actor.before and actor.before[part]
             local joint=joints and joints[part]
             local last=former and former[part]
-            if old and (old~=rule or last and (last.dx~=joint.dx or last.dy~=joint.dy)) then
+            if info.trails and rule.part=='weapon' then
+                motion.trail(actor,part,rule,joint,pose,info.opacity,function(age,opacity,x,y,q,sub,sample)
+                    if inside(v,x,y,v.z) and revealed(host.tile_block(x,y,v.z),x,y) then
+                        local trail=id..'.trail.'..age..(sub and '.'..sub or '')
+                        stamp(owner,trail,rule,offset,opacity,pose,nil,q,sample,id)
+                    end
+                end)
+            end
+            if joint and joint.from then
+                alpha=math.floor(info.opacity*joint.mix+0.5)
+                if alpha<info.opacity then
+                    local n=joint.index
+                    joint.index=joint.from
+                    stamp(owner,id..'.blend',rule,offset,info.opacity-alpha,pose,true,joint,nil,id)
+                    joint.index=n
+                end
+            elseif old and (old~=rule or last and (last.dx~=joint.dx or last.dy~=joint.dy
+                or last.angle~=joint.angle or last.scale~=joint.scale)) then
                 alpha=math.floor(info.opacity*pose.mix+0.5)
                 if alpha<info.opacity then stamp(owner,id..'.turn',old,offset,info.opacity-alpha,pose,true,last) end
             end
@@ -600,6 +714,9 @@ local function actors(v,cells,info,previous,tick,remains)
         end
     end
     if info.stage then
+        if info.encounter and tick then
+            encounter.observe(owners,observed,previous,info.encounter,consecutive)
+        end
         stage_actors(v,cells,info,owners,members,observed,budget,previous,tick)
     elseif owners then
         for key,c in pairs(owners) do
@@ -663,12 +780,14 @@ function compile(spec)
     local rules,lines=spec.rules,spec.lines or {}
     local layer,opacity=spec.layer or 0,spec.opacity or 255
     local fallback,types=rules.item
-    local stage=spec.format==8 or spec.format==9
+    local enhanced=spec.format==10
+    local stage=spec.format==8 or spec.format==9 or enhanced
     local offsets=stage and stage_parts or spec.format==7 and extended_parts or parts
     local info={rules={},shared=stage or spec.format==6 or spec.format==7,need={},stage=stage,
-        columns=spec.columns or 1,opacity=opacity,smooth=spec.smooth or 0,turn=spec.turn or 0}
+        columns=spec.columns or 1,opacity=opacity,smooth=spec.smooth or 0,turn=spec.turn or 0,
+        enhanced=enhanced,blend=enhanced and spec.blend or 0}
     if stage then
-        for _,k in ipairs{'smooth','turn'} do
+        for _,k in ipairs{'smooth','turn','blend'} do
             local n=info[k]
             if type(n)~='number' or not math.tointeger(n) or n<0 or n>12 then return nil,'range',k end
         end
@@ -706,23 +825,38 @@ function compile(spec)
             end
             seen[signature]=true
             c.order,c.index=order,rules[key]
-            if spec.format==9 then
+            if spec.format==9 or enhanced then
                 c.track=spec.tracks and spec.tracks[key]
                 if c.play and not c.track then return nil,'invalid_sequence',key end
-                if c.track or c.parent then
+                if c.duel or c.impact then
+                    encounter=encounter or reqscript(root..'ascii-v1/encounter')
+                    local want=info.encounter or {}
+                    info.encounter,info.observe=want,true
+                    if c.duel then want.duel,info.wide=true,true end
+                    if c.impact then want[c.impact]=true end
+                    want.actions=want.duel or want.block or want.parry or want.dodge
+                end
+                if enhanced and (info.blend>0 or c.trail or c.contact) then
+                    motion=motion or reqscript(root..'ascii-v1/motion')
+                    if c.trail then info.trails=true end
+                    if c.contact then info.contact=true end
+                end
+                if c.track or c.parent or c.contact or c.trail or info.blend>0 then
                     rig=rig or reqscript(root..'ascii-v1/rig')
                     info.tracked,info.observe,info.wide=true,true,true
                 end
+                local strike=enhanced and c.part=='weapon' and (c.action=='fight' or c.duel=='attack' or c.duel=='mutual'
+                    or c.combat=='attack' or c.combat=='shoot')
                 if c.pose=='dead' then
                     c.dead=true
                     info.corpse_kind=info.corpse_kind or optional(item_type,'CORPSE')
-                elseif c.pose or c.phase or c.bone or c.missing or (c.combat and c.track) then
+                elseif strike or c.pose or c.phase or c.bone or c.missing or c.trail or c.contact or (c.combat and c.track) then
                     local need=info.anatomy or {}
                     info.anatomy=need
-                    if c.pose then need.pose=true end
+                    if c.pose or c.contact then need.pose=true end
                     if c.phase then need.choreograph=true end
-                    if c.phase or c.combat and c.track then
-                        need.phase,info.observe=true,true
+                    if strike or c.phase or c.trail or c.combat and c.track then
+                        need.phase,info.observe,need.enhanced=true,true,enhanced
                     end
                     if c.bone or c.missing then
                         need.bones=need.bones or {}
@@ -736,10 +870,14 @@ function compile(spec)
             if c.race then info.race=true end
             if c.profession then info.profession=true end
             if c.action then info.action=true end
-            if c.match then for k in pairs(c.match) do info.need[k]=true end end
+            if c.match then
+                for k in pairs(c.match) do info.need[k]=true end
+                if enhanced and c.combat then info.need.prefer_attack=true end
+            end
             if worn_part(c.part) then
                 info.equipment=info.equipment or {}
                 local part=info.equipment[c.part] or {}
+                if enhanced then part.identity=true end
                 if c.hand then part.hand=true;info.split=true end
                 if c.wear then part.wear=true end
                 if c.dye then part.dye=true end
@@ -797,20 +935,29 @@ function compile(spec)
         elseif types or fallback then ground(view,cells,types,fallback) end
         local current,changed,removed={},{},{}
         local count=0
-        local function emit(c,id,tile,offset,alpha,dx,dy,turning,cut)
+        local function same_warp(a,b)
+            return a==b or a and b and a.w==b.w and a.h==b.h and a.px==b.px and a.py==b.py
+                and a.x==b.x and a.y==b.y and a.angle==b.angle and a.scale==b.scale
+        end
+        local function emit(c,id,tile,offset,alpha,dx,dy,turning,cut,warp,trail_age,variant_id)
             count=count+1
             assert(count<=LIMIT,'marker_limit')
             local old=last[id]
             if not old or old.x~=c.x or old.y~=c.y or old.z~=view.z or old.index~=tile
-                or old.offset~=offset or old.alpha~=alpha or old.dx~=dx or old.dy~=dy or old.cut~=cut then
+                or old.offset~=offset or old.alpha~=alpha or old.dx~=dx or old.dy~=dy or old.cut~=cut
+                or old.trail_age~=trail_age or not same_warp(old.warp,warp) then
                 changed[#changed+1]={id=id,x=c.x,y=c.y,z=view.z,atlas='art',
-                    index=tile,layer=layer+offset,opacity=alpha or opacity,dx=dx,dy=dy,turning=turning,cut=cut}
-                current[id]={x=c.x,y=c.y,z=view.z,index=tile,offset=offset,alpha=alpha,dx=dx,dy=dy,cut=cut}
+                    index=tile,layer=layer+offset,opacity=alpha or opacity,dx=dx,dy=dy,turning=turning,cut=cut,
+                    warp=warp,trail_age=trail_age,variant_id=variant_id}
+                current[id]={x=c.x,y=c.y,z=view.z,index=tile,offset=offset,alpha=alpha,dx=dx,dy=dy,cut=cut,
+                    warp=warp,trail_age=trail_age}
             else current[id]=old end
         end
         for _,c in pairs(cells) do
             if c.parts then
-                for _,p in ipairs(c.parts) do emit(c,p.id,p.index,p.offset,p.opacity,p.dx,p.dy,p.turning,p.cut) end
+                for _,p in ipairs(c.parts) do
+                    emit(c,p.id,p.index,p.offset,p.opacity,p.dx,p.dy,p.turning,p.cut,p.warp,p.trail_age,p.variant_id)
+                end
             elseif c.rank>=3 then
                 local id='u'..c.id
                 for part,tile in pairs(c.index) do

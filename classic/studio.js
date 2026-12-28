@@ -202,7 +202,7 @@
   function paint(card){
     const {canvas,layers,p,ink}=card,ctx=canvas.getContext('2d');
     const poses=poseAt(layers,phase);
-    const key=poses.map(r=>[r.tile,r.x,r.y].join('/')).join(',');
+    const key=poses.map(r=>[r.tile,r.x,r.y,r.angle,r.scale].join('/')).join(',');
     if(card.key===key)return;
     card.key=key;ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.imageSmoothingEnabled=false;ctx.globalAlpha=Number($('opacity').value)/255;
@@ -229,7 +229,7 @@
         card.tiles.set(entry,tile);
       }
       ctx.drawImage(tile,left,top);
-    },poses);
+    },poses,ctx);
   }
   function render(){
     clearTimeout(timer);
