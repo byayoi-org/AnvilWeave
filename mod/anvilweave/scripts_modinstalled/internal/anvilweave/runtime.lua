@@ -1511,7 +1511,10 @@ local function simulation_call(self, method, ...)
             end
         end
     end
-    local result,err=get_simulation():call(self,method,...)
+    local result,err,progress=get_simulation():call(self,method,...)
+    if method=='workOrderReceipt' and err=='journal_checking' then
+        return nil,err,progress
+    end
     if method=='executeAction' and result and result.changes_world and not result.replayed then
         -- Also discard the snapshot after an ambiguous native readback.
         simulation:invalidate()

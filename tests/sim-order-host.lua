@@ -97,6 +97,80 @@ assert(calls==0 and adapter.apply(add,p))
 assert(adapter.observe(add,p.proof)=='after' and adapter.observe(edit,w.proof)=='after')
 fail('target_changed',adapter.apply(add,p))
 assert(calls==1 and #q.all==3)
+-- A receipt can be inspected while the manager is advancing. These rows
+-- are independent observations. They cannot authorize another write.
+do
+    local created=q.all[3]
+    local function current(a,ticket,state,reason)
+        local r=adapter.progress(a,ticket.proof)
+        assert(r.state==state and r.reason==reason,tostring(r.state)..' '..tostring(r.reason))
+        assert(r.tick==world.frame_counter and r.completed==nil and r.delivered==nil)
+        return r
+    end
+    local r=current(add,p,'queued')
+    assert(r.basis=='template' and r.target==2 and r.remaining==2 and not r.validated and not r.active)
+    assert(r.jobs_complete and r.linked_jobs==0)
+    r=current(edit,w,'validated')
+    assert(r.basis=='definition' and r.threshold==7 and r.validated and not r.active)
+    r.threshold,r.remaining=900,800
+    assert(current(edit,w,'validated').threshold==7 and c.compare_val==7)
+    df.global.pause_state=false
+    busy=true
+    created.status.validated,created.status.active=true,true
+    o.status.active=true
+    q.all={created,peer,o}
+    q.manager_order_next_id=21
+    local list=world.jobs.list
+    list.next={item={order_id=9,id=28},next={next={item={order_id=8,id=92}}}}
+    assert(current(add,p,'active').linked_jobs==1)
+    assert(current(edit,w,'active').linked_jobs==1)
+    assert(adapter.observe(add,p.proof)=='unknown' and adapter.observe(edit,w.proof)=='unknown')
+    fail('ui_busy',adapter.prepare(edit))
+    busy=false
+    fail('pause_required',adapter.prepare(add))
+    o.amount_left,created.amount_left=3,1
+    r=current(edit,w,'partial')
+    assert(r.active and r.remaining==3 and r.target==4 and o.status.active and c.compare_val==7)
+    assert(current(add,p,'partial').remaining==1)
+    list.next.next.next.item.id=28
+    for _,r in ipairs{current(add,p,'partial'),current(edit,w,'partial')} do
+        assert(r.linked_jobs==nil and not r.jobs_complete)
+    end
+    list.next.next.next.item.id=nil
+    r=current(edit,w,'partial')
+    assert(r.linked_jobs==nil and not r.jobs_complete)
+    list.next={};list.next.next=list.next
+    assert(not current(edit,w,'partial').jobs_complete)
+    list.next=nil
+    created.amount_left=0
+    assert(current(add,p,'remaining_zero').remaining==0)
+    q.all={peer,o}
+    assert(current(add,p,'absent','missing_target').remaining==nil)
+    o.amount_left,o.status.active,o.finished_year,o.finished_year_tick=4,false,106,100
+    assert(current(edit,w,'validated').remaining==4)
+    assert(o.finished_year==106 and o.finished_year_tick==100)
+    c.compare_val=5
+    current(edit,w,'changed','threshold_changed')
+    c.compare_val,c.hidden=7,'new predicate'
+    current(edit,w,'changed','definition_changed')
+    c.hidden=nil
+    q.all[3]=o
+    current(edit,w,'unknown','ambiguous_target')
+    q.all[3]=created
+    created.amount_total=6
+    current(add,p,'changed','quantity_changed')
+    created.amount_total,created.amount_left=2,3
+    current(add,p,'unknown','partial_read')
+    created.amount_left,created.max_workshops=2,3
+    current(add,p,'changed','definition_changed')
+    q.manager_order_next_id=9
+    current(add,p,'unknown','allocator_conflict')
+    q.all,q.manager_order_next_id={o,peer,created},10
+    created.max_workshops,created.status.validated,created.status.active=0,false,false
+    o.finished_year,o.finished_year_tick=-1,-1
+    df.global.pause_state=true
+    assert(calls==1 and c.compare_val==7 and adapter.observe(edit,w.proof)=='after')
+end
 q.all[3].frequency=1
 assert(adapter.observe(add,p.proof)=='unknown')
 q.all[3].frequency=0
@@ -118,4 +192,7 @@ local last={kind='order_condition',order_id=8,condition_index=1,expected_value=0
 local ticket=assert(adapter.prepare(last))
 assert(adapter.apply(last,ticket) and adapter.observe(last,ticket.proof)=='after')
 assert(c.compare_val==7 and other.compare_val==9999)
+assert(adapter.progress(last,ticket.proof).threshold==9999)
+other.compare_val=0
+assert(adapter.progress(last,ticket.proof).reason=='threshold_changed')
 print('PASS offline work order host: exact append, guarded predicate, stale witnesses, ambiguous writes')

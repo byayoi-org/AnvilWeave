@@ -22,6 +22,13 @@ end
 local bits={'complete','forbidden','rotten','dump','in_job','in_building','trade_designated',
     'military_equipment','reserved'}
 local fmt='<I2i4i4i4i4i4i4i2i2i2s1s1s2'
+local parent_offset=1+string.packsize('<I2i4i4i4i4i4')
+local function parent_of(data)
+    if data then
+        local id=string.unpack('<i4',data,parent_offset)
+        if id>=0 then return id end
+    end
+end
 local function encode(r)
     local mask,p=0,r.pos
     for i,k in ipairs(bits) do if r[k] then mask=mask|(1<<(i-1)) end end
@@ -86,6 +93,26 @@ local function upper(items,v,k)
     end
     return lo
 end
+-- A root sampled after some of its children can already contain a newly
+-- created tail item, or a previously visible item from another slice.
+-- Keep only counts, and never allude to a missing/hidden in-window ID.
+local function forward_count(items,w,slot,row,remaining)
+    local obj=items.in_play_at(slot)
+    if not obj or obj.id~=row.id then return end
+    local refs=items.reference_lists(obj)
+    if #refs>remaining then return end
+    local seen,count,tail={},0,0
+    for _,ref in ipairs(refs) do
+        local kind,id=items.general_link(ref)
+        if kind=='CONTAINS_ITEM' then
+            if not bounded(id,0,2147483647) or seen[id] or id==row.id then return end
+            if id>w.ceiling then tail=tail+1
+            elseif not fact(w,id) then return end
+            count,seen[id]=count+1,true
+        end
+    end
+    if row.contents==count then return tail end
+end
 local function scan(env,f,w,m,budget)
     local items,old=env.items,f.latest
     local remaining=budget
@@ -119,6 +146,7 @@ local function scan(env,f,w,m,budget)
         for i in pairs(p.concealed_at) do put(w.hidden,w.scanned+(i-w.offset),true) end
     end
     local prev,slot=w.last,w.offset
+    local root_checks=math.min(4,budget)
     for _,row in ipairs(p.rows) do
         local id=row.id
         if prev and id<=prev or id>p.last then return 'source_changed' end
@@ -142,6 +170,16 @@ local function scan(env,f,w,m,budget)
             -- Remember whether the visible reverse index covers every link.
             -- A hidden sibling must never be mistaken for an empty container.
             if row.contents~=0 then w.contents[id]=row.contents or -1 end
+            if root_checks>0 and row.complete and row.contents and row.contents>0 and row.contents<=16
+                    and not row.container_id and (not w.consistent or p.tick~=w.tick)
+                    and (not w.children[id] or #w.children[id]~=row.contents) then
+                root_checks=root_checks-1
+                local ok,tail=pcall(forward_count,items,w,slot,row,32)
+                if ok and tail then
+                    w.forward=w.forward or {}
+                    w.forward[id]=tail
+                end
+            end
         end
         -- Reverse edges are needed only by the opt-in local observer. Keep
         -- IDs, never a container pointer. Reject incomplete edges on refresh.
@@ -223,6 +261,8 @@ function new(env,session)
         patches=0,probes=0,avoided=0,invalidations=0,point_only=0,
         drift_rounds=0,stale_rounds=0,rebased=0,tail_reads=0,point_updates=0,discard_reasons={},
         shape_retries=0,shape_recovered=0,recheck_reads=0,group_reads=0,group_repairs=0,
+        group_failures={},group_moves=0,group_rescans=0,local_retries=0,local_recovered=0,
+        group_drift_repairs=0,group_cross_checks=0,
         proof_failures=0,suppressed_discards=0,signal_replacements=0}
     local api={}
     local revision,monitor,claims=0,nil,0
@@ -398,6 +438,45 @@ function new(env,session)
         end
         local function clear_points()
             g.points,g.point_count,g.point_lost=nil,0,false
+            g.retry_ids,g.retry_roots=nil,nil
+        end
+        -- A transient link or row failure still invalidates immediately.
+        -- To rebuild from the committed window, retain only the IDs to prove
+        -- again, never the failed values. No new timer or extra scan.
+        local function retry_rows(w,c,rows)
+            if g.retry~=nil or w.claims~=claims or g.force or g.point_lost or
+                    c.n>c.added+math.min(8,g.budget) then return end
+            local ids,n={},0
+            local function remember(id)
+                if not ids[id] and fact(w,id) then
+                    ids[id],n=true,n+1
+                end
+            end
+            for id in pairs(c.overlay) do remember(id) end
+            for id in pairs(c.gone) do remember(id) end
+            if c.pending then for id in pairs(c.pending) do remember(id) end end
+            for _,row in ipairs(rows) do
+                local base=fact(w,row.id)
+                if base then
+                    local ok,data=pcall(encode,row)
+                    if not ok then return end
+                    if data~=base or (row.contents or -1)~=(w.contents[row.id] or 0) then
+                        remember(row.id)
+                        local parent=parent_of(base)
+                        if parent then remember(parent) end
+                        if row.container_id then remember(row.container_id) end
+                    end
+                elseif row.container_id then remember(row.container_id) end
+            end
+            if n<=math.min(8,g.budget) then
+                g.retry,g.retry_ids=true,ids
+                if c.pending then
+                    g.retry_roots={}
+                    for id in pairs(c.pending) do
+                        if ids[id] then g.retry_roots[id]=true end
+                    end
+                end
+            end
         end
         local function invalidate_preview(reason)
             local c=g.cache
@@ -460,7 +539,10 @@ function new(env,session)
             local missing=w.scanned-old
             if missing<0 or missing>8 or missing<#c.removed then return false,'rank_drift' end
             local appended=n-old
-            if appended<c.added or appended>math.min(8,g.budget) then return false,'tail_limit' end
+            -- Let a large requested slice absorb a short burst of creations.
+            -- Never read a partial tail or spend more than sixteen extra slots.
+            local tail_limit=math.min(g.budget,math.max(8,math.min(16,g.budget//4)))
+            if appended<c.added or appended>tail_limit then return false,'tail_limit' end
             if appended>0 then
                 local p=env.access().snapshot_page(g,old,appended,cursors[g].feed.query,false,true)
                 if not p or not p.done or p.skipped>0 or p.concealed>0 or #p.rows~=appended then
@@ -484,21 +566,34 @@ function new(env,session)
                     local mid=(lo+hi)//2
                     local id=get(w.slots,mid)
                     if not id then
-                        local floor=math.max(lo,mid-8)
-                        while mid>floor and not id do mid=mid-1;id=get(w.slots,mid) end
+                        -- A hidden run can sit between two visible ranks.
+                        -- Seek a stored pivot on either side without inspecting
+                        -- concealed host items. hi itself cannot advance lo.
+                        for distance=1,32 do
+                            local left,right=mid-distance,mid+distance
+                            if left<lo and right>=hi then break end
+                            if left>=lo then id=get(w.slots,left) end
+                            if id then mid=left;break end
+                            if right<hi then id=get(w.slots,right) end
+                            if id then mid=right;break end
+                        end
                         if not id then return false,'rank_unknown' end
                     end
                     if mid-skipped<=old and boundary(items,v,mid-skipped)==id then lo=mid+1
                     else hi=mid end
                 end
                 local id=get(w.slots,lo)
-                if not id or items.in_play_find(id,v) or items.live(items.find(id)) then
+                if not id then return false,'rank_unknown' end
+                if items.in_play_find(id,v) or items.live(items.find(id)) then
                     return false,'departure_unverified'
                 end
                 ranks[#ranks+1]=lo
                 if not c.gone[id] then
                     local a=decode(c.overlay[id] or fact(w,id))
-                    if not a or not a.complete or not a.quantity or w.children[id] or w.contents[id] then
+                    -- An initially empty container may have gained children in a prior patch.
+                    local members=c.groups and c.groups[id]
+                    if not a or not a.complete or not a.quantity or w.children[id] or w.contents[id]
+                        or (members and #members>0) then
                         return false,'departure_related'
                     end
                     if a.container_id then
@@ -524,7 +619,7 @@ function new(env,session)
         -- Current slice/tail reads and independently proven losses suffice.
         local function recheck_points(w,c,rows)
             if g.point_lost then return false end
-            if g.point_count==0 and g.queued==0 then return true end
+            if g.point_count==0 and g.queued==0 and not g.retry_ids then return true end
             local limit=math.min(8,g.budget)
             if g.point_count>limit or g.queued>limit then return false end
             local seen={}
@@ -543,72 +638,159 @@ function new(env,session)
                 end
                 return true
             end
-            return (not g.points or verify_set(g.points)) and verify_set(g.dirty)
+            return (not g.retry_ids or verify_set(g.retry_ids)) and
+                (not g.points or verify_set(g.points)) and verify_set(g.dirty)
         end
-        -- Repair a direct child addition/loss as a single provisional change
-        -- set. Start from a fully indexed or new root. Each remaining child must
-        -- prove both links again, in this step, including off-slice siblings.
-        -- Incomplete or nested families stay on the point-only path.
+        -- A direct move must reconcile both roots in one step. An observed
+        -- root may also lead us to an off-slice leaf. Never follow links
+        -- recursively or use a reference as proof of presence or visibility.
         local function verify_groups(w,c,rows)
             local pending=c.pending
             for _,r in ipairs(rows) do
-                if r.container_id and not fact(w,r.id) and not c.overlay[r.id] then
+                local prior=c.overlay[r.id] or fact(w,r.id)
+                local prev=parent_of(prior)
+                local prior_group=c.groups and c.groups[r.id]
+                local expected=prior_group and #prior_group or w.contents[r.id] or 0
+                local changed=(r.contents or -1)~=expected
+                if prev~=r.container_id or changed then
                     pending=pending or {}
-                    pending[r.container_id]=true
+                    if prev then pending[prev]=true end
+                    if r.container_id then pending[r.container_id]=true end
+                    if changed then pending[r.id]=true end
                 end
             end
-            if not pending then return 0 end
-            local seen,groups={},{}
-            for _,r in ipairs(rows) do seen[r.id]=r end
-            local limit=math.min(8,g.budget)
-            local function inspect(id,parent)
-                if c.gone[id] then return end
+            if not pending then return 0,0,nil,0 end
+            c.pending=pending
+            local seen,groups,observed={},{},{}
+            for _,r in ipairs(rows) do seen[r.id]=r;observed[r.id]=true end
+            local cap=math.max(8,math.min(16,g.budget//4))
+            local limit=math.min(cap,g.budget)
+            local function inspect(id)
+                if c.gone[id] then return nil,'gone' end
                 local r=seen[id]
                 if not r then
-                    if limit==0 then return end
+                    if limit==0 then return nil,'budget' end
+                    if not (c.overlay[id] or fact(w,id)) then return nil,'unindexed' end
                     limit=limit-1
                     stats.group_reads=stats.group_reads+1
                     r=env.access().itemAvailability(g,id)
-                    if not r or r.id~=id then return end
+                    if not r or r.id~=id then return nil,'unavailable' end
                     seen[id]=r
                     rows[#rows+1]=r
                 end
-                if r.complete and r.quantity and r.container_id==parent and
-                        (not parent or r.contents==0) then return r end
+                if not r.complete or not r.quantity or not r.contents then return nil,'incomplete' end
+                return r
             end
-            local count=0
+            local roots,count,drift={},0,0
             for id in pairs(pending) do
-                local before=decode(fact(w,id))
-                local old=w.children[id] or {}
+                if #roots>=8 then return nil,'root_limit' end
+                roots[#roots+1]=id
+            end
+            -- Bounded flat queue. A leaf observed while checking one box can
+            -- lead to another top-level box. No host references are retained.
+            local function include(id)
+                if not id or pending[id] then return true end
+                if #roots>=8 then return false end
+                roots[#roots+1]=id
+                pending[id]=true
+                return true
+            end
+            while count<#roots do
+                local id=roots[count+1]
+                local before=decode(c.overlay[id] or fact(w,id))
+                local repaired=c.groups and c.groups[id]
+                local old=repaired or w.children[id] or {}
                 if before then
-                    if not before.complete or before.container_id then return end
-                elseif not seen[id] or w.ceiling and id<=w.ceiling then return end
-                if #old>8 or #old~=(w.contents[id] or 0) then return end
-                local root=inspect(id)
-                if not root or not root.contents or root.contents>8 then return end
+                    if not before.complete then return nil,'old_incomplete' end
+                    if before.container_id then return nil,'old_nested' end
+                elseif not seen[id] or w.ceiling and id<=w.ceiling then return nil,'unknown_root' end
+                local prior_count=w.contents[id] or 0
+                local mismatch=not repaired and #old~=prior_count
+                local tail=0
+                if mismatch then
+                    if prior_count~=0 then
+                        tail=w.forward and w.forward[id]
+                        if not tail then return nil,#old<prior_count and 'old_links_missing' or 'old_links_extra' end
+                    end
+                    drift=drift+1
+                end
+                local root,why=inspect(id)
+                if not root then return nil,why end
+                if root.container_id then return nil,'nested' end
+                if #old>cap or root.contents>cap or prior_count>cap then return nil,'size' end
                 local live={}
+                local cross=false
                 for _,child in ipairs(old) do
                     if not c.gone[child] then
-                        if not inspect(child,id) then return end
-                        live[#live+1]=child
+                        local row,err=inspect(child)
+                        if not row then return nil,err end
+                        if row.contents~=0 then return nil,'nested' end
+                        if row.container_id~=id then
+                            if not include(row.container_id) then return nil,'root_limit' end
+                            if not observed[child] and not observed[id] then cross=true end
+                        end
                     end
                 end
-                -- The tail is read in full by reconcile_shape. A row can
-                -- occur in both that tail and the signal or rotating slice.
+                -- If the sampled root gained an existing item outside this
+                -- slice, account for every forward link. Reject unknown IDs.
+                if cross or mismatch or observed[id] and root.contents>0 and root.contents~=#old then
+                    if not observed[id] then
+                        if limit==0 then return nil,'budget' end
+                        limit=limit-1
+                        stats.group_cross_checks=stats.group_cross_checks+1
+                    end
+                    stats.group_rescans=stats.group_rescans+1
+                    local items=env.items
+                    local obj=items.in_play_find(id)
+                    if not obj or items.find(id)~=obj then return nil,'root_lost' end
+                    local refs=items.reference_lists(obj)
+                    if #refs>64 then return nil,'reference_limit' end
+                    local links,n={},0
+                    for _,ref in ipairs(refs) do
+                        local kind,key=items.general_link(ref)
+                        if kind=='CONTAINS_ITEM' then
+                            if not bounded(key,0,2147483647) or links[key] then return nil,'duplicate' end
+                            links[key],n=true,n+1
+                            local row,err=inspect(key)
+                            if not row then return nil,err end
+                            if row.container_id~=id then return nil,'reverse_link' end
+                            if not include(parent_of(c.overlay[key] or fact(w,key))) then return nil,'root_limit' end
+                        end
+                    end
+                    if n~=root.contents then return nil,'link_count' end
+                end
+                -- Tail and slice can refer to the same item. Each confirmed
+                -- child proves exactly one backlink through itemAvailability.
                 for _,r in ipairs(rows) do
-                    if r.container_id==id and not fact(w,r.id) and seen[r.id]==r then
-                        if not inspect(r.id,id) then return end
+                    if r.container_id==id and seen[r.id]==r then
+                        if not r.complete or not r.quantity or r.contents~=0 then return nil,'leaf' end
                         live[#live+1]=r.id
+                        if w.ceiling and r.id>w.ceiling then tail=tail-1 end
                     end
                 end
-                if #live~=root.contents then return end
+                if tail>0 then return nil,'old_tail' end
+                if #live~=root.contents then return nil,'link_count' end
                 groups[id]=live
                 count=count+1
+            end
+            local moves,moved=0,{}
+            for id,row in pairs(seen) do
+                local prior=c.overlay[id] or fact(w,id)
+                local prev=parent_of(prior)
+                if prior and prev~=row.container_id then
+                    if prev and not groups[prev] or row.container_id and not groups[row.container_id] then
+                        return nil,'unconfirmed_move'
+                    end
+                    local old=c.groups and c.groups[id] or w.children[id]
+                    if row.contents~=0 or old and #old>0 or w.contents[id] then return nil,'nested' end
+                    moves=moves+1
+                    moved[id]=true
+                end
             end
             c.groups=c.groups or {}
             for id,live in pairs(groups) do c.groups[id]=live end
             c.pending=nil
-            return count
+            return count,moves,moved,drift
         end
         local function apply_rows(rows,from_signal,changes)
             if not g.local_reads or g.scan or not g.cache then return end
@@ -622,9 +804,9 @@ function new(env,session)
             -- complete bounded tail and its departures in this step. Do not
             -- append these extra samples to the original public hint.
             if from_signal then
+                rows={table.unpack(rows)}
                 for _,r in ipairs(rows) do
                     if not fact(w,r.id) and not c.overlay[r.id] then
-                        rows={table.unpack(rows)}
                         local checked,valid,reason=pcall(reconcile_shape,w,c,changes,rows)
                         if not checked or not valid then
                             if reason=='departure_unverified' then reason='size_conflict' end
@@ -634,8 +816,16 @@ function new(env,session)
                     end
                 end
             end
-            local checked,repairs=pcall(verify_groups,w,c,rows)
-            if not checked or not repairs then return invalidate_preview('group_unverified') end
+            local checked,repairs,moves,moved,drift=pcall(verify_groups,w,c,rows)
+            if not checked or not repairs then
+                local why=checked and moves or 'read_failed'
+                stats.group_failures[why]=(stats.group_failures[why] or 0)+1
+                if why=='incomplete' or why=='leaf' or
+                        why=='link_count' or why=='unconfirmed_move' or why=='budget' then
+                    retry_rows(w,c,rows)
+                end
+                return invalidate_preview('group_unverified')
+            end
             for _,row in ipairs(rows) do
                 local id=row.id
                 if c.gone[id] then return invalidate_preview() end
@@ -665,7 +855,9 @@ function new(env,session)
                         c.added=c.added+1
                     end
                     if not b.complete or not b.quantity or a and
-                        (not a.complete or not a.quantity or a.container_id~=b.container_id) then
+                        (not a.complete or not a.quantity or a.container_id~=b.container_id and
+                            not (moved and moved[id])) then
+                        if not a or a.complete and a.quantity then retry_rows(w,c,rows) end
                         return invalidate_preview('row_unverified')
                     end
                     if children then
@@ -682,12 +874,15 @@ function new(env,session)
                 end
             end
             stats.group_repairs=stats.group_repairs+repairs
+            stats.group_moves=stats.group_moves+moves
+            stats.group_drift_repairs=stats.group_drift_repairs+drift
             if from_signal and changes[1] and changes[1].kind=='removed' then
                 stats.signal_replacements=stats.signal_replacements+1
             end
             if c.recovering then
                 stats.rebased=stats.rebased+1
-                if g.retry==false then stats.shape_recovered=stats.shape_recovered+1 end
+                if g.retry_ids then stats.local_recovered=stats.local_recovered+1
+                elseif g.retry==false then stats.shape_recovered=stats.shape_recovered+1 end
                 clear_points()
                 c.recovering=false
             end
@@ -729,7 +924,9 @@ function new(env,session)
             end
             if g.retry and not g.force and w.claims==claims and env.clock.tick()-w.tick<=defaults.max_age then
                 g.cache,g.retry,g.urgent=overlay(w.summary,true),false,false
-                stats.shape_retries=stats.shape_retries+1
+                g.cache.pending=g.retry_roots
+                if g.retry_ids then stats.local_retries=stats.local_retries+1
+                else stats.shape_retries=stats.shape_retries+1 end
             end
             if not g.cache then return points_only() end
             local changes,rows={},{}

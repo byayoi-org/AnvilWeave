@@ -43,13 +43,16 @@ function enabled(m,kind)
     if not ok or not active then release(m);return false end
     return true
 end
-local function inspect(m,id,a)
+local function inspect(m,id,a,max_lines)
     if not supported() then return nil,'unsupported_host' end
     local key=journal.identify(m,id)
     local sig=a and journal.signature(a)
-    local r,err,p=journal.lookup(key,sig)
+    local r,err,p,checking=journal.lookup(key,sig,max_lines)
     if r then
         r.request_id=id
+        -- The two durable records describe the past. A later production step
+        -- can invalidate the exact post-write snapshot, never the spent ID.
+        r.transaction=r.state=='applied' and 'committed' or r.reason
         if p then
             assert(accepts(p.action) and p.action.request_id==id)
             r.kind=p.action.kind
@@ -58,13 +61,22 @@ local function inspect(m,id,a)
                 r.state,r.reason='needs_review','current_state_unconfirmed'
             end
         end
+        if not a then
+            if p and r.transaction=='committed' then
+                local ok,progress=pcall(native.progress,p.action,p.proof)
+                r.progress=ok and progress or {state='unknown',reason='partial_read'}
+            else
+                r.progress={state='unknown',reason=r.reason}
+            end
+        end
     end
-    return r,err,key,sig
+    return r,err,key,sig,checking
 end
-function status(m,id)
+function status(m,id,max_lines)
     if not valid(id) then return nil,'invalid_request' end
-    local ok,r,err=pcall(inspect,m,id)
+    local ok,r,err,_,_,checking=pcall(inspect,m,id,nil,max_lines)
     if not ok then return nil,'journal_unavailable' end
+    if err=='journal_checking' then return nil,err,checking end
     if not r then return nil,err or 'unknown_request' end
     return r
 end

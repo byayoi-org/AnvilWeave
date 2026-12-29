@@ -3811,6 +3811,8 @@ function Client:clear() end
 ---@field order_plan_review? boolean
 ---@field order_create boolean
 ---@field order_condition boolean
+---@field order_receipt_paging? boolean Read-only bounded journal validation.
+---@field order_progress? boolean Historical transaction and current production evidence.
 ---@field order_create_enabled? boolean
 ---@field order_condition_enabled? boolean
 ---@field locate boolean
@@ -4419,7 +4421,26 @@ function Client:cancelInventoryChanges(cursor) end
 ---@return string? reason
 function Client:planWorkOrder(request) end
 
+---@class AW.JournalCheck
+---@field checked_lines integer
+---@field total_lines integer
+
+---@class AW.OrderProgress
+---@field state 'queued'|'validated'|'active'|'partial'|'remaining_zero'|'absent'|'changed'|'unknown'
+---@field tick? integer
+---@field reason? string
+---@field basis? 'template'|'definition'
+---@field target? integer
+---@field remaining? integer
+---@field active? boolean
+---@field validated? boolean
+---@field threshold? integer
+---@field jobs_complete? boolean
+---@field linked_jobs? integer
+
 ---@class AW.WorkOrderReceipt
+---@field transaction? 'committed'|'incomplete'|'missing_receipt'|'missing_journal'
+---@field progress? AW.OrderProgress
 ---@field request_id string
 ---@field order_id integer
 ---@field kind? 'order_create'|'order_condition'
@@ -4429,9 +4450,11 @@ function Client:planWorkOrder(request) end
 
 ---Read both records and recheck the live order. Never grants, writes or retries.
 ---@param request_id string
+---@param options? {max_lines:integer} Omit for synchronous lookup. Use 1..128 lines per poll.
 ---@return AW.WorkOrderReceipt? receipt
 ---@return string? reason
-function Client:workOrderReceipt(request_id) end
+---@return AW.JournalCheck? progress Only for journal_checking. Poll on a later frame.
+function Client:workOrderReceipt(request_id, options) end
 
 ---@class AW.InventoryWatchOptions
 ---@field interval? integer Simulation ticks per observation interval, 30..12000.

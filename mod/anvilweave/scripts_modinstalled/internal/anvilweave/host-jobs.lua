@@ -60,3 +60,23 @@ function find(id)
         if job.id==id then return job end
     end
 end
+
+-- Only report an exact linked-job count. The sentinel list may include
+-- empty links. Missing or duplicate evidence is different from zero.
+function order_job_count(id)
+    local link,n,count,seen=df.global.world.jobs.list.next,0,0,{}
+    while link do
+        n=n+1
+        if n>8192 then return nil end
+        local j=link.item
+        if j then
+            local job_id,order_id=j.id,j.order_id
+            if math.type(order_id)~='integer' or math.type(job_id)~='integer'
+                or job_id<0 or job_id>2147483647 or seen[job_id] then return nil end
+            seen[job_id]=true
+            if order_id==id then count=count+1 end
+        end
+        link=link.next
+    end
+    return count
+end

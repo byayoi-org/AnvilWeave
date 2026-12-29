@@ -98,15 +98,17 @@ function new(env)
     end
     local function measure(name,fn,...)
         local before=os.clock()
-        local ok,r,err=pcall(fn,...)
+        local ok,r,err,progress=pcall(fn,...)
         local elapsed=(os.clock()-before)*1000
         local row=meter.calls[name] or {count=0,ms=0,max_ms=0,errors=0}
         row.count=row.count+1
         row.ms=row.ms+elapsed
         row.max_ms=math.max(row.max_ms,elapsed)
-        if not ok or r==nil then row.errors=row.errors+1 end
+        local checking=ok and name=='workOrderReceipt' and err=='journal_checking'
+        if not ok or (r==nil and not checking) then row.errors=row.errors+1 end
         meter.calls[name]=row
         if not ok then return nil,'unsupported_host' end
+        if checking then return nil,err,progress end
         return r,err
     end
     local api={}

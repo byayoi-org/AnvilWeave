@@ -682,6 +682,230 @@ local function drift_recovery()
         assert(a:unwatchInventory('group') and not next(timers) and not slots.anvilweave)
         if mode=='parent_claim' then assert(b:release('item.19')) end
     end
+    -- Direct moves of existing stacks used to invalidate the entire preview.
+    -- Keep the original window fixed through a move, a return and a deposit.
+    local function outside(child,box)
+        for i,ref in ipairs(box.general_refs) do
+            if ref.item_id==child.id then table.remove(box.general_refs,i);break end
+        end
+        child.general_refs,child.box={},nil
+        child.flags.on_ground,child.flags.in_inventory=true,false
+    end
+    -- A previously empty claimed container can leave after a successful local move.
+    for _,mode in ipairs{'visible','hidden','broken','other','drop_both'} do
+        reset(28)
+        local box,item,peer=raw[15],raw[21],raw[23]
+        local base,events=nil,{}
+        assert(b:claim('item.15'))
+        assert(a:watchInventory('emptyToFull',opts,function(e)
+            if e.kind=='baseline' then base=e
+            elseif e.kind=='patch' then events[#events+1]=e end
+        end))
+        until_ready(function() return base end,'baseline')
+        inside(item,box)
+        slots.anvilweave(21)
+        until_ready(function() return events[1] end,'entry')
+        assert(events[1].estimate and events[1].estimate.available==52)
+        if mode~='broken' then outside(item,box) end
+        if mode=='hidden' then item.flags.hidden=true end
+        if mode=='other' then inside(item,peer) end
+        if mode=='drop_both' then remove(21) end
+        remove(15)
+        advance(30)
+        until_ready(function() return events[2] end,'departure')
+        local e=events[2]
+        assert(e.discard and e.reason=='departure_related' and not e.estimate and #e.changes==0)
+        assert(a:unwatchInventory('emptyToFull'))
+        assert(b:release('item.15'))
+    end
+    for _,mode in ipairs{'transfer','deposit','take','hidden','broken','unknown_old','unseen','nested'} do
+        reset(24)
+        local box,other,item=raw[1],raw[13],raw[16]
+        if mode~='deposit' and mode~='unseen' then inside(item,other) end
+        if mode=='nested' then inside(box,raw[2]) end
+        if mode=='unknown_old' then inside(raw[15],other);raw[15].flags.hidden=true end
+        if mode=='unseen' then item.flags.hidden=true end
+        assert(b:claim('item.1'))
+        local base,events,hints=nil,{},{}
+        assert(a:watchInventory('links',opts,function(e)
+            if e.kind=='baseline' then base=e
+            elseif e.kind=='patch' then events[#events+1]=e
+            elseif e.kind=='hint' then hints[#hints+1]=e end
+        end))
+        until_ready(function() return base end,'move baseline')
+        local initial=metrics()
+        if item.box then outside(item,other) end
+        if mode~='take' then inside(item,box) end
+        if mode=='hidden' then box.flags.hidden=true end
+        if mode=='broken' then box.general_refs={} end
+        if mode=='unseen' then item.flags.hidden=false end
+        if mode=='deposit' or mode=='unseen' then advance(30)
+        else slots.anvilweave(16) end
+        until_ready(function() return events[1] end,'move '..mode)
+        local e=events[1]
+        if mode=='transfer' or mode=='deposit' or mode=='take' then
+            assert(not e.discard and e.provisional and not e.complete and e.generation==base.generation,mode)
+            assert(e.estimate.available==(mode=='take' and 46 or 44) and #e.changes==1)
+            local row=e.changes[1]
+            assert(row.id==16 and row.kind=='changed' and row.after.reserved==(mode~='take'))
+            assert(metrics().group_moves==initial.group_moves+1 and metrics().group_reads-initial.group_reads<=4)
+            if mode=='deposit' then
+                assert(metrics().group_rescans==initial.group_rescans+1)
+            else
+                assert(#hints==1 and #hints[1].rows==1 and hints[1].rows[1].id==16)
+            end
+            if mode=='transfer' then
+                outside(item,box);inside(item,other)
+                slots.anvilweave(16)
+                until_ready(function() return events[2] end,'return')
+                assert(events[2].estimate.available==46 and events[2].changes[1].after.container_id==13)
+                outside(item,other);inside(item,box)
+                slots.anvilweave(16)
+                until_ready(function() return events[3] end,'repeat deposit')
+                assert(events[3].estimate.available==44 and events[3].changes[1].after.container_id==1)
+                assert(metrics().group_moves==initial.group_moves+3)
+            end
+        else
+            assert(e.discard and not e.estimate and not next(e.changes),mode)
+            assert(metrics().group_moves==initial.group_moves)
+        end
+        assert(a:unwatchInventory('links') and not next(timers) and not slots.anvilweave)
+        assert(b:release('item.1'))
+    end
+    -- A scan can encounter the child before its new root or vice versa.
+    -- Only a bounded fresh read of the entire current family can bridge
+    -- the two samples. A concealed in-window sibling is never inferred.
+    for _,mode in ipairs{'tail','take_in','early_root','old_hidden','now_hidden','old_unknown'} do
+        reset(32)
+        local box,item=raw[19],raw[5]
+        if mode=='early_root' then box,item=item,box
+        elseif mode~='take_in' then inside(item,box) end
+        if mode=='old_hidden' then item.flags.hidden=true end
+        if mode=='old_unknown' then box.qty=0 end
+        local initial,base,patch=metrics()
+        assert(a:watchInventory('slice_gap',opts,function(e)
+            if e.kind=='baseline' then base=e
+            elseif e.kind=='patch' then patch=e end
+        end))
+        until_ready(function() return metrics().scanned>=initial.scanned+8 end,'gap before later slot')
+        assert(not base)
+        if mode=='take_in' or mode=='early_root' then inside(item,box)
+        else inside(add(33),box) end
+        advance(1)
+        until_ready(function() return base end,'gap baseline')
+        if mode=='now_hidden' then item.flags.hidden=true end
+        if mode=='old_unknown' then box.qty=2 end
+        if mode=='take_in' then slots.anvilweave(item.id)
+        elseif mode=='early_root' then inside(add(33),box);slots.anvilweave(33)
+        else advance(30) end
+        until_ready(function() return patch end,'gap '..mode)
+        if mode=='tail' or mode=='take_in' or mode=='early_root' then
+            local expected=mode=='take_in' and 64 or 66
+            assert(patch.estimate and patch.estimate.available==expected and patch.provisional,mode..' '..tostring(patch.reason))
+            assert(metrics().group_drift_repairs==initial.group_drift_repairs+1)
+            assert(metrics().group_reads-initial.group_reads+metrics().group_cross_checks-initial.group_cross_checks<=4)
+        else
+            assert(patch.discard and not patch.estimate and not next(patch.changes),mode)
+            assert(metrics().group_drift_repairs==initial.group_drift_repairs)
+        end
+        assert(a:unwatchInventory('slice_gap') and not next(timers) and not slots.anvilweave)
+    end
+    for _,mode in ipairs{'large','oversize','low_budget','peer','hidden_peer'} do
+        reset(60)
+        local root,peer=raw[19],raw[18]
+        local cross=mode=='peer' or mode=='hidden_peer'
+        local n=cross and 2 or mode=='oversize' and 16 or 15
+        for k=1,n do inside(raw[20+k],root) end
+        local opt={interval=30,audit_every=4,budget=mode=='low_budget' and 32 or 64}
+        local initial,base,patch=metrics()
+        assert(a:watchInventory('cross',opt,function(e)
+            if e.kind=='baseline' then base=e
+            elseif e.kind=='patch' then patch=e end
+        end))
+        until_ready(function() return base end,'peer baseline')
+        if cross then outside(raw[22],root);inside(raw[22],peer) end
+        if mode=='hidden_peer' then peer.flags.hidden=true end
+        inside(add(61),root)
+        slots.anvilweave(61)
+        until_ready(function() return patch end,'peer '..mode)
+        local s=metrics()
+        if mode=='peer' or mode=='large' then
+            assert(patch.estimate and patch.estimate.available==122,mode..' '..tostring(patch.reason))
+            if cross then
+                assert(s.group_moves==initial.group_moves+1 and s.group_repairs==initial.group_repairs+2)
+                assert(s.group_cross_checks==initial.group_cross_checks+1)
+            else assert(s.group_reads==initial.group_reads+16) end
+        else assert(patch.discard and not patch.estimate and not next(patch.changes),mode) end
+        assert(s.group_reads-initial.group_reads+s.group_cross_checks-initial.group_cross_checks<=opt.budget//4)
+        assert(a:unwatchInventory('cross') and not next(timers) and not slots.anvilweave)
+    end
+    do
+        reset(24)
+        local bad=raw[11]
+        bad.general_refs={}
+        for i=1,129 do bad.general_refs[i]={} end
+        local initial,base,patch=metrics()
+        assert(a:watchInventory('unknown_count',opts,function(e)
+            if e.kind=='baseline' then base=e
+            elseif e.kind=='patch' then patch=e end
+        end))
+        until_ready(function() return base end,'unknown count')
+        assert(not base.complete and base.summary.unknown==2)
+        slots.anvilweave(11)
+        until_ready(function() return metrics().targeted>initial.targeted end,'unchanged unknown')
+        assert(not patch)
+        raw[5].qty=3
+        slots.anvilweave(5)
+        until_ready(function() return patch end,'unrelated change')
+        assert(patch.estimate and patch.estimate.available==47 and patch.estimate.unknown==2)
+        assert(a:unwatchInventory('unknown_count') and not next(timers) and not slots.anvilweave)
+    end
+    -- Retry once on the next regular probe, including changed records that
+    -- are not in the rotating slice. Never revive stale or concealed data.
+    for _,mode in ipairs{'restored','hidden','persistent','claimed','links','gone'} do
+        reset(24)
+        local base,events=nil,{}
+        if mode=='links' then inside(raw[20],raw[14]) end
+        assert(a:watchInventory('evidence',opts,function(e)
+            if e.kind=='baseline' then base=e
+            elseif e.kind=='patch' then events[#events+1]=e end
+        end))
+        until_ready(function() return base end,'evidence baseline')
+        local initial=metrics()
+        raw[18].qty=4
+        slots.anvilweave(18)
+        until_ready(function() return events[1] end,'quantity edit')
+        assert(events[1].estimate.available==50)
+        raw[20].qty=0
+        if mode=='links' then inside(add(25),raw[14]);slots.anvilweave(25)
+        else slots.anvilweave(20) end
+        until_ready(function() return events[2] end,'transient failure')
+        assert(events[2].discard and not events[2].estimate and not next(events[2].changes),mode)
+        if mode=='links' then
+            assert(events[2].reason=='group_unverified' and metrics().group_failures.incomplete)
+        else assert(events[2].reason=='row_unverified') end
+        raw[18].qty=5
+        if mode=='hidden' then raw[18].flags.hidden=true end
+        if mode=='claimed' then assert(b:claim('item.23')) end
+        if mode=='gone' then remove(20)
+        elseif mode~='persistent' then raw[20].qty=3 end
+        for i=1,2 do
+            advance(30)
+            until_ready(function() return metrics().avoided==initial.avoided+i end,'evidence retries')
+        end
+        local s=metrics()
+        assert(s.local_retries==initial.local_retries+(mode=='claimed' and 0 or 1))
+        local expected=({restored=52,links=54,gone=49})[mode]
+        if expected then
+            assert(#events==3 and events[3].estimate.available==expected,mode)
+            assert(s.local_recovered==initial.local_recovered+1)
+        else
+            assert(#events==2 and s.local_recovered==initial.local_recovered,mode)
+        end
+        assert(s.proof_failures==s.invalidations+s.suppressed_discards)
+        assert(a:unwatchInventory('evidence') and not next(timers) and not slots.anvilweave)
+        if mode=='claimed' then assert(b:release('item.23')) end
+    end
     -- When an unverified tail disappears without a known row changing,
     -- explicitly restore the same generation, even with an empty patch.
     reset(24)
@@ -775,6 +999,35 @@ local function drift_recovery()
         end
         assert(a:unwatchInventory('moving') and not next(timers) and not slots.anvilweave)
         if mode=='claim' then assert(b:release('item.6')) end
+    end
+    -- A gap between visible ranks can cover the midpoint of a search.
+    -- It cannot, by itself, prove the departure of any hidden object.
+    for _,mode in ipairs{'visible_rank','hidden_rank','burst','overflow','concealed_tail'} do
+        reset(80)
+        local ranks=mode=='visible_rank' or mode=='hidden_rank'
+        if ranks then for i=30,42 do raw[i].flags.hidden=true end end
+        local base,event
+        assert(a:watchInventory('burst',{interval=30,budget=64,audit_every=4},function(e)
+            if e.kind=='baseline' then base=e elseif e.kind=='patch' then event=e end
+        end))
+        until_ready(function() return base end,'burst baseline')
+        if ranks then
+            remove(mode=='visible_rank' and 50 or 39)
+        else
+            for i=81,(mode=='overflow' and 97 or 96) do add(i) end
+            if mode=='concealed_tail' then raw[92].flags.hidden=true end
+        end
+        advance(30)
+        until_ready(function() return event end,'burst probe')
+        if mode=='visible_rank' then
+            assert(not event.discard and #event.changes==1 and event.changes[1].id==50)
+            assert(event.estimate.available==base.summary.available-2)
+        elseif mode=='burst' then
+            assert(not event.discard and #event.changes==16 and event.estimate.available==192)
+        else
+            assert(event.discard and not next(event.changes) and not event.estimate,mode)
+        end
+        assert(a:unwatchInventory('burst') and not next(timers) and not slots.anvilweave)
     end
     -- A creation hint arrives while an old object outside the vector still
     -- exists. Wait for both absence checks to agree. A hidden addition
@@ -939,3 +1192,5 @@ print('PASS incremental inventory: paused claims, isolated estimates, rolling pr
 print('PASS incremental inventory: 12 moving windows, verified additions, removals, one retry, reserved, hidden, overflow and fallback points')
 print('PASS incremental inventory: off-slice point recheck on recovery and retry, later edits, proven loss, concealment and limits')
 print('PASS incremental inventory: atomic signal replacement, bounded groups, hidden and broken siblings, claims, deduplicated discard and empty recovery')
+print('PASS inventory moves: paired roots, deposit and withdrawal, off-slice changes, hidden and broken links, bounded single retry')
+print('PASS inventory drift: cross-slice links and peers, bounded 16-way groups, concealed siblings and stable unknown counts')

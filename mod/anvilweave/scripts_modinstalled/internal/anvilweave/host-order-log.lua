@@ -32,14 +32,22 @@ end
 
 function available() return base()~=nil end
 
--- Check a second independently appended list of tips. Dropping a complete
--- suffix from just one file must not expose an already consumed request.
-function read(limit)
+-- Read both bounded files together. The ledger checks the independent tips
+-- in the same pass as the chain and rereads this pair before publishing a
+-- multi-call result. These raw bytes are never evidence on their own.
+function snapshot(limit)
     local name=base()
     if not name then return nil end
     local data=bytes(name..'.log',limit)
     local witness=bytes(name..'.tips',limit//256*65)
-    if not data or not witness then return nil end
+    if not data or not witness or #witness%65~=0 then return nil end
+    return data,witness
+end
+
+-- Keep the original checked adapter for callers that only need the log.
+function read(limit)
+    local data,witness=snapshot(limit)
+    if not data then return nil end
     local p,index=1,1
     while p<=#data do
         local last=data:find('\n',p,true)

@@ -112,9 +112,46 @@ end
 | applied 且 observation 为 after | 已核对目标状态。执行成功仍需正常保存游戏。 |
 | needs_review | 停止自动化，并向玩家显示订单号与原因。missing_receipt 可能是读回旧存档，missing_journal 表示缺少安装侧记录，incomplete 表示提交中断，current_state_unconfirmed 表示当前状态已变或无法确认。 |
 | observation 为 before、after、unknown | 仅描述当前状态与原请求的关系。相似状态不足以认领未完成的写入。后续生产、其他队列变化或未暂停都可能使观察变成 unknown。 |
+| 返回 nil 和 journal_checking | 分批校验尚未完成。下一帧再用原请求号查询，不要执行或重新申请。 |
 | 返回 nil | unknown_request 表示两处均无该号证据。journal_unavailable 表示读取、完整性或写入校验失败。journal_full 时停止新增事务。禁止自动改号重发。 |
 
 安装根目录使用 `anvilweave-orders-v1.log` 和 `anvilweave-orders-v1.tips`，前者上限 4 MiB。仅执行时追加。摘要链与独立的末端记录相互核对，存档侧保存请求和脱离宿主对象的证据。安装侧待处理记录、存档待处理记录、原版执行与回读、存档完成回执、安装侧完成记录按此顺序执行。只有两处完成记录和当前证据均匹配才报告查证成功。中断后保留待核对状态，手工对照原版订单和备份。请将两份记录与存档一起备份。按单机单写者设计，文件刷新和回读无法保证断电落盘。两边证据一起丢失或被同步回滚、并发写入、恶意改写均超出保障范围。
+
+### 读档后分批查询
+
+历史记录较多时可以用 `m:workOrderReceipt(id, {max_lines=16})`。每次最多校验 1 至 128 行，预算按日志行计算。省略选项沿用同步查询。首次取文件和最后复核文件仍有读取成本，行数并不保证耗时上限。
+
+```lua
+-- 在界面刷新回调中调用一次，切档后重新取得客户端。
+-- 旧版可能忽略第二个参数并执行同步查证。需要控制单帧开销时先检测能力。
+if not m:actionCapabilities().order_receipt_paging then return nil, 'unsupported_host' end
+local receipt, err, scan = m:workOrderReceipt(request_id, {max_lines=16})
+if err == 'journal_checking' then
+    return 'checking', scan.checked_lines, scan.total_lines
+end
+if not receipt then return nil, err end
+return receipt.state, receipt.transaction, receipt.progress
+```
+
+`checked_lines` 和 `total_lines` 表示本机共享日志的校验进度，与当前模组的订单数量无关。等待期间不能推断请求是否存在。分批查询由调用方推进，每帧最多调用一次即可。若同时发起同步查询或写入预检，仍需同步完成待校验部分。校验失败时保留现场，检查日志和备份。
+
+### 追踪生产中的工单
+
+同一个请求号可按需反复只读查询。每次查询返回当前样本，AW 不在后台轮询。旧版不一定提供下列新增字段。展示进度前先检查 `receipt.progress`，已经有安全判断的调用方继续使用原来的 `state`、`reason` 和 `observation`。
+
+- `transaction` 表示历史提交证据。只有安装和存档记录均已提交且一致才是 `committed`。若为 `missing_receipt`、`missing_journal` 或 `incomplete`，保留 `progress.state='unknown'`，现场相似的订单无法弥补缺失的证据。
+- `progress` 描述当前可见情况。即使精确的事后快照已因游戏推进而失效，仍可显示匹配工单当前的数量和关联任务。例如 `transaction='committed'`、`state='needs_review'`、`progress.state='partial'` 可以同时出现。停止自动化，向玩家展示当前剩余量，不要据此重派。
+- `progress.basis='template'` 表示一次性床铺订单的编号、任务类型、数量、周期、工坊限制及条件结构与模板一致。`definition` 表示还原编辑前的阈值和调度字段后与保存的完整定义摘要相符，并且当前阈值等于请求的新值。两者都要求列表中编号唯一，不能排除外部工具重建了外观相同的工单。
+
+| progress.state | 观察到的情况 |
+| --- | --- |
+| queued、validated、active | 分别为等待确认、已确认或已激活。激活不代表已经分配工人。 |
+| partial、remaining_zero | 本批剩余量已小于目标或为零。周期性订单可能在下一批重置。 |
+| absent | 当前队列内没有该编号。无法据此区分完成、删除和取消。 |
+| changed | 数量、定义或阈值发生变化，查看 progress.reason 并重新核对。 |
+| unknown | 缺少凭据、编号不唯一、读取不完整或超出扫描上限等。无法核对时不提供猜测数量。 |
+
+匹配后，`target`、`remaining`、`active` 和 `validated` 直接反映当前批次，条件编辑还返回 `threshold`。`tick` 表示采样游戏刻。队列最多核对 4,096 张工单。关联任务按 `job.order_id` 计数，最多检查 8,192 个链表节点。仅 `jobs_complete=true` 时使用 `linked_jobs`，任务号重复或链表异常时不填零。追踪结果不证明最终产出或入库。
 
 ## 加急、上限与数量调整的支持范围
 

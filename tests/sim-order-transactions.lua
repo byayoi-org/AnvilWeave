@@ -68,6 +68,17 @@ local function open(f)
         end
         return 'unknown'
     end
+    function native.progress(a,proof)
+        f.samples=(f.samples or 0)+1
+        if f.fault=='progress' then error('live progress unavailable') end
+        if a.kind=='order_create' then
+            local left=f.orders[proof.order_id]
+            if not left then return {state='absent',reason='missing_target'} end
+            return {state='queued',remaining=left}
+        end
+        if f.value~=a.value then return {state='changed',reason='threshold_changed'} end
+        return {state='validated',threshold=f.value}
+    end
     local h=boot('mod/anvilweave',{['work-order']=native,['order-log']=log})
     local aw=h.aw
     local df,hack=aw.df,aw.dfhack
@@ -109,10 +120,17 @@ local function counters(f)
 end
 local function receipt(f,m,id,state,observation,reason)
     local before=counters(f)
+    local samples=f.samples or 0
     local r=assert(m:workOrderReceipt(id))
     assert(r.state==state and r.observation==observation and r.reason==reason,
         tostring(r.state)..' '..tostring(r.observation)..' '..tostring(r.reason))
     assert(counters(f)==before,'receipt caused a write')
+    if reason==nil or reason=='current_state_unconfirmed' then
+        assert(r.transaction=='committed' and f.samples==samples+1 and r.progress.state)
+    else
+        assert(r.transaction==reason and r.progress.state=='unknown' and r.progress.reason==reason)
+        assert((f.samples or 0)==samples,'native production inferred from an incomplete transaction')
+    end
     return r
 end
 
@@ -123,7 +141,9 @@ do
     local peer=h.aw.mod('peer',1)
     local caps=m:actionCapabilities()
     assert(caps.order_create and caps.order_condition and not caps.world_writes)
+    assert(caps.order_receipt_paging and caps.order_progress)
     f.offline=true
+    assert(not m:actionCapabilities().order_receipt_paging and not m:actionCapabilities().order_progress)
     assert(not m:actionCapabilities().order_create and not pcall(h.grant,add))
     f.offline=false
     fail('invalid_request',m:workOrderReceipt('../bad'))
@@ -180,8 +200,10 @@ do
         assert(m:executeAction(a).replayed)
         assert(m:snapshotStatus(fresh.revision))
         fail('request_conflict',m:executeAction(a==add and create('bed',2) or edit('threshold',7)))
-        receipt(f,m,a.request_id,'applied','after').state='tampered'
-        receipt(f,m,a.request_id,'applied','after')
+        local sample=receipt(f,m,a.request_id,'applied','after')
+        sample.state,sample.progress.state='tampered','tampered'
+        local row=receipt(f,m,a.request_id,'applied','after')
+        assert(row.progress.state==(a==add and 'queued' or 'validated'))
         fail('unknown_request',peer:workOrderReceipt(a.request_id))
         assert(counters(f)==before)
     end
@@ -197,9 +219,19 @@ do
     end
     assert(not pcall(h.grant,create('bed',2)))
     f.value=4
-    receipt(f,m,'threshold','needs_review','unknown','current_state_unconfirmed')
+    local drift=receipt(f,m,'threshold','needs_review','unknown','current_state_unconfirmed')
+    assert(drift.progress.state=='changed' and drift.progress.reason=='threshold_changed')
     f.value=5
     receipt(f,m,'threshold','needs_review','before','current_state_unconfirmed')
+    f.fault='progress'
+    local bad=receipt(f,m,'bed','applied','after')
+    assert(bad.progress.state=='unknown' and bad.progress.reason=='partial_read')
+    f.fault=nil
+    f.orders[11]=nil
+    local absent=receipt(f,m,'bed','needs_review','unknown','current_state_unconfirmed')
+    assert(absent.progress.state=='absent' and absent.progress.remaining==nil)
+    assert(not pcall(h.grant,add))
+    fail('permission_denied',m:executeAction(add))
     f.fault='observe'
     fail('journal_unavailable',m:workOrderReceipt('bed'))
     f.fault=nil
@@ -212,6 +244,79 @@ do
         h.leave()
     end
     assert(counters(f)==before)
+end
+
+-- A cold read advances only when requested. Checked prefixes are shared,
+-- but no partial receipt, native sample or grant may escape during a scan.
+local function cold()
+    local f=fixture()
+    local h,m=open(f)
+    for _,a in ipairs{add,change} do
+        h.grant(a)
+        assert(m:executeAction(a).state=='applied')
+    end
+    h.leave()
+    h,m=open(f)
+    return f,h,m,counters(f)
+end
+local function waiting(m,id,lines,expected)
+    local value,why,scan=m:workOrderReceipt(id,{max_lines=lines})
+    assert(value==nil and why=='journal_checking' and type(scan)=='table')
+    assert(scan.checked_lines==expected and scan.total_lines==4)
+    for k in pairs(scan) do assert(k=='checked_lines' or k=='total_lines') end
+    scan.checked_lines,scan.total_lines=-1,0
+end
+do
+    local f,h,m,before=cold()
+    local peer=h.aw.mod('second',1)
+    waiting(m,'bed',1,1)
+    waiting(peer,'bed',1,2)
+    waiting(m,'threshold',1,3)
+    assert((f.samples or 0)==0)
+    fail('permission_denied',m:executeAction(add))
+    local r=assert(m:workOrderReceipt('bed',{max_lines=1}))
+    assert(r.transaction=='committed' and r.progress.remaining==1 and f.samples==1)
+    local calls=m:scanMetrics().calls.workOrderReceipt
+    assert(calls.count==4 and calls.errors==0)
+    fail('unknown_request',peer:workOrderReceipt('bed',{max_lines=128}))
+    assert(m:scanMetrics().calls.workOrderReceipt.errors==1)
+    local s=assert(m:workOrderReceipt('threshold',{max_lines=128}))
+    assert(s.progress.threshold==6 and counters(f)==before)
+    for _,opt in ipairs{false,1,{}, {max_lines=0},{max_lines=129},{max_lines=1.5},
+            {max_lines='1'},{max_lines=1,mode='skip'},setmetatable({max_lines=1},{})} do
+        fail('invalid_request',m:workOrderReceipt('bed',opt))
+    end
+    assert(counters(f)==before)
+    h.leave()
+end
+do
+    local f,h,m,before=cold()
+    waiting(m,'bed',2,2)
+    -- Even when the desired key is in the checked prefix, confirmation has
+    -- to verify the rest of the ledger first. The old ID stays spent.
+    assert(not pcall(h.grant,add))
+    receipt(f,m,'bed','applied','after')
+    assert(counters(f)==before)
+    h.leave()
+end
+for _,fault in ipairs{'replace','short','read'} do
+    local f,h,m=cold()
+    waiting(m,'bed',3,3)
+    local bytes=f.bytes
+    if fault=='replace' then
+        f.bytes=(bytes:sub(1,1)=='0' and '1' or '0')..bytes:sub(2)
+    elseif fault=='short' then
+        f.bytes=bytes:sub(1,-4)
+    else f.fault='read' end
+    local before=counters(f)
+    fail('journal_unavailable',m:workOrderReceipt('bed',{max_lines=1}))
+    assert(not pcall(h.grant,add) and not pcall(h.grant,create('fresh')))
+    assert((f.samples or 0)==0 and counters(f)==before)
+    f.bytes,f.fault=bytes,nil
+    waiting(m,'bed',1,1)
+    receipt(f,m,'bed','applied','after')
+    assert(f.calls==2)
+    h.leave()
 end
 
 -- The installation and the save can each move backwards independently.
@@ -283,3 +388,4 @@ for _,fault in ipairs{'partial1','partial2'} do
     h.leave()
 end
 print('PASS offline work-order transactions: grants, replay, restart, rollback, faults and isolation')
+print('PASS receipt paging, shared progress, error counts, pending preflight and interrupted revalidation')

@@ -48,28 +48,74 @@ function identify(m,id)
 end
 function signature(a) return digest(a) end
 
--- Parse only new bytes, but compare the entire known prefix on every use.
--- A short write or a replaced journal fails closed for this process.
+-- One installation-wide, immutable input snapshot. Readers may share
+-- validation work across calls, but cannot see the staged rows. No scheduler,
+-- save references or permissions are retained here.
 local bytes,tip,records='','AWO1',{}
-local function sync()
-    local s=assert(log.read(limit))
-    assert(#s<=limit and s:sub(1,#bytes)==bytes)
-    if s==bytes then return end
-    local p,prev,changes=#bytes+1,tip,{}
+local witness,checked,pending=log.snapshot and '' or nil,0,nil
+local function snapshot()
+    if log.snapshot then
+        local data,tips=log.snapshot(limit)
+        assert(type(data)=='string' and #data<=limit and type(tips)=='string'
+            and #tips%65==0 and #tips<=limit//256*65)
+        return data,tips
+    end
+    -- Older adapters already validate the witness before returning the log.
+    local data=assert(log.read(limit))
+    assert(#data<=limit)
+    return data
+end
+local function start()
+    local s,tips=snapshot()
+    if s==bytes then assert(tips==witness);return end
+    assert(#s>#bytes and s:sub(1,#bytes)==bytes)
+    if tips then assert(tips:sub(1,#witness)==witness) end
+    local total=tips and #tips//65 or select(2,s:gsub('\n',''))
+    assert(total>checked and #s>=total*257 and #s<=total*301)
+    return {data=s,tips=tips,p=#bytes+1,prev=tip,changes={},rows=checked,total=total}
+end
+local function sync(max_lines)
+    if max_lines~=nil then
+        assert(math.type(max_lines)=='integer' and max_lines>=1 and max_lines<=128)
+    end
+    local resumed=pending
+    pending=nil -- any parse or read failure discards this attempt
+    local work=resumed or start()
+    if not work then return end
+    local s,tips,p,prev,changes=work.data,work.tips,work.p,work.prev,work.changes
+    local stop=max_lines and work.rows+max_lines
     while p<=#s do
         local last=assert(s:find('\n',p,true))
-        assert(last-p<=300)
+        assert(last-p>=256 and last-p<=300 and work.rows<work.total)
+        if tips then
+            local index=work.rows*65+1
+            assert(s:sub(last-64,last)==tips:sub(index,index+64))
+        end
         local line=s:sub(p,last-1)
         local body,key,sig,proof,id,phase,sum=line:match('^((%x+) (%x+) (%x+) (%d+) ([PA])) (%x+)$')
         assert(body and #key==64 and #sig==64 and #proof==64 and hash(prev..body)==sum)
         local old=changes[key] or records[key]
+        local prefix=body:sub(1,-2)
         assert((not old and phase=='P') or
-            (old and old.phase=='P' and phase=='A' and old.body==body:sub(1,-2)))
-        changes[key]={body=body:sub(1,-2),id=tonumber(id),sig=sig,digest=proof,phase=phase}
+            (old and old.phase=='P' and phase=='A' and old.body==prefix))
+        changes[key]={body=phase=='P' and prefix or nil,id=tonumber(id),sig=sig,digest=proof,phase=phase}
         prev,p=sum,last+1
+        work.rows=work.rows+1
+        if work.rows==stop and p<=#s then
+            assert(work.rows<work.total)
+            work.p,work.prev=p,prev
+            pending=work
+            return {checked_lines=work.rows,total_lines=work.total}
+        end
     end
-    for k,r in pairs(changes) do records[k]=r end
-    bytes,tip=s,prev
+    assert(work.rows==work.total)
+    if resumed then
+        local final,final_tips=snapshot()
+        assert(final==s and final_tips==tips)
+    end
+    if checked==0 then records=changes
+    else for k,r in pairs(changes) do records[k]=r end end
+    bytes,witness,tip,checked=s,tips,prev,work.rows
 end
 local function append(body)
     local line=body..' '..hash(tip..body)..'\n'
@@ -84,8 +130,9 @@ local function save(payload,state)
     local expected=digest(entry)
     assert(site.write(k,entry)~=false and digest(site.read(k))==expected)
 end
-function lookup(key,sig)
-    sync()
+function lookup(key,sig,max_lines)
+    local progress=sync(max_lines)
+    if progress then return nil,'journal_checking',nil,progress end
     local r=records[key]
     local entry=site.read(path..key)
     if not r and entry==nil then return end

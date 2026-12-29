@@ -112,8 +112,19 @@ function new()
         if tx then tx.release(m) end
         if directive then directive.release(m) end
     end
-    function service.workOrderReceipt(m,id)
-        return transactions().status(m,id)
+    function service.workOrderReceipt(m,id,options)
+        local max_lines
+        if options~=nil then
+            if not plain(options) then return nil,'invalid_request' end
+            for k in pairs(options) do
+                if k~='max_lines' then return nil,'invalid_request' end
+            end
+            max_lines=options.max_lines
+            if math.type(max_lines)~='integer' or max_lines<1 or max_lines>128 then
+                return nil,'invalid_request'
+            end
+        end
+        return transactions().status(m,id,max_lines)
     end
     function service.planWorkOrder(m,request)
         return directives().plan(request,m)
@@ -137,6 +148,7 @@ function new()
             order=d.supported('order'),order_enabled=order,
             order_amount=can_plan,order_amount_enabled=amount,
             order_planning=can_plan,order_plan_review=can_plan,order_create=durable,order_condition=durable,
+            order_receipt_paging=durable,order_progress=durable,
             order_create_enabled=create,order_condition_enabled=condition,
             burrow=available and burrow==true,burrow_enabled=active,
             pause=ok and supported==true,pause_enabled=not not (s and s.pause),
