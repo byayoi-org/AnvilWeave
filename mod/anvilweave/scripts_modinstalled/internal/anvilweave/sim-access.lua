@@ -334,15 +334,15 @@ local function inspect(row,obj,child,ctx,k,flags)
     if cached and cached.obj==obj and cached.n==ng then
         links=cached.ids[child] or 0
         if cached.ground and links==1 and f.container and f.on_ground==true and f.in_inventory==false then
-            -- Only a verified, visible root in this synchronous summary page.
-            -- Every sibling still proves its own reverse link and claims.
-            row.pos=true
+            -- Only a verified visible root in this synchronous internal
+            -- slice. Each sibling still checks flags, claims and both links.
+            row.pos=cached.ground
             return
         end
     elseif ng>0 or type(general)=='table' and getmetatable(general) then
         -- Only index pure CONTAINS_ITEM lists. Any veto, outer link, unknown
         -- reference or inconsistent length must be evaluated on every visit.
-        local ids=ctx.vector and ng>1 and (child or ctx.summary and f.container)
+        local ids=ctx.vector and ng>1 and (child or (ctx.summary or ctx.delta) and f.container)
             and (ctx.indexed_links or 0)+ng<=4096 and {}
         for _,ref in ipairs(general) do
             count=count+1
@@ -451,7 +451,13 @@ local function inspect(row,obj,child,ctx,k,flags)
     if row.summary and not ctx.who and not ctx.from then
         row.pos=true
         if cached and row.status=='available' and row.complete then cached.ground=true end
-    else row.pos={x=x,y=y,z=z} end
+    else
+        row.pos={x=x,y=y,z=z}
+        -- Delta rows are consumed internally and packed before callbacks.
+        -- Do not share mutable positions in public item pages.
+        if ctx.delta and cached and row.status=='available' and row.complete
+                and not ctx.who and not ctx.from then cached.ground=row.pos end
+    end
 end
 local vessels={BARREL=true,BIN=true,BUCKET=true,BOX=true,FLASK=true,QUIVER=true,GOBLET=true}
 local function purpose(row,obj,use)

@@ -69,14 +69,19 @@ local function append(w,k)
     w.count=w.count+1
     put(w.ids,w.count,k)
 end
-local function change(w,k)
+local function change(w,k,before)
     w.changed=w.changed+1
     put(w.diff,w.changed,k)
+    -- Only changed and removed rows need a before image for slow readers.
+    if before then
+        put(w.before,w.changed,before)
+        w.saved=w.saved+1
+    end
 end
 local columns={'stacks','total','available','excluded','unknown','concealed','unknown_stacks','skipped'}
 local function window(generation,tick)
     return {gen=generation,tick=tick,phase='scan',offset=0,scanned=0,rows={},ids={},diff={},changed=0,
-        count=0,matched=0,checked=0,absent=0,summary={},consistent=true,complete=true}
+        count=0,matched=0,checked=0,absent=0,before={},saved=0,summary={},consistent=true,complete=true}
 end
 -- Use the same ID ordering as host-items.in_play_find. A scan never chases
 -- new items indefinitely. Its upper ID is pinned by the very first slice.
@@ -93,25 +98,72 @@ local function upper(items,v,k)
     end
     return lo
 end
--- A root sampled after some of its children can already contain a newly
--- created tail item, or a previously visible item from another slice.
--- Keep only counts, and never allude to a missing/hidden in-window ID.
-local function forward_count(items,w,slot,row,remaining)
+-- Siblings can precede or follow their root. Count references beyond the
+-- window and retain visible disagreements across pages. A missing, hidden
+-- or contradictory in-window link supplies no proof, even at equal counts.
+local function forward_count(items,w,slot,row,remaining,last)
     local obj=items.in_play_at(slot)
     if not obj or obj.id~=row.id then return end
     local refs=items.reference_lists(obj)
     if #refs>remaining then return end
-    local seen,count,tail={},0,0
+    local seen,count,tail,later,displaced={},0,0,0
     for _,ref in ipairs(refs) do
         local kind,id=items.general_link(ref)
         if kind=='CONTAINS_ITEM' then
-            if not bounded(id,0,2147483647) or seen[id] or id==row.id then return end
+            if not bounded(id,0,2147483647) or seen[id] or id==row.id then return false end
             if id>w.ceiling then tail=tail+1
-            elseif not fact(w,id) then return end
+            elseif id>last then
+                -- A move can expose two different roots across two pages.
+                -- Same-page conflicts and a third claim prove neither.
+                local prior=w.waiting and w.waiting[id]
+                if prior~=nil and (not prior or not prior.root or not w.last or prior.root>w.last) then
+                    w.waiting[id]=false
+                    return false
+                end
+                later=later+1
+            else
+                local child=fact(w,id)
+                if not child then return false end
+                if parent_of(child)~=row.id then
+                    -- A contradictory backlink in this very page is not drift.
+                    if not w.last or id>w.last then return false end
+                    displaced=displaced or {}
+                    displaced[#displaced+1]=id
+                end
+            end
             count,seen[id]=count+1,true
         end
     end
-    if row.contents==count then return tail end
+    if row.contents~=count then return false end
+    if later>0 then
+        -- Private, scan-only index. Never look up a hinted ID in the host.
+        -- A later *visible* row must resolve every candidate before use.
+        if (w.waiting_count or 0)+later>512 then return end
+        w.waiting_count=(w.waiting_count or 0)+later
+        w.waiting=w.waiting or {}
+        displaced=displaced or {}
+        displaced.need,displaced.root=later,row.id
+        for id in pairs(seen) do
+            if id>last and id<=w.ceiling then
+                local first=w.waiting[id]
+                w.waiting[id]=first and {first,displaced} or displaced
+            end
+        end
+    end
+    if displaced then displaced.tail=tail;return displaced end
+    return tail
+end
+local function resolve_forward(w,row,proof)
+    -- An unusable link stays charged to the window's unresolved budget.
+    if not row.complete or not row.quantity or row.contents~=0 then return end
+    w.waiting_count=w.waiting_count-1
+    if row.container_id~=proof.root then proof[#proof+1]=row.id end
+    proof.need=proof.need-1
+    if proof.need==0 then
+        -- Keep only previously visible displaced IDs or the numeric count.
+        if #proof==0 then w.forward[proof.root]=proof.tail end
+        proof.need,proof.root=nil,nil
+    end
 end
 local function scan(env,f,w,m,budget)
     local items,old=env.items,f.latest
@@ -146,21 +198,30 @@ local function scan(env,f,w,m,budget)
         for i in pairs(p.concealed_at) do put(w.hidden,w.scanned+(i-w.offset),true) end
     end
     local prev,slot=w.last,w.offset
-    local root_checks=math.min(4,budget)
+    local roots
     for _,row in ipairs(p.rows) do
         local id=row.id
         if prev and id<=prev or id>p.last then return 'source_changed' end
         prev=id
         local data,prior=encode(row),fact(old,id)
         if prior then
-            -- Ordered common prefix of the old IDs, ignoring new insertions.
-            -- A single consumed stack then needs only one lookup in verify.
-            if w.checked==w.matched and get(old.ids,w.checked+1)==id then
-                w.checked=w.checked+1
+            -- Merge sorted IDs while they are hot. Save only gaps, never
+            -- infer a removal here. Large gaps fall back to the old walk.
+            if not w.walk then
+                local k=get(old.ids,w.checked+1)
+                if k~=id then
+                    w.gaps=w.gaps or {}
+                    while k and k<id and #w.gaps<128 do
+                        w.gaps[#w.gaps+1]=k
+                        w.checked=w.checked+1
+                        k=get(old.ids,w.checked+1)
+                    end
+                end
+                if k==id then w.checked=w.checked+1 else w.walk=true end
             end
             w.matched=w.matched+1
         end
-        if data==prior then data=prior elseif old then change(w,id) end
+        if data==prior then data=prior elseif old then change(w,id,prior) end
         put(w.rows,id,data)
         if w.slots then
             repeat slot=slot+1 until not (p.concealed_at and p.concealed_at[slot])
@@ -170,15 +231,16 @@ local function scan(env,f,w,m,budget)
             -- Remember whether the visible reverse index covers every link.
             -- A hidden sibling must never be mistaken for an empty container.
             if row.contents~=0 then w.contents[id]=row.contents or -1 end
-            if root_checks>0 and row.complete and row.contents and row.contents>0 and row.contents<=16
-                    and not row.container_id and (not w.consistent or p.tick~=w.tick)
-                    and (not w.children[id] or #w.children[id]~=row.contents) then
-                root_checks=root_checks-1
-                local ok,tail=pcall(forward_count,items,w,slot,row,32)
-                if ok and tail then
-                    w.forward=w.forward or {}
-                    w.forward[id]=tail
-                end
+            local wait=w.waiting and w.waiting[id]
+            if wait then
+                w.waiting[id]=nil
+                if wait.root then resolve_forward(w,row,wait)
+                else resolve_forward(w,row,wait[1]);resolve_forward(w,row,wait[2]) end
+            end
+            if row.complete and row.contents and row.contents>0 and row.contents<=16
+                    and not row.container_id and (not w.consistent or p.tick~=w.tick or p.last<w.ceiling) then
+                roots=roots or {}
+                roots[#roots+1],roots[#roots+2]=slot,row
             end
         end
         -- Reverse edges are needed only by the opt-in local observer. Keep
@@ -190,6 +252,24 @@ local function scan(env,f,w,m,budget)
         end
         append(w,id)
     end
+    -- A sibling can follow its root on this page. Finish the reverse index
+    -- first, then spend the same bounded checks on unresolved groups only.
+    if roots then
+        local remaining_checks=math.min(4,budget)
+        for i=1,#roots,2 do
+            local row=roots[i+1]
+            local children=w.children[row.id]
+            if not children or #children~=row.contents then
+                local ok,evidence=pcall(forward_count,items,w,roots[i],row,32,p.last)
+                if ok and evidence~=nil then
+                    w.forward=w.forward or {}
+                    w.forward[row.id]=evidence
+                end
+                remaining_checks=remaining_checks-1
+                if remaining_checks==0 then break end
+            end
+        end
+    end
     for _,k in ipairs(columns) do w.summary[k]=(w.summary[k] or 0)+p[k] end
     w.complete=w.complete and p.complete
     w.scanned=w.scanned+p.scanned
@@ -200,21 +280,30 @@ local function verify(items,old,w,budget)
     local t=os.clock()+0.002
     -- A missed ID that is still live may have moved, become concealed, or
     -- crossed a shifted page boundary. Do not deliver a guessed removal.
-    for i=w.checked+1,math.min(old.count,w.checked+budget) do
-        local id=get(old.ids,i)
+    for _=1,budget do
+        local id
+        if w.gaps and (w.gap_read or 0)<#w.gaps then
+            w.gap_read=(w.gap_read or 0)+1
+            id=w.gaps[w.gap_read]
+        elseif w.checked<old.count then
+            w.checked=w.checked+1
+            id=get(old.ids,w.checked)
+        else
+            return 'source_changed'
+        end
         if not fact(w,id) then
             if items.in_play_find(id) or items.live(items.find(id)) then return 'source_changed' end
-            change(w,id)
+            change(w,id,fact(old,id))
             w.absent=w.absent+1
             if w.absent+w.matched==old.count then break end
         end
-        w.checked=i
         if os.clock()>=t then break end
     end
 end
 local function advance(env,f,w,m,budget)
     if w.phase=='scan' then
         local err=scan(env,f,w,m,budget)
+        if w.phase~='scan' or err then w.waiting,w.waiting_count=nil,nil end
         if err then return err end
     else
         local err=verify(env.items,f.latest,w,budget)
@@ -223,7 +312,8 @@ local function advance(env,f,w,m,budget)
     w.last_tick=env.clock.tick()
     if w.phase=='verify' and (not f.latest or w.matched+w.absent==f.latest.count) then
         w.phase='changes'
-        f.previous,f.latest,f.work=f.latest,w,nil
+        w.gaps=nil
+        f.latest,f.work=w,nil
     end
 end
 local function page(env,r,w,t)
@@ -239,7 +329,7 @@ local function page(env,r,w,t)
     for i=r.offset+1,math.min(n,r.offset+r.options.limit) do
         local id=get(ids,i)
         local a,b
-        if not r.baseline then a=decode(fact(r.feed.previous,id)) end
+        if not r.baseline then a=decode(get(w.before,i)) end
         b=decode(fact(w,id))
         p.changes[#p.changes+1]={id=id,kind=not a and 'added' or not b and 'removed' or 'changed',
             before=a,after=b,available_delta=delta(a,b,'available'),quantity_delta=delta(a,b,'quantity')}
@@ -263,7 +353,9 @@ function new(env,session)
         shape_retries=0,shape_recovered=0,recheck_reads=0,group_reads=0,group_repairs=0,
         group_failures={},group_moves=0,group_rescans=0,local_retries=0,local_recovered=0,
         group_drift_repairs=0,group_cross_checks=0,
-        proof_failures=0,suppressed_discards=0,signal_replacements=0}
+        proof_failures=0,suppressed_discards=0,signal_replacements=0,
+        verify_steps=0,gaps_verified=0,gap_fallbacks=0,before_records=0,
+        stale_claims=0,stale_creations=0,stale_age=0}
     local api={}
     local revision,monitor,claims=0,nil,0
     local function signal(id,created)
@@ -357,13 +449,20 @@ function new(env,session)
             end
             w.revision=w.revision or revision
             w.claims=w.claims or claims
+            w.created=w.created or revision-claims
             f.work=w
             local before=w.scanned
+            if w.phase=='verify' then stats.verify_steps=stats.verify_steps+1 end
             local ok,err=pcall(advance,env,f,w,m,r.options.budget)
             stats.steps=stats.steps+1
             if not ok or err then discard(f);return nil,ok and err or 'read_failed' end
             stats.scanned=stats.scanned+w.scanned-before
-            if w.phase=='changes' then stats.changes=stats.changes+w.changed end
+            if w.phase=='changes' then
+                stats.changes=stats.changes+w.changed
+                stats.before_records=stats.before_records+w.saved
+                stats.gaps_verified=stats.gaps_verified+(w.gap_read or 0)
+                if w.walk then stats.gap_fallbacks=stats.gap_fallbacks+1 end
+            end
         end
         local p=page(env,r,w,env.clock.tick())
         if w.revision~=revision then p.stale,p.complete=true,false end
@@ -705,12 +804,16 @@ function new(env,session)
                     if before.container_id then return nil,'old_nested' end
                 elseif not seen[id] or w.ceiling and id<=w.ceiling then return nil,'unknown_root' end
                 local prior_count=w.contents[id] or 0
-                local mismatch=not repaired and #old~=prior_count
-                local tail=0
+                local evidence=w.forward and w.forward[id]
+                if not repaired and evidence==false then return nil,'old_links_missing' end
+                local mismatch=not repaired and (#old~=prior_count or type(evidence)=='table')
+                local tail,displaced=0
                 if mismatch then
                     if prior_count~=0 then
-                        tail=w.forward and w.forward[id]
-                        if not tail then return nil,#old<prior_count and 'old_links_missing' or 'old_links_extra' end
+                        if type(evidence)=='table' and evidence.need then return nil,'old_links_missing' end
+                        if not evidence then return nil,#old<prior_count and 'old_links_missing' or 'old_links_extra' end
+                        if type(evidence)=='table' then tail,displaced=evidence.tail,evidence
+                        else tail=evidence end
                     end
                     drift=drift+1
                 end
@@ -718,6 +821,17 @@ function new(env,session)
                 if not root then return nil,why end
                 if root.container_id then return nil,'nested' end
                 if #old>cap or root.contents>cap or prior_count>cap then return nil,'size' end
+                -- A leaf sampled before the root might have moved away
+                -- again. Its original value cannot be reused without proof.
+                if displaced then
+                    for _,child in ipairs(displaced) do
+                        local row,err=inspect(child)
+                        if not row then return nil,err end
+                        if row.contents~=0 then return nil,'nested' end
+                        if not include(parent_of(c.overlay[child] or fact(w,child))) or
+                                not include(row.container_id) then return nil,'root_limit' end
+                    end
+                end
                 local live={}
                 local cross=false
                 for _,child in ipairs(old) do
@@ -1052,8 +1166,13 @@ function new(env,session)
                             clear_points()
                             g.retry,g.discarded=nil,nil
                             if not p.consistent then stats.drift_rounds=stats.drift_rounds+1 end
-                            if p.stale then stats.stale_rounds=stats.stale_rounds+1 end
                             local w=committed()
+                            if p.stale then
+                                stats.stale_rounds=stats.stale_rounds+1
+                                if w and w.claims~=claims then stats.stale_claims=stats.stale_claims+1 end
+                                if w and w.created~=revision-claims then stats.stale_creations=stats.stale_creations+1 end
+                                if p.age_ticks>defaults.max_age then stats.stale_age=stats.stale_age+1 end
+                            end
                             if g.local_reads and w and w.slots and p.age_ticks<=defaults.max_age and w.claims==claims then
                                 g.cache=overlay(p.summary,not p.consistent or p.stale)
                             end

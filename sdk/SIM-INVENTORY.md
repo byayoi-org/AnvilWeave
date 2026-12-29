@@ -170,3 +170,11 @@ end
 | stale_session、unsupported_host、unavailable | 停止读取，重新加载后获取新客户端，先检查宿主支持 |
 
 `m:scanMetrics().inventory` 首次使用后提供 streams、clients、hits、steps、scanned、changes。为当前会话共享计数，scanned 只计实际扫描的条目，changes 不包含首次基线。各次调用的耗时见 `m:scanMetrics().calls.inventoryChanges`。
+
+### 诊断过期和容器漂移
+
+以下计数为可选字段。旧核心可能没有，缺失时请显示“未统计”。比较同一会话两个时间点的差值。
+
+- 用 `stale_rounds / rounds` 统计已交付观察轮次的过期比例，分母为零时暂无样本。`stale_age`、`stale_claims`、`stale_creations` 依次记录超龄、预留信号、物品创建信号。同一轮可能命中多项，不能相加。局部估算和撤销不计入完成轮次。
+- `verify_steps` 为缺失复核调用次数。`gaps_verified` 为交付轮中经缺口队列查证的旧 ID 数。最多记 128 个，超过时从未核对的位置继续分帧检查，`gap_fallbacks` 记录回退轮数。仍须同时查证活动列表和存活对象。`before_records` 累计记录变化或移除时保留的旧值数量，不表示当前内存占用。
+- 同页容器先收齐反向关联。若子件在后页，扫描期间最多暂存 512 条待核对关联，每件至多两条。提示本身不会触发按 ID 查找。后页必须实际读到可见完整的子件，发生移动时还须复查受影响的箱子与子件。扫描结束即释放待查索引。隐藏、断链或超预算仍可能发出 `discard`，收到后应撤下估算。用 `group_failures` 和 `discard_reasons` 分别排查关联失败与最终撤销，二者计数口径不同。

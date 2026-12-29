@@ -233,6 +233,42 @@ end
 assert(p.phase=='verify')
 p=assert(a:inventoryChanges(p.cursor))
 assert(p.done and p.complete and #p.changes==1 and p.changes[1].id==gone and p.changes[1].kind=='removed')
+-- Dispersed holes must not re-read the whole old tail. Two late pages
+-- still need their own before images after a new scan has already started.
+do
+    local opt={budget=64,limit=1,max_age=1200}
+    local slow=finish(b,assert(b:inventoryChanges(nil,opt)))
+    local first,last=play[3].id,play[#play-2].id
+    local mid=play[5000].id
+    raw[mid].qty=7
+    remove(#play-2)
+    remove(3)
+    local before=a:scanMetrics().inventory
+    repeat p=assert(a:inventoryChanges(p.cursor)) until p.phase~='scan'
+    assert(p.phase=='verify')
+    p=assert(a:inventoryChanges(p.cursor))
+    assert(p.done and #p.changes==3 and p.changes[1].id==mid)
+    assert(p.changes[2].id==first and p.changes[3].id==last)
+    local after=a:scanMetrics().inventory
+    assert(after.verify_steps==before.verify_steps+1 and after.gaps_verified==before.gaps_verified+2)
+    assert(after.before_records-before.before_records==3)
+    slow=assert(b:inventoryChanges(slow.cursor))
+    assert(slow.changes[1].before.quantity==2 and slow.changes[1].after.quantity==7)
+    slow.changes[1].before.quantity=99
+    local partial=assert(a:inventoryChanges(p.cursor))
+    assert(partial.phase=='scan')
+    local rows
+    slow,rows=finish(b,slow)
+    assert(rows[first].before.quantity==2 and rows[last].before.quantity==2)
+    assert(b:cancelInventoryChanges(slow.cursor))
+    p=finish(a,partial)
+    -- A large gap must fall back without losing IDs or publishing guesses.
+    local removed={}
+    for i=1,136 do removed[play[1].id]=true;remove(1) end
+    p,rows=finish(a,assert(a:inventoryChanges(p.cursor)))
+    for k in pairs(removed) do assert(rows[k].kind=='removed' and rows[k].before.quantity==2) end
+    assert(a:scanMetrics().inventory.gap_fallbacks>before.gap_fallbacks)
+end
 assert(h.writes==writes and a:scanMetrics().inventory.hits>0)
 h.leave()
 fail('stale_session',a:inventoryChanges(p.cursor))
@@ -810,6 +846,179 @@ local function drift_recovery()
         end
         assert(a:unwatchInventory('slice_gap') and not next(timers) and not slots.anvilweave)
     end
+    -- A directly linked child can follow its root on the same page. Its
+    -- row must be visible before the root can serve as independent proof.
+    -- Pin only the offline page deadline to make the split deterministic.
+    local access=aw.reqscript('internal/anvilweave/sim-access')
+    local timer=rawget(access,'os')
+    access.os={clock=function() return 0 end}
+    for _,mode in ipairs{'sibling','dense','claimed','hidden_first','hidden_now','broken','duplicate',
+            'withdraw','lost_child','claim_lost','future_hidden'} do
+        reset(32)
+        local box,child,early=raw[18],raw[19],raw[8]
+        local opt=opts
+        if mode=='dense' then
+            -- Already complete sibling groups must not exhaust all four checks.
+            for i=17,23,2 do inside(raw[i+1],raw[i]) end
+            box,child=raw[25],raw[26]
+            opt={interval=30,budget=16,audit_every=4}
+        end
+        local early_move=mode=='withdraw' or mode=='lost_child' or mode=='claim_lost'
+        local claimed=mode=='claimed' or mode=='claim_lost'
+        inside(child,box)
+        if mode=='future_hidden' then inside(raw[24],box);raw[24].flags.hidden=true end
+        if mode=='hidden_first' then child.flags.hidden=true end
+        if claimed then assert(b:claim('item.18')) end
+        local initial,base,patch=metrics()
+        assert(a:watchInventory('same_page',opt,function(e)
+            if e.kind=='baseline' then base=e
+            elseif e.kind=='patch' then patch=e end
+        end))
+        until_ready(function() return metrics().scanned>=initial.scanned+12 end,'before root')
+        assert(not base)
+        if early_move then inside(early,box) end
+        inside(add(33),box)
+        advance(1)
+        until_ready(function() return base end,'same-page baseline')
+        if mode=='hidden_first' then child.flags.hidden=false end
+        if mode=='hidden_now' then child.flags.hidden=true end
+        if mode=='duplicate' then table.insert(box.general_refs,box.general_refs[1]) end
+        if mode=='broken' then table.remove(box.general_refs,1) end
+        if early_move then
+            outside(early,box)
+            early.qty=6
+            if mode=='lost_child' then early.flags.hidden=true end
+        end
+        advance(30)
+        until_ready(function() return patch end,'same_page '..mode)
+        local s=metrics()
+        if mode=='sibling' or mode=='dense' or claimed or mode=='withdraw' then
+            local expected=66+(early_move and 4 or 0)-(claimed and 6 or 0)
+            assert(patch.estimate and patch.estimate.available==expected,mode..' '..tostring(patch.reason))
+            assert(not patch.complete and patch.provisional and base.summary.total==64)
+            assert(s.group_drift_repairs==initial.group_drift_repairs+1)
+        else
+            assert(patch.discard and not patch.estimate and not next(patch.changes),mode)
+            assert(s.group_drift_repairs==initial.group_drift_repairs)
+        end
+        assert(s.group_reads-initial.group_reads+s.group_cross_checks-initial.group_cross_checks<=opt.budget)
+        assert(a:unwatchInventory('same_page') and not next(timers) and not slots.anvilweave)
+        if claimed then assert(b:release('item.18')) end
+    end
+    -- Read a box early, its child much later, and move the child between
+    -- pages. Nothing about an unread child may escape through a hint.
+    for _,mode in ipairs{'floor','claimed','peer','peer_claimed','now_hidden','now_broken',
+            'then_hidden','then_broken','then_unknown','root_duplicate','same_page',
+            'unread','third_party','same_tie','peer_hidden','peer_broken','attached_tail'} do
+        reset(40)
+        local box,peer,item=raw[2],raw[9],raw[35]
+        if mode=='attached_tail' then box=raw[11] end
+        if mode=='same_page' then item=raw[3] end
+        inside(item,box)
+        if mode=='same_page' then
+            item.general_refs,item.box={},nil
+            item.flags.on_ground,item.flags.in_inventory=true,false
+        end
+        if mode=='root_duplicate' then table.insert(box.general_refs,box.general_refs[1]) end
+        if mode=='third_party' or mode=='same_tie' then
+            raw[4].flags.container=true
+            raw[4].general_refs={box.general_refs[1]}
+        end
+        local to_peer=mode=='peer' or mode=='peer_claimed' or mode=='peer_hidden' or mode=='peer_broken'
+        local claim=mode=='claimed' and 'item.2' or mode=='peer_claimed' and 'item.9'
+        if claim then assert(b:claim(claim)) end
+        local initial,base,patch=metrics()
+        local opt={interval=30,budget=8,audit_every=4}
+        assert(a:watchInventory('future',opt,function(e)
+            if e.kind=='baseline' then base=e
+            elseif e.kind=='patch' then patch=e
+            elseif e.kind=='hint' then
+                for _,r in ipairs(e.rows) do assert(r.id==41) end
+            end
+        end))
+        until_ready(function() return metrics().scanned>=initial.scanned+8 end,'first page')
+        if mode=='attached_tail' then
+            inside(add(41),box)
+            advance(1)
+            until_ready(function() return metrics().scanned>=initial.scanned+16 end,'second page')
+        else
+            outside(item,box)
+            if mode=='same_tie' then
+                -- Both roots claimed this ID in one page. Even a later
+                -- matching count on the second root cannot resolve that.
+                box=raw[4]
+                box.general_refs={}
+                inside(item,box)
+            end
+            if mode=='root_duplicate' then box.general_refs={} end
+            if to_peer then inside(item,peer) end
+            if mode=='then_hidden' then item.flags.hidden=true end
+            if mode=='then_unknown' then item.qty=0 end
+            if mode=='then_broken' then item.box=box end
+            if mode=='unread' then remove(35) end
+        end
+        advance(1)
+        until_ready(function() return base end,'future baseline')
+        if mode=='then_hidden' then item.flags.hidden=false end
+        if mode=='then_broken' then item.box=nil end
+        if mode=='now_hidden' then item.flags.hidden=true end
+        if mode=='now_broken' then item.box=box end
+        if mode=='peer_hidden' then peer.flags.hidden=true end
+        if mode=='peer_broken' then peer.general_refs={} end
+        item.qty=5
+        if mode=='attached_tail' or mode=='unread' then
+            if mode=='unread' then inside(add(41),box) end
+            advance(30)
+        else
+            inside(add(41),box)
+            slots.anvilweave(41)
+        end
+        until_ready(function() return patch end,'future '..mode)
+        local s=metrics()
+        if mode=='floor' or claim or mode=='peer' or mode=='attached_tail' then
+            local expected=85-(mode=='claimed' and 4 or mode=='peer_claimed' and 7 or 0)
+            assert(patch.estimate and patch.estimate.available==expected,mode..' '..tostring(patch.reason))
+            assert(patch.estimate.total==85 and not patch.complete and patch.provisional)
+            assert(s.group_drift_repairs==initial.group_drift_repairs+1)
+        else
+            assert(patch.discard and not patch.estimate and not next(patch.changes),mode)
+            assert(s.group_drift_repairs==initial.group_drift_repairs)
+        end
+        assert(s.group_reads-initial.group_reads+s.group_cross_checks-initial.group_cross_checks<=opt.budget)
+        assert(a:unwatchInventory('future') and not next(timers) and not slots.anvilweave)
+        if claim then assert(b:release(claim)) end
+    end
+    -- Keep 32 early roots unresolved until after the target. Its one
+    -- forward link fits at 511 pending links and must fall back at 512.
+    for _,pending in ipairs{511,512} do
+        reset(640)
+        for i=0,pending-1 do
+            local k=i//16
+            inside(raw[81+i],raw[(k//4)*8+k%4+1])
+        end
+        local box,item=raw[65],raw[617]
+        inside(item,box)
+        local initial,base,patch=metrics()
+        local opt={interval=30,budget=8,audit_every=4}
+        assert(a:watchInventory('candidate_limit',opt,function(e)
+            if e.kind=='baseline' then base=e
+            elseif e.kind=='patch' then patch=e end
+        end))
+        until_ready(function() return metrics().scanned>=initial.scanned+72 end,'pending links')
+        outside(item,box)
+        until_ready(function() return base end,'pending baseline')
+        item.qty=5
+        inside(add(641),box)
+        slots.anvilweave(641)
+        until_ready(function() return patch end,'candidate limit')
+        if pending==511 then
+            assert(patch.estimate and patch.estimate.available==1285 and patch.provisional)
+        else
+            assert(patch.discard and not patch.estimate and not next(patch.changes))
+        end
+        assert(a:unwatchInventory('candidate_limit') and not next(timers) and not slots.anvilweave)
+    end
+    access.os=timer
     for _,mode in ipairs{'large','oversize','low_budget','peer','hidden_peer'} do
         reset(60)
         local root,peer=raw[19],raw[18]
@@ -1002,6 +1211,8 @@ local function drift_recovery()
     end
     -- A gap between visible ranks can cover the midpoint of a search.
     -- It cannot, by itself, prove the departure of any hidden object.
+    -- Exercise the item limit independently of the build machine's load.
+    access.os={clock=function() return 0 end}
     for _,mode in ipairs{'visible_rank','hidden_rank','burst','overflow','concealed_tail'} do
         reset(80)
         local ranks=mode=='visible_rank' or mode=='hidden_rank'
@@ -1029,6 +1240,7 @@ local function drift_recovery()
         end
         assert(a:unwatchInventory('burst') and not next(timers) and not slots.anvilweave)
     end
+    access.os=timer
     -- A creation hint arrives while an old object outside the vector still
     -- exists. Wait for both absence checks to agree. A hidden addition
     -- never produces a change or an ID. Reattempt at most once per window.
