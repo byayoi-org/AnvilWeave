@@ -1341,6 +1341,212 @@ function Client:countItemsAsync(key,filter,done)
     queries:async(self,name(key),filter,done)
 end
 
+-- Installed lazily. Unused readers own no timers or map observations.
+local simulation
+local action_grants={}
+local simulation_owner
+function action_permission(id,kind,allow)
+    if (kind~='locate' and kind~='pause') or type(allow)~='boolean' then return nil,'invalid_permission' end
+    local client=clients[id]
+    if not ready() or not client or clearing[client] then return nil,'inactive_client' end
+    local grants=action_grants[client] or {}
+    grants[kind]=allow or nil
+    action_grants[client]=next(grants) and grants or nil
+    if simulation and not allow then simulation:call(client,'enableActions',{[kind]=false}) end
+    return true
+end
+function camera_permission(id,allow) return action_permission(id,'locate',allow) end
+local assignment
+function assignment_permission(id,unit_id,burrow_id,desired)
+    local client=clients[id]
+    if not ready() or not client or clearing[client] then return nil,'inactive_client' end
+    assignment=assignment or reqscript('internal/anvilweave/sim-assignment')
+    local grants=action_grants[client] or {}
+    -- Any fresh confirmation cancels the earlier one and requires opt-in again.
+    grants.burrow=nil
+    assignment.release(client)
+    if simulation then simulation:call(client,'enableActions',{burrow=false}) end
+    local ok,err=assignment.permission(client,unit_id,burrow_id,desired)
+    if ok and unit_id~=nil then grants.burrow=true end
+    action_grants[client]=next(grants) and grants or nil
+    return ok,err
+end
+function work_order_permission(id,a)
+    local client=clients[id]
+    if not ready() or not client or clearing[client] then return nil,'inactive_client' end
+    local grants=action_grants[client] or {}
+    grants.order_create,grants.order_condition=nil,nil
+    if simulation then simulation:call(client,'enableActions',{order_create=false,order_condition=false}) end
+    local ok,err=reqscript('internal/anvilweave/sim-order').permission(client,a)
+    if ok and a then grants[a.kind]=true end
+    action_grants[client]=next(grants) and grants or nil
+    return ok,err
+end
+local directive
+function directive_permission(id,kind,key,old,new,field)
+    if kind~='priority' and kind~='order' then return nil,'invalid_permission' end
+    local client=clients[id]
+    if not ready() or not client or clearing[client] then return nil,'inactive_client' end
+    directive=directive or reqscript('internal/anvilweave/sim-directive')
+    local grants=action_grants[client] or {}
+    grants[kind]=nil
+    if simulation then simulation:call(client,'enableActions',{[kind]=false}) end
+    local ok,err=directive.permission(client,kind,key,old,new,field)
+    if ok and key~=nil then grants[kind]=true end
+    action_grants[client]=next(grants) and grants or nil
+    return ok,err
+end
+-- A concurrent preparation may already have spent this frame resolving a
+-- script. Synchronous readers never wait. A slow load can hand its result to
+-- the next step (or a synchronous caller) without a second DFHack lookup.
+local preparing
+local function inventory_module(path,frame,start)
+    local batch=preparing
+    if frame and batch.frame==frame then return nil end
+    if batch and batch.pending[path] then
+        local reader=batch.pending[path]
+        batch.pending[path]=nil
+        return reader
+    end
+    if frame then batch.frame=frame end
+    local reader=assert(host_api.inventory_reader(path,frame~=nil))
+    if start and (os.clock()-start)*1000>=2 then
+        batch.pending[path]=reader
+        return false
+    end
+    return reader
+end
+local function get_simulation(frame,start)
+    if not simulation then
+        local module=inventory_module('internal/anvilweave/simulation',frame,start)
+        if not module then return module end
+        local items,jobs,buildings=jobflow.simulation_adapters()
+        simulation=module.new{
+            inventory_module=inventory_module,
+            item_claims=function(id) return resources:item_owners(id) end,
+            item_marker=function() return resources:change_marker('@inventory') end,
+            set_item_signal=function(fn) resources.item_signal=fn end,
+            created_signal=inventory_created_signal,
+            items=items,jobs=jobs,buildings=buildings,units=host_units,ui=host_ui,jobflow=jobflow,
+            clock=host_time,site=host_site,hosts=host_api,copy=copy_snapshot,
+            invoke=invoke,identity=fortress_identity,workload=workload,
+            performance=performance,dispatch=dispatch_stats,scheduler=scheduler,
+        }
+        assert(simulation)
+    end
+    return simulation
+end
+
+-- Only prepare a reader on explicit demand. Spread the DFHack module lookups
+-- over frames. No inventory object, vector or snapshot is touched here.
+function Client:prepareInventoryScan(key,mode,callback)
+    if not ready() or clients[self.id]~=self or clearing[self] then return nil,'stale_session' end
+    if type(key)~='string' or #key>64 or not pcall(name,key) or type(callback)~='function' then
+        return nil,'invalid_subscription'
+    end
+    if mode~='summary' and mode~='changes' and mode~='details' then return nil,'invalid_options' end
+    local timing={mode=mode,steps=0,work_ms=0,max_step_ms=0,steps_ms={},step_names={},wait_frames=0,
+        frames=0,max_frame_ms=0}
+    local names={'simulation',mode=='changes' and 'sim-inventory' or 'sim-snapshot','sim-access','host-simulation'}
+    local stage,last=1,mode=='details' and 4 or 3
+    preparing=preparing or {count=0,pending={}}
+    local batch=preparing
+    batch.count=batch.count+1
+    local function detach()
+        if not batch then return end
+        batch.count=batch.count-1
+        if batch.count==0 and batch==preparing then preparing=nil end
+        batch=nil
+    end
+    local function step(_,frame)
+        -- Leave callback delivery on its own turn. A view can still cancel a
+        -- hot preparation before the callback starts work under the same key.
+        if stage>last then callback(timing);return false end
+        local start=os.clock()
+        timing.frames=timing.frames+1
+        repeat
+            local t=os.clock()
+            local ok,result
+            if stage==1 then ok,result=pcall(get_simulation,frame,t)
+            else ok,result=pcall(simulation.prepareInventory,mode,stage,frame,t) end
+            if not ok then callback(nil,'unsupported_host');return false end
+            if result==nil then
+                if not batch or batch.frame~=frame then callback(nil,'unsupported_host');return false end
+                timing.wait_frames=timing.wait_frames+1
+                break
+            end
+            local dt=(os.clock()-t)*1000
+            local i=timing.steps+1
+            timing.steps_ms[i],timing.step_names[i]=dt,names[stage]..(result and '' or ':load')
+            timing.steps,timing.work_ms,timing.max_step_ms=i,timing.work_ms+dt,math.max(dt,timing.max_step_ms)
+            if not result then break end
+            stage=stage+1
+            -- Reuse a frame spent only binding a previously loaded module.
+            -- inventory_module enforces one cold lookup across all clients.
+        until stage>last or not batch or batch.frame==frame or (os.clock()-start)*1000>=1
+        timing.max_frame_ms=math.max(timing.max_frame_ms,(os.clock()-start)*1000)
+        return true
+    end
+    if not pcall(scheduler.add,scheduler,self,key,step,detach) then detach();return nil,'queue_full' end
+    return true
+end
+
+local function simulation_call(self, method, ...)
+    if not ready() or clients[self.id]~=self or clearing[self] then return nil,'stale_session' end
+    if method=='executeAction' or method=='enableActions' then
+        local grants=action_grants[self]
+        if not grants or not simulation_owner(self.id) then return nil,'permission_denied' end
+        local arg=...
+        if type(arg)=='table' and getmetatable(arg)==nil then
+            if method=='enableActions' then
+                for k,v in pairs(arg) do
+                    if v==true and (k=='locate' or k=='pause' or k=='burrow' or k=='priority' or k=='order'
+                        or k=='order_create' or k=='order_condition')
+                        and not grants[k] then return nil,'permission_denied' end
+                end
+            elseif (arg.kind=='pause' or arg.kind=='locate' or arg.kind=='burrow'
+                or arg.kind=='priority' or arg.kind=='order' or arg.kind=='order_create'
+                or arg.kind=='order_condition') and not grants[arg.kind] then
+                return nil,'permission_denied'
+            end
+        end
+    end
+    local result,err=get_simulation():call(self,method,...)
+    if method=='executeAction' and result and result.changes_world and not result.replayed then
+        -- Also discard the snapshot after an ambiguous native readback.
+        simulation:invalidate()
+    end
+    return result,err
+end
+for _,method in ipairs{
+    'itemAvailability','availableItems','countAvailableItems','itemBlockers','inventorySummary',
+    'inventoryChanges','cancelInventoryChanges',
+    'watchInventory','unwatchInventory',
+    'inventoryPage','connectivity','canReach','canAccessItem','canAccessBuilding',
+    'pathDistance','pathEstimate','regionConnectivity','jobRequirements','jobBlockers',
+    'jobDependencies','jobCandidates','jobProgress','jobDiagnosis','stockpiles',
+    'stockpileInfo','stockpileSettings','stockpileLinks','stockpileCapacity','workshopInputs',
+    'workshopOutputs','workshopSupply','supplyGraph','workOrders','workOrderInfo',
+    'workOrderConditions','workOrderDependencies','workOrderJobs','workOrderStatus','unitLabors',
+    'workDetails','unitWorkDetails','unitJobEligibility','availableWorkers','workerRestrictions',
+    'unitEmotions','unitThoughts','unitMemories','unitStressFactors','unitNeedStatus',
+    'burrows','burrowInfo','unitBurrows','unitRestrictions','zones',
+    'zoneInfo','roomInfo','locations','trafficInfo','announcements',
+    'gameReports','combatReports','unitHealth','unitWounds','unitBodyParts',
+    'unitMedicalNeeds','medicalJobs','hospitalStatus','mapBlock','mapBlocks',
+    'mapLayers','haulInfo','haulHistory','itemMovementHistory','stockpileFlows',
+    'logisticsSummary','actionCapabilities','enableActions','previewAction','validateAction',
+    'executeAction','actionStatus','planWorkOrder','workOrderReceipt','fortressSnapshot','fortressSummary','fortressCapabilities',
+    'snapshotStatus','createSnapshot','getChanges','subscribeChanges','unsubscribeChanges',
+    'continueSnapshot','cancelSnapshot','snapshotPage','scanSnapshot','mapChanges',
+    'watchMapBlocks','unwatchMapBlocks','onAnnouncement','onGameReport','offAnnouncement',
+    'offGameReport','simulationMetrics','worldLoadMetrics','scanMetrics','cacheMetrics',
+    'performanceSnapshot','subscribeHistory','unsubscribeHistory','exportHistory','observerCapabilities',
+} do
+    assert(not Client[method], 'duplicate simulation method '..method)
+    Client[method]=function(self,...) return simulation_call(self,method,...) end
+end
+
 function workload()
     assert(ready(), 'AnvilWeave: load a fortress first')
     local result = scheduler:snapshot()
@@ -1350,6 +1556,7 @@ end
 
 function invalidateCache()
     assert(ready(), 'AnvilWeave: load a fortress first')
+    if simulation then simulation:invalidate() end
     network:clear()
     personalities:clear()
     careers:clear()
@@ -1389,6 +1596,7 @@ local function relay_caller(id)
     end
 end
 -- interaction.end listeners may inspect the closing owner's public state.
+simulation_owner=relay_caller
 local cleanup_reads={isInteracting=true,interactionFor=true,holder=true,owns=true,ownsMany=true}
 local function bind(target, methods)
     for _, method in ipairs(methods) do
@@ -1657,6 +1865,12 @@ local function subscribe(self, event, key, fn, matches, watch, selection)
     end
 end
 
+-- A private listener shares the normal Eventful hook with API 1 consumers.
+function inventory_created_signal(owner,fn)
+    subscribe(owner,'item.created','created',fn)
+    return function() remove('item.created',owner.id..'/created') end
+end
+
 function Client:on(event, key, fn)
     current(self)
     subscribe(self, event, key, fn)
@@ -1869,6 +2083,10 @@ function Client:every(key, amount, unit, fn)
 end
 
 local function clear_callbacks(client)
+    action_grants[client]=nil
+    if assignment then assignment.release(client) end
+    if directive then directive.release(client) end
+    if simulation then simulation:release(client) end
     renderer:clear(client)
     sounds:clear(client)
     packs:clear(client)
@@ -2011,6 +2229,7 @@ end
 function shutdown(reason)
     reqscript('internal/anvilweave/compat-watch').reset()
     lifecycle:shutdown(reason)
+    if simulation then simulation:reset();simulation=nil end
     interop:reset()
     transfers:reset()
     messages:reset()

@@ -2,7 +2,8 @@
 --@ module=true
 local host_api=reqscript('internal/anvilweave/hosts')
 
-VERSION = '1.54.23'
+VERSION = '1.54.24'
+SIMULATION_API = 1
 API = 1
 BUFF_API = 1
 REGISTRY_API = 1
@@ -364,11 +365,69 @@ local function parseSetting(value, example)
     return value
 end
 
-local command, id, key, value, extra = ...
+local function numeric(s)
+    if type(s)=='string' and #s<=10 and s:match('^%d+$') and tonumber(s)<=2147483647 then
+        return tonumber(s)
+    end
+end
+local command, id, key, value, extra, desired = ...
 if not command or command == 'status' then
     print(('AnvilWeave %s | API %d | %s'):format(VERSION, API,
         runtime.ready() and 'fortress' or 'waiting for fortress'))
     runtime.status()
+elseif command=='camera' or command=='pause' then
+    if not id or (key~='allow' and key~='deny') or value then
+        qerror('Usage: anvilweave '..command..' <active-mod-id> allow|deny')
+    end
+    local ok,err=runtime.action_permission(id,command=='camera' and 'locate' or 'pause',key=='allow')
+    if not ok then qerror(command..' permission: '..err) end
+    print('AnvilWeave '..command..' permission ('..id..', current fortress session): '..key)
+elseif command=='work-order' then
+    local n,a=select('#',...)
+    if id and n==6 and key=='create' then
+        a={kind='order_create',request_id=value,job=extra,amount=numeric(desired)}
+    elseif id and n==8 and key=='condition' then
+        local expected,new=select(7,...)
+        a={kind='order_condition',request_id=value,order_id=numeric(extra),condition_index=numeric(desired),
+            expected_value=numeric(expected),value=numeric(new)}
+    elseif not (id and n==3 and key=='deny') then
+        qerror('Usage: anvilweave work-order <mod> create <request> ConstructBed <amount> | condition <request> <order> <index> <old> <new> | deny')
+    end
+    local ok,err=runtime.work_order_permission(id,a)
+    if not ok then qerror('work-order permission: '..err) end
+    print('AnvilWeave work-order ('..id..'): '..(a and 'one '..key..' '..value or 'deny'))
+elseif command=='priority' or command=='order' then
+    local ok,err
+    local n=select('#',...)
+    if id and n==3 and key=='deny' then
+        ok,err=runtime.directive_permission(id,command)
+    elseif id and command=='priority' and n==4 and numeric(key) and (value=='urgent' or value=='normal') then
+        ok,err=runtime.directive_permission(id,command,numeric(key),value=='normal',value=='urgent')
+    elseif id and command=='order' and n==5 and numeric(key) and numeric(value) and numeric(extra) then
+        ok,err=runtime.directive_permission(id,command,numeric(key),numeric(value),numeric(extra))
+    elseif id and command=='order' and n==6 and numeric(key) and value=='amount' and numeric(extra) and numeric(desired) then
+        ok,err=runtime.directive_permission(id,command,numeric(key),numeric(extra),numeric(desired),'amount')
+    else
+        local args=command=='priority' and '<job-id> urgent|normal'
+            or '<order-id> (<old-limit> <new-limit> | amount <old> <new>)'
+        qerror('Usage: anvilweave '..command..' <active-mod-id> '..args..' OR anvilweave '..command..' <active-mod-id> deny')
+    end
+    if not ok then qerror(command..' permission: '..tostring(err)) end
+    local detail=key=='deny' and 'revoked' or 'one '..key..' '..value..(extra and ' -> '..extra or '')
+    if value=='amount' then detail='one '..key..' amount '..extra..' -> '..desired end
+    print('AnvilWeave '..command..' permission ('..id..'): '..detail)
+elseif command=='burrow' then
+    local unit_id,burrow_id=numeric(key),numeric(value)
+    local ok,err
+    if id and key=='deny' and select('#',...)==3 then
+        ok,err=runtime.assignment_permission(id,nil)
+    elseif id and unit_id and burrow_id and (extra=='add' or extra=='remove') and select('#',...)==5 then
+        ok,err=runtime.assignment_permission(id,unit_id,burrow_id,extra=='add')
+    else
+        qerror('Usage: anvilweave burrow <active-mod-id> <unit-id> <burrow-id> add|remove OR anvilweave burrow <active-mod-id> deny')
+    end
+    if not ok then qerror('Burrow permission: '..tostring(err)) end
+    print('AnvilWeave burrow permission ('..id..'): '..(extra and 'one '..extra or 'revoked'))
 elseif command == 'ui' then
     show(id, key, id=='panels' and value or nil)
 elseif command=='icon' then

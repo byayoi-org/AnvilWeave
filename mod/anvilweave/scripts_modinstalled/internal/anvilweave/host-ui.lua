@@ -1,4 +1,7 @@
 --@ module=true
+function simulation_rates()
+    return df.global.enabler.calculated_fps,df.global.enabler.calculated_gfps
+end
 -- DFHack presentation boundary. Keep GUI packages lazy for headless clients.
 function gui() return require('gui') end
 function widgets() return require('gui.widgets') end
@@ -43,6 +46,19 @@ function input_allowed()
     if not dfhack.gui or not dfhack.gui.getCurFocus then return false end
     local ok,focus=pcall(dfhack.gui.getCurFocus)
     return ok and type(focus)=='table' and focus[1]=='dwarfmode/Default' and not text_entry()
+end
+-- Guard the final comparison and write in one native Lua invocation.
+-- No synthetic input, menu cancellation, delayed retry, or saved preference.
+function pause_state()
+    local value=df.global.pause_state
+    if type(value)=='boolean' then return value end
+end
+function set_pause(expected,desired)
+    if type(expected)~='boolean' or type(desired)~='boolean' then return nil,'invalid_request' end
+    if not input_allowed() then return nil,'ui_busy' end
+    if pause_state()~=expected then return nil,'state_changed' end
+    if desired~=expected then df.global.pause_state=desired end
+    return pause_state()
 end
 function mouse_pos() return dfhack.screen.getMousePos() end
 

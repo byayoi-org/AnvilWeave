@@ -29,3 +29,9 @@ function visit_workshops(visit)
         end
     end
 end
+
+function activity_zones() return df.global.world.buildings.other.ACTIVITY_ZONE end
+function stockpiles()
+    local groups=df.global.world.buildings.other
+    return groups and groups.STOCKPILE
+end

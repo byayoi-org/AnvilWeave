@@ -52,7 +52,7 @@ for _,order in ipairs{'abc','acb','bac','bca','cab','cba'} do
 end
 
 local api,langs,run,lines=boot()
-assert(api.API==1 and api.VERSION=='0.1.2')
+assert(api.API==1 and api.VERSION=='0.1.3')
 local function good() return 'moon' end
 assert(not api.languages('x',{X=good},{requires='^1.0.0'}))
 assert(not pcall(api.languages,'x',{['X:BAD']=good}))

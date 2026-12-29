@@ -1,4 +1,4 @@
-# AnvilWeave Worldgen 0.1.2
+# AnvilWeave Worldgen 0.1.3
 
 由[月之神社同人社区](https://byayoi.org/)开发维护的原版世界生成实验。独立于 DFHack 和 AnvilWeave 要塞运行库。仅供新建测试世界使用。
 

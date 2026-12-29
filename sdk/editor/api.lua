@@ -628,6 +628,7 @@
 ---@field incomplete boolean Cargo references lost during observation
 
 ---@class AW.JobInfo
+---@field do_now? boolean Native high-priority flag, if known.
 ---@field id integer
 ---@field job string
 ---@field state AW.JobState
@@ -3487,6 +3488,1536 @@ function Client:clear() end
 ---@field mods AW.ImpactRow[]
 ---@field counts table<AW.ImpactAction, integer>
 
+-- Simulation API 1 (AW 1.54.24+). Detached observations, scoped to the current session.
+---@alias AW.SimConfidence 'confirmed'|'inferred'|'unknown'|'stale'
+---@alias AW.SimTarget AW.Position|{item_id: integer}|{building_id: integer}|{job_id: integer}
+---@alias AW.SimSectionName 'identity'|'time'|'population'|'citizens'|'animals'|'units'|'buildings'|'jobs'|'workshops'|'hauls'|'military'|'mood'|'zones'|'burrows'|'locations'|'stockpiles'|'orders'|'inventory'|'reports'|'announcements'|'performance'|'map'
+---@alias AW.SimDeltaCallback fun(delta: AW.SimDelta)
+---@alias AW.SimScanCallback fun(status: AW.SimStatus?, reason: string?)
+---@alias AW.SimReportCallback fun(report: AW.SimReport)
+
+---@class AW.SimOptions
+---@field offset? integer Zero-based input offset. Resume with next_offset.
+---@field limit? integer Industry pages allow 1..256, default 64.
+
+---@class AW.SimPeopleFilter: AW.SimOptions
+---@field scan_budget? integer 1..256 input slots. The output limit is 1..128.
+
+---@class AW.SimReportFilter: AW.SimPeopleFilter
+---@field after_id? integer
+---@field type? string
+---@field category? string
+
+---@class AW.SimLocationFilter: AW.SimPeopleFilter
+---@field type? string
+
+---@class AW.SimZoneFilter: AW.SimLocationFilter
+---@field location_id? integer
+
+---@class AW.SimMedicalFilter: AW.SimPeopleFilter
+---@field type? string
+---@field patient_id? integer
+
+---@class AW.SimStockpileFilter: AW.SimOptions
+---@field category? string
+
+---@class AW.SimPage
+---@field rows table[]
+---@field offset? integer
+---@field next_offset? integer
+---@field done? boolean Input exhausted. Check complete separately.
+---@field scanned? integer
+---@field unreadable? integer
+---@field size? integer
+---@field total? integer
+---@field tick? integer
+---@field complete? boolean
+---@field confidence? AW.SimConfidence
+---@field reason? string
+
+---@class AW.SimEvidence
+---@field code string
+---@field confidence AW.SimConfidence
+---@field item_id? integer
+---@field index? integer
+---@field required? integer
+---@field item_type? string
+
+---@class AW.SimItemContext
+---@field purpose? 'general'|'brewing'|'storage'|'construction'|'trade'
+---@field maxWear? integer 0..3, default 2.
+---@field unit_id? integer Mutually exclusive with from.
+---@field from? AW.Position
+---@field offset? integer For filtered inventory scans only.
+---@field budget? integer 1..512, default 128.
+
+---@class AW.SimInventoryOptions
+---@field filter? AW.ItemFilter
+---@field context? AW.SimItemContext
+
+---@class AW.SimPath
+---@field unit_id? integer
+---@field job_id? integer
+---@field building_id? integer
+---@field item_id? integer
+---@field item_status? 'available'|'excluded'|'unknown'
+---@field blockers? AW.SimEvidence[]
+---@field pos? AW.Position
+---@field within_burrows? boolean
+---@field restriction? string
+---@field approach_partial? boolean
+---@field connectivity_confidence? AW.SimConfidence
+---@field connected? boolean Walkability group evidence only.
+---@field reachable? boolean Missing when actual reachability is unknown.
+---@field actual_path? 'unknown'|'at_target'|'planned'
+---@field path_nodes? integer
+---@field dx? integer
+---@field dy? integer
+---@field dz? integer
+---@field manhattan? integer
+---@field euclidean? number
+---@field estimate? number
+---@field estimate_method? string
+---@field estimate_confidence? AW.SimConfidence
+---@field confidence AW.SimConfidence
+---@field complete boolean
+---@field reason? string
+---@field stale? boolean
+---@field tick? integer
+
+---@class AW.SimItemBlockers
+---@field id integer
+---@field quantity? integer
+---@field available integer
+---@field status 'available'|'excluded'|'unknown'
+---@field confidence AW.SimConfidence
+---@field complete boolean
+---@field tick? integer
+
+---@class AW.SimBlockerList: AW.SimItemBlockers
+---@field rows AW.SimEvidence[]
+
+---@class AW.SimAvailability: AW.SimItemBlockers
+---@field type? string
+---@field purpose string
+---@field blockers AW.SimEvidence[]
+---@field containers integer[]
+---@field container_id? integer
+---@field contents? integer
+---@field empty? boolean
+---@field reservations {resource: string, owner: string}[]
+---@field jobs {id: integer, type: string, item_id: integer}[]
+---@field rotten? boolean
+---@field forbidden? boolean
+---@field dump? boolean
+---@field in_job? boolean
+---@field in_building? boolean
+---@field trade_designated? boolean
+---@field damaged? boolean
+---@field hauling? boolean
+---@field military_equipment? boolean
+---@field pos? AW.Position
+---@field access? AW.SimPath
+---@field quality? integer
+---@field wear? integer
+---@field material? string
+---@field holder_id? integer
+
+---@class AW.SimInventorySummary
+---@field total integer Quantity in this slice.
+---@field available integer
+---@field excluded integer
+---@field unknown integer
+---@field unknown_stacks integer
+---@field stacks integer
+---@field size integer
+---@field offset integer
+---@field next_offset integer
+---@field scanned integer
+---@field skipped integer
+---@field concealed integer
+---@field done boolean
+---@field partial boolean
+---@field complete boolean
+---@field confidence AW.SimConfidence
+---@field tick? integer
+---@field stale? boolean
+
+---@class AW.SimInventoryPage: AW.SimInventorySummary
+---@field rows AW.SimAvailability[]
+
+---@class AW.SimOrderStatus
+---@field id integer
+---@field active? boolean
+---@field validated? boolean
+---@field frequency? string
+---@field remaining? integer
+---@field target? integer
+---@field completed? integer
+---@field tick? integer
+---@field confidence AW.SimConfidence
+
+---@class AW.SimOrder: AW.SimOrderStatus
+---@field job? string
+---@field job_type integer
+---@field workshop_id? integer
+---@field conditions? table[]
+---@field dependencies? table[]
+---@field condition_count integer
+---@field dependency_count integer
+---@field complete? boolean
+
+---@class AW.SimOrderPage: AW.SimPage
+---@field rows AW.SimOrder[]
+
+---@class AW.SimPile
+---@field id integer
+---@field type string
+---@field name? string
+---@field stockpile_number? integer
+---@field links? AW.SimPileLinks
+---@field max_barrels? integer
+---@field max_bins? integer
+---@field max_wheelbarrows? integer
+---@field complete? boolean
+---@field x1 integer
+---@field x2 integer
+---@field y1 integer
+---@field y2 integer
+---@field z integer
+
+---@class AW.SimPilePage: AW.SimPage
+---@field rows AW.SimPile[]
+
+---@class AW.SimPileLinks
+---@field id integer
+---@field use_links_only? boolean
+---@field take_from_pile? integer[]
+---@field give_to_pile? integer[]
+---@field take_from_workshop? integer[]
+---@field give_to_workshop? integer[]
+---@field complete boolean
+
+---@class AW.SimJob
+---@field do_now? boolean
+---@field id integer
+---@field job? string
+---@field worker_id? integer
+---@field building_id? integer
+---@field order_id? integer
+---@field tick integer
+---@field confidence AW.SimConfidence
+---@field complete? boolean
+---@field state? string
+---@field requirements? table[]
+
+---@class AW.SimDiagnosis: AW.SimJob
+---@field job_id integer
+---@field blockers AW.SimEvidence[]
+---@field unknown string[]
+---@field inventory? table Only when inventory inspection was requested.
+
+---@class AW.SimReport
+---@field id integer
+---@field pos? AW.Position
+---@field pos2? AW.Position
+---@field speaker_id? integer
+---@field text_truncated? boolean
+---@field flags? table<string, boolean>
+---@field year? integer
+---@field tick? integer
+---@field category? string
+---@field type? string
+---@field text? string
+---@field repeat_count? integer
+---@field repeated? boolean
+---@field replaced? boolean
+---@field may_have_missed? boolean
+
+---@class AW.SimReportPage: AW.SimPage
+---@field rows AW.SimReport[]
+
+---@class AW.SimMapOptions: AW.SimOptions
+---@field view? AW.Position Prioritize this block. Limit is 1..4, default 1.
+
+---@class AW.SimLayerOptions: AW.SimMapOptions
+---@field area AW.Area
+
+---@class AW.SimBlock
+---@field id string
+---@field block_x integer
+---@field block_y integer
+---@field z integer
+---@field tiles table[]
+---@field visible integer
+---@field complete boolean
+---@field reason? string
+---@field tick integer
+
+---@class AW.SimBlockPage: AW.SimPage
+---@field rows AW.SimBlock[]
+---@field layers? table<integer, AW.SimBlock[]> Grouped by Z when requested with mapLayers.
+
+---@class AW.SimCargo
+---@field id integer
+---@field pos? AW.Position
+---@field source? AW.Position
+---@field holder_id? integer
+---@field pickup_tick? integer
+---@field observed_distance? number
+---@field arrival_observed? integer
+---@field wait_observed? integer
+---@field transport_observed? integer
+---@field source_pile_now? integer
+---@field target_pile_now? integer
+
+---@class AW.SimHaul
+---@field id integer
+---@field job string
+---@field worker_id? integer
+---@field first_observed integer
+---@field tick integer
+---@field outcome string
+---@field reason? string
+---@field source? AW.Position
+---@field destination? AW.Position
+---@field cargo AW.SimCargo[]
+---@field end_tick? integer
+---@field elapsed_observed integer
+---@field complete boolean
+---@field confidence AW.SimConfidence
+
+---@class AW.SimHaulHistory: AW.SimPage
+---@field rows AW.SimHaul[]
+---@field capacity integer
+
+---@class AW.SimLogistics
+---@field completed integer
+---@field cancelled_inferred integer
+---@field unknown integer
+---@field observed_distance number
+---@field delivered integer
+---@field history_size integer
+---@field complete boolean
+
+---@class AW.SimActionCapabilities
+---@field priority boolean
+---@field priority_enabled boolean
+---@field order boolean
+---@field order_enabled boolean
+---@field order_amount boolean
+---@field order_amount_enabled boolean
+---@field order_planning boolean
+---@field order_plan_review? boolean
+---@field order_create boolean
+---@field order_condition boolean
+---@field order_create_enabled? boolean
+---@field order_condition_enabled? boolean
+---@field locate boolean
+---@field enabled boolean
+---@field pause boolean
+---@field pause_enabled boolean
+---@field burrow boolean
+---@field burrow_enabled boolean
+---@field world_writes boolean
+---@field batch boolean
+---@field request_limit integer
+---@field permission string
+---@field undo boolean
+
+---@class AW.SimAction
+---@field kind 'locate'|'pause'|'burrow'|'priority'|'order'|'order_create'|'order_condition'
+---@field job? 'ConstructBed' Only for order_create, with amount 1..99.
+---@field condition_index? integer Zero-based item condition, 0..127.
+---@field expected_value? integer Original threshold, 0..9999.
+---@field value? integer New threshold, 0..9999.
+---@field job_id? integer Posted job targeted by priority.
+---@field do_now? boolean Desired priority flag.
+---@field expected_do_now? boolean Required original priority flag.
+---@field order_id? integer Idle, validated, global manager order.
+---@field max_workshops? integer Desired concurrent workshop cap, 0..16.
+---@field expected_max_workshops? integer Original cap, 0..16.
+---@field amount? integer New untouched order quantity, 1..9999. Mutually exclusive with cap.
+---@field expected_amount? integer Original total and remaining quantity.
+---@field target? 'unit'|'item'|'building'|'position' Required for locate.
+---@field paused? boolean Desired state for pause.
+---@field expected_paused? boolean Required current state for pause.
+---@field unit_id? integer Resident for a single burrow change.
+---@field burrow_id? integer Active burrow.
+---@field assigned? boolean Desired membership.
+---@field expected_assigned? boolean Required prior membership.
+---@field id? integer Required for unit, item or building.
+---@field pos? AW.Position Required for position.
+---@field request_id? string Required for validation and execution. Up to 64 letters, digits, underscores, dots or hyphens.
+
+---@class AW.SimRequest: AW.SimAction
+---@field request_id string
+
+---@class AW.SimActionResult: AW.SimAction
+---@field state? 'pending'|'requested'|'applied'|'unchanged'|'failed'|'needs_review'
+---@field observation? 'before'|'after'|'unknown'
+---@field before? boolean|integer
+---@field after? boolean|integer
+---@field matches? boolean
+---@field replayed? boolean True for the original receipt returned without a second dispatch.
+---@field reason? string
+---@field permitted? boolean
+---@field reversible boolean
+---@field changes_world boolean
+
+---@class AW.SimWorker
+---@field id integer
+---@field job_id? integer
+---@field eligible? boolean
+---@field labor_enabled? boolean
+---@field screening 'restricted'|'candidate'|'unknown'
+---@field blockers AW.SimEvidence[]
+---@field unknown string[]
+---@field confidence AW.SimConfidence
+---@field complete boolean
+---@field access? AW.SimPath
+
+---@class AW.SimWorkerPage: AW.SimPage
+---@field job_id integer
+---@field rows AW.SimWorker[]
+
+---@class AW.SimStress: AW.SimPage
+---@field stress integer
+---@field tick integer
+---@field causality 'unknown'
+---@field previous_tick? integer
+---@field delta? integer
+
+---@class AW.SimNeeds
+---@field entries table[]
+---@field complete boolean
+
+---@class AW.SimRestrictions: AW.SimPage
+---@field unit_id integer
+---@field has_active_burrow? boolean
+---@field within? boolean
+
+---@class AW.SimSnapshotOptions: AW.SimInventoryOptions
+---@field identity? boolean
+---@field time? boolean
+---@field population? boolean
+---@field citizens? boolean
+---@field animals? boolean
+---@field units? boolean
+---@field buildings? boolean
+---@field jobs? boolean
+---@field workshops? boolean
+---@field hauls? boolean
+---@field military? boolean
+---@field mood? boolean
+---@field zones? boolean
+---@field burrows? boolean
+---@field locations? boolean
+---@field stockpiles? boolean
+---@field orders? boolean
+---@field inventory? boolean
+---@field reports? boolean
+---@field announcements? boolean
+---@field performance? boolean
+---@field map? boolean
+---@field area? AW.Area Required when map is selected.
+---@field view? AW.Position
+---@field summary_only? boolean Inventory counts without retaining individual item rows.
+---@field budget? integer Work per step, 1..128, default 32.
+---@field max_age? integer Cache lifetime in ticks, 0..1200.
+---@field limit? integer Retained rows across the revision, 1..2048.
+---@field refresh? boolean
+---@field interval? integer Poll interval in ticks, 5..403200.
+---@field capacity? integer Retained history samples, 1..64.
+---@field report_filter? AW.SimReportFilter
+---@field production? boolean Capture production events in history.
+---@field consumption? boolean Capture consumption events in history.
+---@field deaths? boolean Capture unit deaths in history.
+
+---@class AW.SimInventoryCounts
+---@field concealed integer
+---@field skipped integer
+---@field total integer
+---@field available integer
+---@field unknown integer
+---@field unknown_stacks integer
+---@field excluded integer
+---@field stacks integer
+
+---@class AW.SimSection
+---@field stale? boolean Source reported stale data.
+---@field scanned integer
+---@field offset? integer
+---@field count integer
+---@field done boolean
+---@field reason? string
+---@field complete boolean
+---@field consistent? boolean
+---@field summary? AW.SimInventoryCounts
+---@field tick? integer
+---@field value? table Scalar sample in history.
+
+---@class AW.SimStatus
+---@field schema integer
+---@field revision string Session-bound handle.
+---@field session string
+---@field cursor? string Present after collection finishes.
+---@field tick integer
+---@field last_tick integer
+---@field collected_ms? number
+---@field age_ticks integer
+---@field stale boolean
+---@field done boolean
+---@field complete boolean False when evidence is missing even if done is true.
+---@field sampled boolean
+---@field atomic boolean
+---@field count integer
+---@field sections table<AW.SimSectionName, AW.SimSection>
+
+---@class AW.SimSnapshot: AW.SimStatus
+---@field cached boolean
+---@field modules table<AW.SimSectionName, table> Scalar values or the first 64 retained rows and collection metadata.
+
+---@class AW.SimSnapshotPage: AW.SimPage
+---@field revision string
+---@field next_offset integer
+---@field done boolean
+---@field section AW.SimSection
+---@field stale boolean
+
+---@class AW.SimDeltaOptions
+---@field budget? integer 1..128.
+---@field refresh? boolean
+
+---@class AW.SimChange
+---@field section AW.SimSectionName
+---@field kind 'added'|'removed'|'replaced'|'changed'|'summary_changed'
+---@field id integer|string
+---@field fields? string[]
+
+---@class AW.SimDelta
+---@field age_ticks? integer
+---@field stale? boolean
+---@field revision? string
+---@field cursor? string Repeat the same cursor while done is false.
+---@field previous? string
+---@field done? boolean
+---@field baseline? boolean
+---@field changes? AW.SimChange[]
+---@field resync? boolean Rebuild the baseline when true.
+---@field incomplete? AW.SimSectionName[]
+---@field reason? string
+---@field from_tick? integer
+---@field to_tick? integer
+---@field sampled? boolean
+---@field may_have_missed? boolean
+---@field complete? boolean
+
+---@class AW.SimHistorySample
+---@field age_ticks? integer
+---@field stale? boolean
+---@field session string
+---@field revision string
+---@field tick integer
+---@field complete boolean
+---@field sections table<AW.SimSectionName, AW.SimSection>
+---@field events table[]
+---@field dropped_events integer
+---@field events_truncated? boolean
+---@field logistics? AW.SimLogistics
+
+---@class AW.SimHistory: AW.SimPage
+---@field session string
+---@field capacity integer
+---@field dropped integer
+---@field rows AW.SimHistorySample[]
+---@field next_offset integer
+---@field done boolean
+
+---@class AW.SimCapabilities
+---@field inventory_changes boolean
+---@field inventory_watch boolean
+---@field inventory_local_updates boolean
+---@field api integer
+---@field schema integer
+---@field session string
+---@field host AW.Host
+---@field sections AW.SimSectionName[]
+---@field max_revisions integer
+---@field max_rows integer
+---@field max_nodes integer
+---@field max_changes integer
+---@field max_budget integer
+---@field max_map_blocks integer
+---@field subscriptions integer
+---@field history_samples integer
+---@field page_size integer
+---@field sampled boolean
+---@field native_path boolean
+---@field native_subsystem_timings boolean
+---@field native_writes boolean
+---@field client_transport boolean
+---@field metrics table<string, boolean>
+
+---@class AW.SimObserver
+---@field schema integer
+---@field session string
+---@field enabled boolean
+---@field mode 'local_pull_adapter'
+---@field network boolean
+---@field read_only boolean
+---@field action_access boolean
+---@field arbitrary_code boolean
+---@field snapshot boolean
+---@field delta boolean
+
+---@class AW.SimSummary
+---@field session string
+---@field identity? AW.FortressIdentity
+---@field time? table
+---@field active_units? integer
+---@field buildings? integer
+---@field items_in_play? integer
+---@field orders? integer
+---@field squads? integer
+---@field complete boolean
+
+---@class AW.SimLoad: AW.SimSummary
+---@field liquid_tiles_observed? integer
+---@field jobs_observed? integer
+---@field animals_observed? integer
+---@field observation_tick? integer
+
+---@class AW.SimMetrics
+---@field tick integer
+---@field source string
+---@field paused? boolean
+---@field lua_kib number
+---@field simulation_fps? number
+---@field render_fps? number
+---@field native_module_timing 'unavailable'
+
+---@class AW.SimSectionMetrics
+---@field calls integer
+---@field scanned integer
+---@field skipped_links integer
+---@field ms number
+---@field max_ms number
+---@field next_budget integer
+---@field histogram_ms integer[] Non-overlapping bins ending at 1, 2, 4, 8, 16 and above 16 ms.
+
+---@class AW.SimScans
+---@field inventory? {clients:integer,streams:integer,hits:integer,scanned:integer,steps:integer,changes:integer}
+---@field by_section table<AW.SimSectionName, AW.SimSectionMetrics>
+---@field session string
+---@field calls table<string, {count: integer, ms: number, max_ms: number, errors: integer}>
+---@field scanned integer
+---@field steps integer
+---@field changes integer
+---@field subscriptions integer
+---@field callbacks integer
+---@field clock string
+---@field inclusive boolean
+
+---@class AW.SimCache
+---@field hits integer
+---@field misses integer
+---@field hit_rate? number
+---@field evictions integer
+---@field revisions integer
+---@field capacity integer
+
+---@class AW.SimPerformance
+---@field simulation AW.SimMetrics
+---@field load AW.SimLoad
+---@field cache AW.SimCache
+---@field scans AW.SimScans
+---@field aw? table
+---@field dispatch? table
+---@field scheduler? table
+
+---@class AW.SimRegion: AW.SimPage
+---@field components integer
+---@field unknown integer
+---@field stale boolean
+
+---@class AW.SimDependencies
+---@field id integer
+---@field job_id integer
+---@field order_id? integer
+---@field building_id? integer
+---@field built? boolean
+---@field items table[]
+---@field order_dependencies? AW.SimPage
+---@field order_error? string
+---@field prerequisite_jobs 'unknown'
+---@field tick integer
+---@field complete boolean
+
+---@class AW.SimPileSettings
+---@field id integer
+---@field enabled_categories table
+---@field filters table
+---@field complete boolean
+
+---@class AW.SimCapacity
+---@field id integer
+---@field offset integer
+---@field next_offset integer
+---@field size integer
+---@field tiles integer
+---@field occupied_tiles integer
+---@field unknown_tiles integer
+---@field unit 'map_tile'
+---@field done boolean
+---@field complete boolean
+
+---@class AW.SimWorkshop
+---@field id integer
+---@field type string
+---@field links AW.SimPileLinks
+---@field built? boolean
+---@field profile? table
+---@field jobs? table[]
+---@field contents? table[]
+---@field inventory? table
+---@field confidence AW.SimConfidence
+---@field complete boolean
+
+---@class AW.SimGraph: AW.SimPage
+---@field rows AW.SimPileLinks[]
+---@field edges {from: integer, to: integer, confidence: AW.SimConfidence, source: string}[]
+
+---@class AW.SimLabors
+---@field id integer
+---@field enabled string[]
+---@field disabled string[]
+---@field unknown string[]
+---@field complete boolean
+
+---@class AW.SimTraffic
+---@field pos AW.Position
+---@field traffic? string
+---@field traffic_id integer
+---@field restricted boolean
+
+---@class AW.SimBurrow
+---@field id integer
+---@field name? string
+---@field active? boolean
+---@field contains? boolean
+---@field suspended? boolean
+---@field block_count integer
+---@field unit_count integer
+---@field complete boolean
+
+---@class AW.SimZone
+---@field id integer
+---@field type? string
+---@field type_id integer
+---@field room boolean
+---@field active boolean
+---@field owner_unit_id? integer
+---@field location_id? integer
+---@field location? table
+---@field bounds {x1: integer, x2: integer, y1: integer, y2: integer, z: integer}
+---@field complete boolean
+
+---@class AW.SimHealth
+---@field unit_id integer
+---@field blood_count integer
+---@field blood_max integer
+---@field wound_count integer
+---@field infection_level integer
+---@field fever integer
+---@field pain integer
+---@field unconscious integer
+---@field paralysis integer
+
+---@class AW.SimMedical
+---@field unit_id integer
+---@field flags table<string, boolean>
+---@field history table[]
+---@field complete boolean
+
+---@class AW.SimHospital
+---@field id integer
+---@field type 'HOSPITAL'
+---@field resources? table
+---@field complete boolean
+
+---@class AW.SimFlows: AW.SimPage
+---@field unresolved integer
+
+---@class AW.SimPermissions
+---@field order_create? boolean
+---@field order_condition? boolean
+---@field priority? boolean
+---@field order? boolean
+---@field locate? boolean
+---@field pause? boolean
+---@field burrow? boolean
+
+---@param item_id integer
+---@param context? AW.SimItemContext
+---@return AW.SimAvailability? result
+---@return string? reason
+function Client:itemAvailability(item_id, context) end
+
+---Only confirmed available rows from this slice.
+---@param filter? AW.ItemFilter
+---@param context? AW.SimItemContext
+---@return AW.SimInventoryPage? result
+---@return string? reason
+function Client:availableItems(filter, context) end
+
+---Check partial and complete before using the count as a total.
+---@param filter? AW.ItemFilter
+---@param context? AW.SimItemContext
+---@return AW.SimInventorySummary? result
+---@return string? reason
+function Client:countAvailableItems(filter, context) end
+
+---@param item_id integer
+---@param context? AW.SimItemContext
+---@return AW.SimBlockerList? result
+---@return string? reason
+function Client:itemBlockers(item_id, context) end
+
+---@param filter? AW.ItemFilter
+---@param context? AW.SimItemContext
+---@return AW.SimInventorySummary? result
+---@return string? reason
+function Client:inventorySummary(filter, context) end
+
+---Inspect up to 512 input slots, including excluded and uncertain rows.
+---@param offset integer
+---@param budget integer
+---@param options? AW.SimInventoryOptions
+---@return AW.SimInventoryPage? result
+---@return string? reason
+function Client:inventoryPage(offset, budget, options) end
+
+---@class AW.InventoryWarmup
+---@field mode 'summary'|'details'|'changes'
+---@field steps integer
+---@field work_ms number
+---@field max_step_ms number
+---@field steps_ms number[]
+---@field step_names string[]
+---@field wait_frames integer
+---@field frames? integer Scheduler turns spent preparing, including waits, excluding callback delivery.
+---@field max_frame_ms? number Largest measured preparation cost in one turn.
+
+---Load inventory readers over several frames. Does not scan inventory. Cancel with cancelTask(key).
+---@param key string
+---@param mode 'summary'|'details'|'changes'
+---@param callback fun(timing:AW.InventoryWarmup?,reason:string?)
+---@return boolean? accepted
+---@return string? reason
+function Client:prepareInventoryScan(key, mode, callback) end
+
+---@class AW.InventoryFeedOptions
+---@field budget? integer Maximum raw slots per call, 1..128.
+---@field limit? integer Maximum changes per page, 1..128.
+---@field max_age? integer Stale threshold, in game ticks.
+---@field purpose? 'general'|'brewing'|'construction'|'trade'|'storage'
+---@field maxWear? integer
+
+---@class AW.InventoryFact
+---@field type? string
+---@field material? string
+---@field quality? integer
+---@field wear? integer
+---@field quantity? integer
+---@field available integer
+---@field status 'available'|'unknown'|'excluded'
+---@field complete boolean
+---@field forbidden boolean
+---@field rotten boolean
+---@field dump boolean
+---@field in_job boolean
+---@field in_building boolean
+---@field trade_designated boolean
+---@field military_equipment boolean
+---@field reserved boolean
+---@field holder_id? integer
+---@field container_id? integer
+---@field pos? AW.Position
+
+---@class AW.InventoryChange
+---@field id integer
+---@field kind 'added'|'removed'|'changed'
+---@field before? AW.InventoryFact
+---@field after? AW.InventoryFact
+---@field available_delta? integer
+---@field quantity_delta? integer
+
+---@class AW.InventoryWindow
+---@field generation? integer Present on results pages.
+---@field cursor string
+---@field phase 'scan'|'verify'|'changes'
+---@field baseline boolean
+---@field done boolean
+---@field changes AW.InventoryChange[]
+---@field scanned integer
+---@field size integer
+---@field tick integer
+---@field last_tick integer
+---@field age_ticks integer
+---@field sampled boolean
+---@field may_have_missed boolean
+---@field stale boolean
+---@field consistent boolean
+---@field complete boolean
+---@field summary? AW.SimInventoryCounts
+
+---Pass the newest returned cursor each time. Only publish staged changes when done.
+---@param cursor? string
+---@param options? AW.InventoryFeedOptions Only for the first call.
+---@return AW.InventoryWindow? page
+---@return string? reason
+function Client:inventoryChanges(cursor, options) end
+
+---@param cursor? string
+---@return boolean? cancelled
+---@return string? reason
+function Client:cancelInventoryChanges(cursor) end
+
+---@class AW.OrderPlanRequest
+---@field kind 'create'|'condition'|'review'
+---@field review? boolean Request an identity-bound, short-lived review handle.
+---@field review_token? table Original handle. Never copy, persist or transmit it.
+---@field template_id? integer
+---@field amount? integer
+---@field order_id? integer
+---@field condition_index? integer Zero-based native condition index.
+---@field expected_value? integer
+---@field value? integer
+
+---@class AW.OrderPlan
+---@field kind 'create'|'condition'
+---@field review_token? table
+---@field reviewed? boolean
+---@field replayed? boolean True for a historical review. Does not check the source again.
+---@field source_id integer
+---@field tick integer
+---@field read_only boolean
+---@field executable boolean
+---@field reason string
+---@field source AW.SimOrder
+---@field amount? integer
+---@field condition_index? integer
+---@field before? integer
+---@field after? integer
+---@field comparison? string
+---@field threshold_met? string
+
+---Read-only feasibility check. Does not authorize or submit work.
+---@param request AW.OrderPlanRequest
+---@return AW.OrderPlan? plan
+---@return string? reason
+function Client:planWorkOrder(request) end
+
+---@class AW.WorkOrderReceipt
+---@field request_id string
+---@field order_id integer
+---@field kind? 'order_create'|'order_condition'
+---@field state 'applied'|'needs_review'
+---@field observation 'before'|'after'|'unknown'
+---@field reason? string
+
+---Read both records and recheck the live order. Never grants, writes or retries.
+---@param request_id string
+---@return AW.WorkOrderReceipt? receipt
+---@return string? reason
+function Client:workOrderReceipt(request_id) end
+
+---@class AW.InventoryWatchOptions
+---@field interval? integer Simulation ticks per observation interval, 30..12000.
+---@field audit_every? integer Full audit every 1..8 intervals, default 1. Product with interval must not exceed 12000.
+---@field budget? integer Maximum stacks per scan step, 1..128.
+
+---@class AW.InventoryEvent
+---@field kind 'baseline'|'changes'|'hint'|'patch'|'resync'|'stopped'
+---@field provisional? boolean Preview only, never confirmation.
+---@field discard? boolean Clear the provisional layer without modifying the baseline.
+---@field estimate? AW.SimInventoryCounts Absolute preview, replace rather than add.
+---@field rows? AW.SimAvailability[] Current visible observations, never deltas.
+---@field updated_ids? integer[] Optional changed IDs in this hint's visible rows. Absence cannot establish removal.
+---@field changes? AW.InventoryChange[]
+---@field generation? integer
+---@field done? boolean
+---@field complete? boolean
+---@field stale? boolean
+---@field consistent? boolean
+---@field summary? AW.SimInventoryCounts
+---@field reason? string
+
+---Shared general inventory. Only publish reconciliation results on the last page.
+---@overload fun(self:AW.Client,key:string,callback:fun(event:AW.InventoryEvent)):boolean?,string?
+---@param key string
+---@param options AW.InventoryWatchOptions
+---@param callback fun(event:AW.InventoryEvent)
+---@return boolean? subscribed
+---@return string? reason
+function Client:watchInventory(key, options, callback) end
+
+---@param key string
+---@return boolean? removed
+---@return string? reason
+function Client:unwatchInventory(key) end
+
+---@param a AW.Position
+---@param b AW.Position
+---@return AW.SimPath? result
+---@return string? reason
+function Client:connectivity(a, b) end
+
+---Connectivity alone cannot establish reachability.
+---@param unit_id integer
+---@param target AW.SimTarget
+---@return AW.SimPath? result
+---@return string? reason
+function Client:canReach(unit_id, target) end
+
+---@param unit_id integer
+---@param item_id integer
+---@return AW.SimPath? result
+---@return string? reason
+function Client:canAccessItem(unit_id, item_id) end
+
+---@param unit_id integer
+---@param building_id integer
+---@return AW.SimPath? result
+---@return string? reason
+function Client:canAccessBuilding(unit_id, building_id) end
+
+---Geometric distance, independent of pathfinding.
+---@param a AW.Position
+---@param b AW.Position
+---@return AW.SimPath? result
+---@return string? reason
+function Client:pathDistance(a, b) end
+
+---@param unit_id integer
+---@param target AW.SimTarget
+---@return AW.SimPath? result
+---@return string? reason
+function Client:pathEstimate(unit_id, target) end
+
+---@param area AW.Area
+---@return AW.SimRegion? result
+---@return string? reason
+function Client:regionConnectivity(area) end
+
+---@param job_id integer
+---@return AW.SimJob? result
+---@return string? reason
+function Client:jobRequirements(job_id) end
+
+---@param job_id integer
+---@param options? AW.SimOptions
+---@return AW.SimDiagnosis? result
+---@return string? reason
+function Client:jobBlockers(job_id, options) end
+
+---@param job_id integer
+---@return AW.SimDependencies? result
+---@return string? reason
+function Client:jobDependencies(job_id) end
+
+---@param job_id integer
+---@param options? AW.SimOptions
+---@return AW.SimWorkerPage? result
+---@return string? reason
+function Client:jobCandidates(job_id, options) end
+
+---@param job_id integer
+---@return AW.SimJob? result
+---@return string? reason
+function Client:jobProgress(job_id) end
+
+---Pass options to inspect a bounded inventory slice.
+---@param job_id integer
+---@param options? AW.SimOptions
+---@return AW.SimDiagnosis? result
+---@return string? reason
+function Client:jobDiagnosis(job_id, options) end
+
+---@param options? AW.SimOptions
+---@return AW.SimPilePage? result
+---@return string? reason
+function Client:stockpiles(options) end
+
+---@param stockpile_id integer
+---@return AW.SimPile? result
+---@return string? reason
+function Client:stockpileInfo(stockpile_id) end
+
+---@param stockpile_id integer
+---@param options? AW.SimStockpileFilter
+---@return AW.SimPileSettings? result
+---@return string? reason
+function Client:stockpileSettings(stockpile_id, options) end
+
+---@param stockpile_id integer
+---@return AW.SimPileLinks? result
+---@return string? reason
+function Client:stockpileLinks(stockpile_id) end
+
+---Occupancy is measured in tiles.
+---@param stockpile_id integer
+---@param options? AW.SimOptions
+---@return AW.SimCapacity? result
+---@return string? reason
+function Client:stockpileCapacity(stockpile_id, options) end
+
+---@param workshop_id integer
+---@return AW.SimWorkshop? result
+---@return string? reason
+function Client:workshopInputs(workshop_id) end
+
+---@param workshop_id integer
+---@return AW.SimWorkshop? result
+---@return string? reason
+function Client:workshopOutputs(workshop_id) end
+
+---@param workshop_id integer
+---@param options? AW.SimOptions
+---@return AW.SimWorkshop? result
+---@return string? reason
+function Client:workshopSupply(workshop_id, options) end
+
+---@param options? AW.SimOptions
+---@return AW.SimGraph? result
+---@return string? reason
+function Client:supplyGraph(options) end
+
+---@param options? AW.SimOptions
+---@return AW.SimOrderPage? result
+---@return string? reason
+function Client:workOrders(options) end
+
+---@param order_id integer
+---@return AW.SimOrder? result
+---@return string? reason
+function Client:workOrderInfo(order_id) end
+
+---@param order_id integer
+---@return AW.SimPage? result
+---@return string? reason
+function Client:workOrderConditions(order_id) end
+
+---@param order_id integer
+---@return AW.SimPage? result
+---@return string? reason
+function Client:workOrderDependencies(order_id) end
+
+---@param order_id integer
+---@return AW.SimPage? result
+---@return string? reason
+function Client:workOrderJobs(order_id) end
+
+---@param order_id integer
+---@return AW.SimOrderStatus? result
+---@return string? reason
+function Client:workOrderStatus(order_id) end
+
+---@param unit_id integer
+---@return AW.SimLabors? result
+---@return string? reason
+function Client:unitLabors(unit_id) end
+
+---@param options? AW.SimOptions
+---@return AW.SimPage? result
+---@return string? reason
+function Client:workDetails(options) end
+
+---@param unit_id integer
+---@param options? AW.SimOptions
+---@return AW.SimPage? result
+---@return string? reason
+function Client:unitWorkDetails(unit_id, options) end
+
+---@param unit_id integer
+---@param job_id integer
+---@return AW.SimWorker? result
+---@return string? reason
+function Client:unitJobEligibility(unit_id, job_id) end
+
+---Candidates passing observed restrictions. Native assignment remains unknown.
+---@param job_id integer
+---@param options? AW.SimOptions
+---@return AW.SimWorkerPage? result
+---@return string? reason
+function Client:availableWorkers(job_id, options) end
+
+---@param unit_id integer
+---@return AW.SimWorker? result
+---@return string? reason
+function Client:workerRestrictions(unit_id) end
+
+---@param unit_id integer
+---@param filter? AW.SimPeopleFilter
+---@return AW.SimPage? result
+---@return string? reason
+function Client:unitEmotions(unit_id, filter) end
+
+---@param unit_id integer
+---@param filter? AW.SimPeopleFilter
+---@return AW.SimPage? result
+---@return string? reason
+function Client:unitThoughts(unit_id, filter) end
+
+---@param unit_id integer
+---@param filter? AW.SimPeopleFilter
+---@return AW.SimPage? result
+---@return string? reason
+function Client:unitMemories(unit_id, filter) end
+
+---@param unit_id integer
+---@param filter? AW.SimPeopleFilter
+---@return AW.SimStress? result
+---@return string? reason
+function Client:unitStressFactors(unit_id, filter) end
+
+---@param unit_id integer
+---@return AW.SimNeeds? result
+---@return string? reason
+function Client:unitNeedStatus(unit_id) end
+
+---@param filter? AW.SimPeopleFilter
+---@return AW.SimPage? result
+---@return string? reason
+function Client:burrows(filter) end
+
+---@param burrow_id integer
+---@param pos? AW.Position
+---@return AW.SimBurrow? result
+---@return string? reason
+function Client:burrowInfo(burrow_id, pos) end
+
+---@param unit_id integer
+---@param filter? AW.SimPeopleFilter
+---@return AW.SimRestrictions? result
+---@return string? reason
+function Client:unitBurrows(unit_id, filter) end
+
+---@param unit_id integer
+---@param pos? AW.Position
+---@param filter? AW.SimPeopleFilter
+---@return AW.SimRestrictions? result
+---@return string? reason
+function Client:unitRestrictions(unit_id, pos, filter) end
+
+---@param filter? AW.SimZoneFilter
+---@return AW.SimPage? result
+---@return string? reason
+function Client:zones(filter) end
+
+---@param zone_id integer
+---@return AW.SimZone? result
+---@return string? reason
+function Client:zoneInfo(zone_id) end
+
+---@param zone_id integer
+---@return AW.SimZone? result
+---@return string? reason
+function Client:roomInfo(zone_id) end
+
+---@param filter? AW.SimLocationFilter
+---@return AW.SimPage? result
+---@return string? reason
+function Client:locations(filter) end
+
+---@param pos AW.Position
+---@return AW.SimTraffic? result
+---@return string? reason
+function Client:trafficInfo(pos) end
+
+---@param filter? AW.SimReportFilter
+---@return AW.SimReportPage? result
+---@return string? reason
+function Client:announcements(filter) end
+
+---@param filter? AW.SimReportFilter
+---@return AW.SimReportPage? result
+---@return string? reason
+function Client:gameReports(filter) end
+
+---@param filter? AW.SimReportFilter
+---@return AW.SimReportPage? result
+---@return string? reason
+function Client:combatReports(filter) end
+
+---@param unit_id integer
+---@return AW.SimHealth? result
+---@return string? reason
+function Client:unitHealth(unit_id) end
+
+---@param unit_id integer
+---@param filter? AW.SimPeopleFilter
+---@return AW.SimPage? result
+---@return string? reason
+function Client:unitWounds(unit_id, filter) end
+
+---@param unit_id integer
+---@param filter? AW.SimPeopleFilter
+---@return AW.SimPage? result
+---@return string? reason
+function Client:unitBodyParts(unit_id, filter) end
+
+---@param unit_id integer
+---@return AW.SimMedical? result
+---@return string? reason
+function Client:unitMedicalNeeds(unit_id) end
+
+---@param filter? AW.SimMedicalFilter
+---@return AW.SimPage? result
+---@return string? reason
+function Client:medicalJobs(filter) end
+
+---@param location_id integer
+---@return AW.SimHospital? result
+---@return string? reason
+function Client:hospitalStatus(location_id) end
+
+---Coordinates are 16x16 block indices and a tile Z level.
+---@param block_x integer
+---@param block_y integer
+---@param z integer
+---@return AW.SimBlock? result
+---@return string? reason
+function Client:mapBlock(block_x, block_y, z) end
+
+---@param area AW.Area
+---@param options? AW.SimMapOptions
+---@return AW.SimBlockPage? result
+---@return string? reason
+function Client:mapBlocks(area, options) end
+
+---@param options AW.SimLayerOptions
+---@return AW.SimBlockPage? result
+---@return string? reason
+function Client:mapLayers(options) end
+
+---@param job_id integer
+---@return AW.SimHaul? result
+---@return string? reason
+function Client:haulInfo(job_id) end
+
+---@param filter? AW.JobHistoryFilter
+---@return AW.SimHaulHistory? result
+---@return string? reason
+function Client:haulHistory(filter) end
+
+---@param item_id integer
+---@return AW.SimHaulHistory? result
+---@return string? reason
+function Client:itemMovementHistory(item_id) end
+
+---@param stockpile_id integer
+---@return AW.SimFlows? result
+---@return string? reason
+function Client:stockpileFlows(stockpile_id) end
+
+---@param filter? AW.JobHistoryFilter
+---@return AW.SimLogistics? result
+---@return string? reason
+function Client:logisticsSummary(filter) end
+
+---@return AW.SimActionCapabilities? result
+---@return string? reason
+function Client:actionCapabilities() end
+
+---Each operation needs a local grant. World edits require a matching one-shot permit.
+---@param permission AW.SimPermissions
+---@return boolean? result
+---@return string? reason
+function Client:enableActions(permission) end
+
+---@param action AW.SimAction
+---@return AW.SimActionResult? result
+---@return string? reason
+function Client:previewAction(action) end
+
+---@param action AW.SimRequest
+---@return AW.SimActionResult? result
+---@return string? reason
+function Client:validateAction(action) end
+
+---Dispatch a permitted operation. Reusing a matching request ID returns its prior result.
+---@param action AW.SimRequest
+---@return AW.SimActionResult? result
+---@return string? reason
+function Client:executeAction(action) end
+
+---@param request_id string
+---@return AW.SimActionResult? result
+---@return string? reason
+function Client:actionStatus(request_id) end
+
+---Alias of createSnapshot. Omitting options selects identity, time and population.
+---@param options? AW.SimSnapshotOptions
+---@return AW.SimSnapshot? result
+---@return string? reason
+function Client:fortressSnapshot(options) end
+
+---@return AW.SimSummary? result
+---@return string? reason
+function Client:fortressSummary() end
+
+---@return AW.SimCapabilities? result
+---@return string? reason
+function Client:fortressCapabilities() end
+
+---@param revision string
+---@return AW.SimStatus? result
+---@return string? reason
+function Client:snapshotStatus(revision) end
+
+---Starts a sampled observation. Continue by revision until done, then verify complete.
+---@param options? AW.SimSnapshotOptions
+---@return AW.SimSnapshot? result
+---@return string? reason
+function Client:createSnapshot(options) end
+
+---Pass a completed cursor. Repeat while pending and rebuild the baseline on resync.
+---@param cursor string
+---@param options? AW.SimDeltaOptions
+---@return AW.SimDelta? result
+---@return string? reason
+function Client:getChanges(cursor, options) end
+
+---@param key string
+---@param options AW.SimSnapshotOptions
+---@param callback AW.SimDeltaCallback
+---@return boolean? result
+---@return string? reason
+function Client:subscribeChanges(key, options, callback) end
+
+---@param key string
+---@return boolean? result
+---@return string? reason
+function Client:unsubscribeChanges(key) end
+
+---@param revision string
+---@param budget? integer
+---@return AW.SimStatus? result
+---@return string? reason
+function Client:continueSnapshot(revision, budget) end
+
+---@param revision string
+---@return boolean? result
+---@return string? reason
+function Client:cancelSnapshot(revision) end
+
+---Page up to 128 retained rows. A pending section may receive additional rows.
+---@param revision string
+---@param section AW.SimSectionName
+---@param offset? integer
+---@param limit? integer
+---@return AW.SimSnapshotPage? result
+---@return string? reason
+function Client:snapshotPage(revision, section, offset, limit) end
+
+---Schedule bounded steps and return the revision immediately.
+---@param key string
+---@param options AW.SimSnapshotOptions
+---@param callback AW.SimScanCallback
+---@return string? result
+---@return string? reason
+function Client:scanSnapshot(key, options, callback) end
+
+---@param cursor string
+---@param options? AW.SimDeltaOptions
+---@return AW.SimDelta? result
+---@return string? reason
+function Client:mapChanges(cursor, options) end
+
+---@param key string
+---@param area AW.Area
+---@param callback AW.SimDeltaCallback
+---@return boolean? result
+---@return string? reason
+function Client:watchMapBlocks(key, area, callback) end
+
+---@param key string
+---@return boolean? result
+---@return string? reason
+function Client:unwatchMapBlocks(key) end
+
+---@overload fun(self: AW.Client, key: string, callback: AW.SimReportCallback): boolean?, string?
+---@param key string
+---@param filter AW.SimReportFilter?
+---@param callback AW.SimReportCallback
+---@return boolean? result
+---@return string? reason
+function Client:onAnnouncement(key, filter, callback) end
+
+---@overload fun(self: AW.Client, key: string, callback: AW.SimReportCallback): boolean?, string?
+---@param key string
+---@param filter AW.SimReportFilter?
+---@param callback AW.SimReportCallback
+---@return boolean? result
+---@return string? reason
+function Client:onGameReport(key, filter, callback) end
+
+---@param key string
+---@return boolean? result
+---@return string? reason
+function Client:offAnnouncement(key) end
+
+---@param key string
+---@return boolean? result
+---@return string? reason
+function Client:offGameReport(key) end
+
+---@return AW.SimMetrics? result
+---@return string? reason
+function Client:simulationMetrics() end
+
+---@return AW.SimLoad? result
+---@return string? reason
+function Client:worldLoadMetrics() end
+
+---@return AW.SimScans? result
+---@return string? reason
+function Client:scanMetrics() end
+
+---@return AW.SimCache? result
+---@return string? reason
+function Client:cacheMetrics() end
+
+---@return AW.SimPerformance? result
+---@return string? reason
+function Client:performanceSnapshot() end
+
+---Keep a bounded in-memory history until unsubscribed or the session ends.
+---@param key string
+---@param options AW.SimSnapshotOptions
+---@return boolean? result
+---@return string? reason
+function Client:subscribeHistory(key, options) end
+
+---@param key string
+---@return boolean? result
+---@return string? reason
+function Client:unsubscribeHistory(key) end
+
+---Return up to 64 retained samples from a zero-based offset.
+---@param key string
+---@param offset? integer
+---@param limit? integer
+---@return AW.SimHistory? result
+---@return string? reason
+function Client:exportHistory(key, offset, limit) end
+
+---@return AW.SimObserver? result
+---@return string? reason
+function Client:observerCapabilities() end
+
 ---@class AW.Core
 ---@field VERSION string
 ---@field API integer
@@ -3540,6 +5071,7 @@ function Client:clear() end
 ---@field DEBUG_API integer
 ---@field WORLD_API integer
 ---@field INVENTORY_API integer
+---@field SIMULATION_API integer AW 1.54.24+ (1)
 ---@field BUILDING_API integer
 ---@field JOB_API integer
 ---@field TERRAIN_API integer

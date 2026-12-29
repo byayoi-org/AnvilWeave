@@ -8,6 +8,12 @@ local host_api=reqscript('internal/anvilweave/hosts')
 local host_time=reqscript('internal/anvilweave/host-time')
 local host_events=reqscript('internal/anvilweave/host-events')
 
+-- Pass the adapters we already loaded to late-bound simulation readers.
+-- No native job, item or map vector is retained here.
+function simulation_adapters()
+    return host_items,host_jobs,host_buildings
+end
+
 local copy=reqscript('internal/anvilweave/queries').copySnapshot
 local period,stall_ticks,history_limit=10,1200,32
 events={}
@@ -131,6 +137,15 @@ local function route_for(s,links,old)
             c.first_pos=before and before.first_pos or c.pos
             c.first_in_transit=before and before.first_in_transit or false
             if not before then c.first_in_transit=c.carried or c.holder_id~=nil end
+            -- Observations only. A route can turn between samples, and a
+            -- first sighting inside a carrier says nothing about the source.
+            c.observed_distance=before and before.observed_distance or 0
+            c.pickup_tick=before and before.pickup_tick
+            if before and before.pos and c.pos then
+                local a,b=before.pos,c.pos
+                c.observed_distance=c.observed_distance+math.abs(a.x-b.x)+math.abs(a.y-b.y)+math.abs(a.z-b.z)
+            end
+            if before and not before.carried and c.carried and not c.pickup_tick then c.pickup_tick=s.tick end
             if before and same(old.haul.destination,route.destination)
                     and old.haul.container_id==route.container_id then
                 c.seen_away=before.seen_away
@@ -202,7 +217,7 @@ local function snapshot(j,old,now)
     local s={id=j.id,job=kind,hauling=hauling,tick=now,first_tick=old and old.first_tick or now,
         worker_id=u and u.id,worker_pos=u and pos(u.pos),building_id=h and h.id,
         pos=pos(j.pos),reaction=j.reaction_name~='' and j.reaction_name or nil,
-        repeating=not not j.flags['repeat'],suspended=not not j.flags.suspend,
+        repeating=not not j.flags['repeat'],suspended=not not j.flags.suspend,do_now=j.flags.do_now,
         item_lost=not not j.flags.item_lost,timer=j.completion_timer,item_ids={},inputs={}}
     if h and kind=='CustomReaction' and s.reaction then
         s.order_key=h.id..'/'..s.reaction

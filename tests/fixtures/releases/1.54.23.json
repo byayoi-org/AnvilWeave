@@ -1,0 +1,26 @@
+{
+  "version": "1.54.23",
+  "sourceCommit": "37551dffd55b3c4873f22df2de47e361a3149a6b",
+  "candidate": {
+    "anvilweave-1.54.23-windows-x64.zip": "476f5a449f5740e3ce0a6c5142d0f6b8cf46ebe51207a854ffd753ccb123e24f",
+    "anvilweave-1.54.23.zip": "ee72f03de6b2f9e6771f909e9de3edc9d72abc0253958ff69b86bca7cf7adba0",
+    "anvilweave-demo-1.54.23.zip": "bc82ab97764e71893c08d3b460fc347697f3285fb7c67bbb001d8d63cd97195a",
+    "anvilweave-demo-fr-1.54.23.zip": "faaad8be30f8e067c4df750f9966e392d91033340f3f8c083972085d9cf59694",
+    "anvilweave-plugins-0.3.0.zip": "3d97d05cdbdd9a02d81727df3ccee78cc7dab97f14019fb0b20dee06603b7672",
+    "anvilweave-sdk-0.6.36.zip": "518e720350b76f65fe220fc0b4605c9a59bdb48770956eeae76232dff060cc7a",
+    "anvilweave-worldgen-0.1.2.zip": "cdb917831b17ca284aa27f1174d8800ee0ab3fe2519b3d9b2226fc12cbbecfde"
+  },
+  "relay": {
+    "anvilweave-relay-1.0.0-windows-x64-docs1.zip": "e84a081cc16e0462193fe72971bc50022c334ffba53c560a489542cc3c84b28a",
+    "anvilweave-test-service-1.1.2.zip": "f18a1962a171e2d7f90125a57e11b063ce9129d3f5be5a8d5f44c6e261a60dd0",
+    "cargo-stock-1.0.0.zip": "318314663fd09e77549a90d732eed4f08edd5c1bcd69286ea4fd2e892ac6407e",
+    "relay-cargo-1.0.0.zip": "ce25d1b74271c8dc7473e287f4ee5a829c88f087944cdd1ed8df39796c735bbb",
+    "relay-inbox-1.0.0.zip": "0343d40f6ae1852005841c0756d7e0577d140954fdc3ba563c54df66b9bab4e3",
+    "relay-parcel-1.0.0.zip": "708df076f5aecec1943f201f251fa08035cfffe1f7b4f863e3a36c075c5a7d65"
+  },
+  "extras": {
+    "AnvilWeave-1.54.23-author-trial.zip": "7de66cf996328fd825172c93f39db581c2d74a3ea16cf1199df9e4fd5cf7958b",
+    "anvilweave-relay-test-kit-1.54.23.zip": "960b795a8efcbc1441580c48b943dfdc4dca606838de37f67cb888eeba7ce911",
+    "SHA256SUMS.txt": "115ced130ea87ee66c074be1997ababe1416fe63979d3686fda6c516be44fbfd"
+  }
+}

@@ -6,7 +6,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'dist' }
 $sdk = Join-Path $root 'sdk'
 . (Join-Path $sdk 'Archive.ps1')
-$version = '0.6.36'
+$version = '0.6.37'
 $playerVersion = '0.3.0'
 if ((Get-Content -LiteralPath "$sdk/README.md" -TotalCount 1) -cne "# AnvilWeave SDK $version") {
     throw 'SDK README version must match the SDK archive'
@@ -18,7 +18,9 @@ $samples = @(& (Join-Path $sdk 'aw.ps1') templates)
     'Pack-AnvilPlugin.ps1','PluginPackage.ps1','AnvilPlugins.ps1','NATIVE.md','PLUGINS.md',
     'templates/info.txt.in','templates/main.lua.in','templates/command.lua.in','templates/alias.lua.in','ALIASES.md','templates/README.md.in',
     'templates/translations.lua.in','templates/compat.lua.in','templates/lifecycle.lua.in','templates/portable.lua.in',
-    'editor/.luarc.json','editor/api.lua',
+    'editor/.luarc.json','editor/api.lua','SIMULATION.md','SIM-PEOPLE.md','SIM-INDUSTRY.md','SIM-ACCESS.md',
+    'simulation-example.lua','local-observer.lua','LOCAL-OBSERVER.md','SIM-LOGISTICS.md','SIM-WINDOW.md','SIM-CONTROL.md',
+    'SIM-INVENTORY.md','SIM-DIRECTIVE.md',
     'MILITARY.md','military/read-only.lua','military/fixtures.lua','military/example.lua',
     'military/observe.lua','military/batch.lua','military/batch-example.lua')
 foreach ($row in $samples) {

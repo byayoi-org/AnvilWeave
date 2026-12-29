@@ -107,6 +107,18 @@ local function report(self,err)
     self.notifying=false
 end
 
+local function changed(self,key)
+    local marker=self.markers and self.markers[key]
+    if marker then marker.n=marker.n+1 end
+    local stock=self.markers and self.markers['@inventory']
+    if self.item_signal or stock then
+        local id=key:match('^item%.(%d+)$') or key:match('^military%.item%.(%d+)$')
+        if id then
+            if stock then stock.n=stock.n+1 end
+            if self.item_signal then pcall(self.item_signal,tonumber(id)) end
+        end
+    end
+end
 -- Commit only after every preemption has been accepted. On mandatory removal
 -- another holder may veto an indirect takeover. Keep it in place, recompute
 -- the remaining winners, and retry on the next claim touching that holder.
@@ -178,14 +190,12 @@ local function change(self,remove,add,reason)
             end
         end
     end
-    if self.markers then
+    if self.markers or self.item_signal then
         for key,old in pairs(self.owners) do
-            local marker=self.markers[key]
-            if marker and owners[key]~=old then marker.n=marker.n+1 end
+            if owners[key]~=old then changed(self,key) end
         end
         for key in pairs(owners) do
-            local marker=self.markers[key]
-            if marker and not self.owners[key] then marker.n=marker.n+1 end
+            if not self.owners[key] then changed(self,key) end
         end
     end
     self.queue,self.index,self.owners,self.blocked,self.pins=queue,index,owners,blocked,pins
@@ -269,6 +279,12 @@ end
 function Claims:releaseMany(client,resources)
     self:assert_idle()
     return withdraw(self,client,group(self,resources),true)
+end
+
+function Claims:item_owners(id)
+    local owners=self.owners
+    if not next(owners) then return end
+    return holder(owners,'item.'..id),holder(owners,'military.item.'..id)
 end
 
 function Claims:holder(_,resource)

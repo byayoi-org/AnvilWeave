@@ -17,6 +17,9 @@ function list()
             {df='53.17',platform='windows',releases={'53.17-r1','53.17-r2'}},
             {df='53.18',platform='windows',releases={'53.18-r1'}},
         },
+        ['simulation-directives-v1']={
+            {df='53.18',platform='windows',releases={'53.18-r1'}},
+        },
         ['military-roster-v1']={
             {df='53.17',platform='windows',releases={'53.17-r1','53.17-r2'}},
             {df='53.18',platform='windows',releases={'53.18-r1'}},
