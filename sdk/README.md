@@ -1,8 +1,8 @@
-# AnvilWeave SDK 0.6.37
+# AnvilWeave SDK 0.6.38
 
 [通用模拟数据 API 1](SIMULATION.md) · [只读示例](simulation-example.lua) · [库存增量](SIM-INVENTORY.md) · [工作订单](SIM-DIRECTIVE.md) · [本地观察器](LOCAL-OBSERVER.md)
 
-从 AW 1.54.24 起支持。先检查 aw.SIMULATION_API 和实际宿主能力。原有 API 1 客户端可继续单独使用。
+从 AW 1.54.24 起支持。AW 1.54.25 新增库存过期原因、跨页容器复核、工单进度与分批查证。先检查 aw.SIMULATION_API 和实际宿主能力。原有 API 1 客户端可继续单独使用。
 
 [联合修复 · Repair plans](PLANS.md) · 用 `aw.repairPlans()` 比较多个提供者的版本组合，旧核心先检查 `aw.REPAIR_PLANS_API == 1`。
 

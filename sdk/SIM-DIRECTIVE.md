@@ -1,6 +1,6 @@
 # 单任务加急与工作订单调整
 
-适用于 AW 1.54.24、API 1。先检查 `aw.SIMULATION_API == 1`。实际写入与[其他受控操作](SIM-CONTROL.md)共用预览、校验、执行和查询收据接口，只在要塞主画面暂停时可用。当前适配 Windows x64 的 DF 53.18 与 DFHack 53.18-r1。模组应检测能力字段，旧版或未知宿主缺少能力时保留只读功能。
+适用于 AW 1.54.25、API 1。先检查 `aw.SIMULATION_API == 1`。实际写入与[其他受控操作](SIM-CONTROL.md)共用预览、校验、执行和查询收据接口，只在要塞主画面暂停时可用。当前适配 Windows x64 的 DF 53.18 与 DFHack 53.18-r1。模组应检测能力字段，旧版或未知宿主缺少能力时保留只读功能。
 
 ## 工作订单预演与可行性
 
@@ -124,7 +124,8 @@ end
 ```lua
 -- 在界面刷新回调中调用一次，切档后重新取得客户端。
 -- 旧版可能忽略第二个参数并执行同步查证。需要控制单帧开销时先检测能力。
-if not m:actionCapabilities().order_receipt_paging then return nil, 'unsupported_host' end
+local caps = m.actionCapabilities and m:actionCapabilities()
+if not (caps and caps.order_receipt_paging and m.workOrderReceipt) then return nil, 'unsupported_host' end
 local receipt, err, scan = m:workOrderReceipt(request_id, {max_lines=16})
 if err == 'journal_checking' then
     return 'checking', scan.checked_lines, scan.total_lines
@@ -137,7 +138,7 @@ return receipt.state, receipt.transaction, receipt.progress
 
 ### 追踪生产中的工单
 
-同一个请求号可按需反复只读查询。每次查询返回当前样本，AW 不在后台轮询。旧版不一定提供下列新增字段。展示进度前先检查 `receipt.progress`，已经有安全判断的调用方继续使用原来的 `state`、`reason` 和 `observation`。
+同一个请求号可按需反复只读查询。每次查询返回当前样本，AW 不在后台轮询。旧版不一定提供下列新增字段。展示进度前先检查 `caps and caps.order_progress` 和 `receipt.progress`，已经有安全判断的调用方继续使用原来的 `state`、`reason` 和 `observation`。
 
 - `transaction` 表示历史提交证据。只有安装和存档记录均已提交且一致才是 `committed`。若为 `missing_receipt`、`missing_journal` 或 `incomplete`，保留 `progress.state='unknown'`，现场相似的订单无法弥补缺失的证据。
 - `progress` 描述当前可见情况。即使精确的事后快照已因游戏推进而失效，仍可显示匹配工单当前的数量和关联任务。例如 `transaction='committed'`、`state='needs_review'`、`progress.state='partial'` 可以同时出现。停止自动化，向玩家展示当前剩余量，不要据此重派。

@@ -4108,8 +4108,41 @@ function Client:clear() end
 ---@field next_budget integer
 ---@field histogram_ms integer[] Non-overlapping bins ending at 1, 2, 4, 8, 16 and above 16 ms.
 
+---@class AW.InventoryScanMetrics
+---@field clients integer
+---@field streams integer
+---@field hits integer
+---@field scanned integer
+---@field steps integer
+---@field changes integer
+---@field rounds? integer
+---@field stale_rounds? integer
+---@field stale_age? integer
+---@field stale_creations? integer
+---@field stale_claims? integer
+---@field verify_steps? integer
+---@field gaps_verified? integer
+---@field gap_fallbacks? integer
+---@field before_records? integer
+---@field group_reads? integer
+---@field group_repairs? integer
+---@field group_moves? integer
+---@field group_rescans? integer
+---@field group_drift_repairs? integer
+---@field group_cross_checks? integer
+---@field drift_rounds? integer
+---@field watchers? integer
+---@field rebased? integer
+---@field signals? integer
+---@field overflow? integer
+---@field patches? integer
+---@field probes? integer
+---@field invalidations? integer
+---@field group_failures? table<string,integer>
+---@field discard_reasons? table<string,integer>
+
 ---@class AW.SimScans
----@field inventory? {clients:integer,streams:integer,hits:integer,scanned:integer,steps:integer,changes:integer}
+---@field inventory? AW.InventoryScanMetrics
 ---@field by_section table<AW.SimSectionName, AW.SimSectionMetrics>
 ---@field session string
 ---@field calls table<string, {count: integer, ms: number, max_ms: number, errors: integer}>

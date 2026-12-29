@@ -1,6 +1,6 @@
 # 观察可见库存与按游标同步
 
-AW 1.54.24 · API 1 · 只读、按需。显示库存概况时优先用自动观察。需要逐堆建立完整列表或自定义用途时使用游标。也可以使用[库存查询](SIM-ACCESS.md)或[共享快照](SIM-WINDOW.md)。
+AW 1.54.25 · API 1 · 只读、按需。显示库存概况时优先用自动观察。需要逐堆建立完整列表或自定义用途时使用游标。也可以使用[库存查询](SIM-ACCESS.md)或[共享快照](SIM-WINDOW.md)。
 
 ## 局部预览与复核频率
 
@@ -30,7 +30,7 @@ local ok, reason = m:watchInventory('stock_ui', {interval=300, budget=32, audit_
 - 无法恢复估算时仍能更新单行。局部订阅的 hint.updated_ids 若出现，仅含本次 rows 中已确认变化的可见物品编号。按 ID 覆盖对应界面行。勿从缺席推断删除，也勿将这些数量累加到总数。只关心可见物品时可直接读取 rows。
 - scanMetrics().inventory 增加 probes（轮转读取位置数）、patches（预览变化数）、avoided（用轮转检查代替完整复核的周期数）、point_only（退回逐项查证的周期数）、invalidations（预览失效次数）。这些是观察计数，不能推导游戏帧率。
 
-可用 scanMetrics().inventory 查看漂移轮数 drift_rounds、超龄轮数 stale_rounds、预览恢复次数 rebased、尾部读取 tail_reads、逐项复查 recheck_reads、单行变化 point_updates、额外尝试 shape_retries 和成功次数 shape_recovered。discard_reasons 按失效原因累计，不包含物品编号。
+可用 scanMetrics().inventory 查看漂移轮数 drift_rounds、过期轮数 stale_rounds、预览恢复次数 rebased、尾部读取 tail_reads、逐项复查 recheck_reads、单行变化 point_updates、额外尝试 shape_retries 和成功次数 shape_recovered。discard_reasons 按失效原因累计，不包含物品编号。
 
 ### 局部复核
 
@@ -149,7 +149,7 @@ end
 | --- | --- |
 | phase | scan 采集，verify 分批查证消失的旧 ID，changes 交付已完成的窗口 |
 | baseline、changes | 基线的每一行都作为 added。增量仅有 added、changed、removed，零变化时也会有最终页 |
-| tick、last_tick、age_ticks、stale | 窗口起点、最近一次采样或查证时刻、从起点算起的年龄以及是否超龄 |
+| tick、last_tick、age_ticks、stale | 窗口起点、最近一次采样或查证时刻、从起点算起的年龄以及是否过期（含信号变化） |
 | scanned、size | 实际扫描条数和起始原版列表长度。运行中两者可能不同 |
 | done、complete、consistent | 最后一页才有 done=true。存在未知量或检测到范围漂移会使 complete=false。范围漂移还会使 consistent=false |
 | summary | 交付阶段提供可见库存的 stacks、total、available、excluded、unknown、unknown_stacks、concealed、skipped。未知不作可用处理 |
