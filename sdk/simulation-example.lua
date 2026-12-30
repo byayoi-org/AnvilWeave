@@ -1,5 +1,7 @@
--- Copy this module to your own script path and call it after loading a fortress.
--- local reader = require('my_mod.simulation-example')
+--@ module=true
+-- Workshop: scripts_modinstalled/internal/my-mod/simulation-example.lua
+-- local reader = reqscript('internal/my-mod/simulation-example')
+-- Lua path: local reader = require('my_mod.simulation-example')
 -- local m = reqscript('anvilweave').mod('my_mod', 1)
 -- local revision, err = reader.scan(m, function(sample, reason)
 --     if not sample then print(reason); return end
@@ -10,7 +12,8 @@ local reader = {}
 local key = 'example.fortress_jobs'
 
 function reader.scan(m, receive)
-    if not m or type(m.fortressCapabilities) ~= 'function' then return nil, 'unsupported_api' end
+    if not m or type(m.fortressCapabilities) ~= 'function' or type(m.scanSnapshot) ~= 'function'
+        or type(m.snapshotPage) ~= 'function' then return nil, 'unsupported_api' end
     if type(receive) ~= 'function' then return nil, 'invalid_callback' end
     local caps, err = m:fortressCapabilities()
     if not caps or caps.schema ~= 1 then return nil, err or 'unsupported_api' end
@@ -27,6 +30,7 @@ end
 
 -- Invoke once per update of your view. Keep the old cursor until done.
 function reader.poll(m, cursor)
+    if not m or type(m.getChanges)~='function' then return nil,'unsupported_api' end
     local batch, reason = m:getChanges(cursor, {budget=24})
     if not batch then return nil, reason end
     if batch.resync then return nil, 'resync_required' end
@@ -56,6 +60,7 @@ function reader.inventory(m,receive)
 end
 
 function reader.cancelInventory(m)
+    if not m or type(m.cancelTask)~='function' then return false end
     return m:cancelTask(inventory_key)
 end
 
@@ -79,13 +84,19 @@ function reader.watchStock(m,receive)
 end
 
 function reader.stopStock(m)
-    if not m or type(m.unwatchInventory)~='function' then return false end
+    if not m or type(m.unwatchInventory)~='function' or type(m.cancelTask)~='function' then return false end
     local pending=m:cancelTask(panel)
     return m:unwatchInventory(panel) or pending
 end
 
 function reader.cancel(m)
+    if not m or type(m.cancelTask)~='function' then return false end
     return m:cancelTask(key)
 end
 
+-- DFHack caches the script environment, including when a command loads it
+-- before reqscript(). Plain Lua loaders keep the returned table only.
+if _ENV ~= _G and rawget(_ENV,'dfhack_flags') then
+    for name,fn in pairs(reader) do _ENV[name]=fn end
+end
 return reader

@@ -343,6 +343,69 @@ for _,lost in ipairs{'save','log'} do
 end
 
 -- Faults at the pending marker, native boundary and final acknowledgment.
+-- Rejection before the *first* byte is different from a torn journal.
+-- Both durable stores still look unused, but this client has seen failure.
+for _,action in ipairs{add,change} do
+    local f=fixture()
+    local h,m=open(f)
+    local id=action.request_id
+    local altered=action==add and create(id,2) or edit(id,7)
+    local other=action==add and edit(id) or create(id)
+    h.grant(action)
+    f.fault='append1'
+    local failed=assert(m:executeAction(action))
+    assert(failed.state=='needs_review' and failed.reason=='journal_unavailable')
+    assert(counters(f)=='0/1/0/0' and not next(f.save) and not m:actionCapabilities().world_writes)
+    failed.state,failed.order_id='applied',999
+    f.fault=nil
+    local function check(r)
+        assert(r.state=='needs_review' and r.observation=='unknown' and r.session_only)
+        assert(r.reason=='journal_unavailable' and r.transaction=='incomplete')
+        assert(r.request_id==id and r.order_id==(action==add and 11 or 8) and r.kind==action.kind)
+    end
+    local first=assert(m:actionStatus(id))
+    check(first)
+    first.state,first.progress.state='applied','queued'
+    local second=assert(m:workOrderReceipt(id,{max_lines=1}))
+    check(second)
+    assert(second.progress.state=='unknown' and second.progress.reason=='journal_unavailable')
+    local replay=assert(m:executeAction(action))
+    check(replay)
+    assert(replay.replayed and not replay.changes_world and not replay.reversible)
+    fail('needs_review',m:validateAction(action))
+    fail('request_conflict',m:executeAction(altered))
+    fail('request_conflict',m:previewAction(other))
+    fail('unknown_request',h.aw.mod('other',1):workOrderReceipt(id))
+    f.fault='read'
+    fail('journal_unavailable',m:workOrderReceipt(id))
+    f.fault=nil
+    h.command('pause','direct','allow')
+    assert(m:enableActions{pause=true})
+    fail('request_conflict',m:executeAction{kind='pause',paused=false,expected_paused=true,request_id=id})
+    h.command('work-order','direct','deny')
+    fail('permission_denied',m:executeAction(action))
+    for _,req in ipairs{action,altered,other} do
+        local ok,err=pcall(h.grant,req)
+        assert(not ok and tostring(err):find(req==action and 'needs_review' or 'request_conflict',1,true))
+    end
+    check(assert(m:workOrderReceipt(id)))
+    assert(counters(f)=='0/1/0/0' and (f.samples or 0)==0 and not next(f.save))
+    -- An unrelated request may still proceed. The failed create's candidate
+    -- order ID is reused, but cannot turn the earlier failure into success.
+    local fresh=create('fresh')
+    h.grant(fresh)
+    assert(m:executeAction(fresh).state=='applied' and f.calls==1)
+    check(assert(m:actionStatus(id)))
+    h.leave()
+    fail('stale_session',m:workOrderReceipt(id))
+    h,m=open(f)
+    fail('unknown_request',m:workOrderReceipt(id))
+    fail('permission_denied',m:executeAction(action))
+    receipt(f,m,'fresh','applied','after')
+    assert(f.calls==1)
+    h.leave()
+end
+print('PASS first append rejection: session-only receipt, immutable request, permission and restart isolation')
 local function interrupted(action,case)
     local fault,calls,observation,reason=table.unpack(case)
     local f=fixture()
@@ -378,6 +441,7 @@ for _,fault in ipairs{'partial1','partial2'} do
     f.fault=fault
     assert(m:executeAction(add).state=='needs_review')
     assert(f.calls==(fault=='partial1' and 0 or 1))
+    fail('journal_unavailable',m:workOrderReceipt('bed'))
     h.leave()
     f.fault=nil
     local before=counters(f)

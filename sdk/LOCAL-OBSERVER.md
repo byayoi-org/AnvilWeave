@@ -15,7 +15,8 @@ if not reader then return nil, err end
 -- 接入现有的低频主线程调度器，建议每 200 至 500 毫秒一次。
 local function on_update()
     local sent, status = reader:pump()
-    if status == 'closed' or status == 'transport_failed' then
+    if status == 'closed' or status == 'transport_failed'
+        or status == 'read_failed' or status == 'write_failed' then
         reader:close()
         return false
     end
@@ -68,6 +69,10 @@ AWOBS/1 8 SESSION bye
 当前分区包括 `time`（游戏时间及暂停）、`population`（活跃单位、建筑、在场物品、订单和小队计数）、`citizens` 和 `animals`（经宿主可见性过滤的单位编号、历史人物编号、种族、职业、工作编号及存活标记）、`performance`（模拟及渲染帧率、Lua 内存和采样刻）。活跃单位计数覆盖宿主活跃列表，不能当作公民人数。缺失字段代表未知。协议不输出姓名、报告正文、坐标、隐藏地图、原生对象、地址、脚本、任意命令与存档路径。
 
 采集是跨游戏刻采样，期间可能漏掉瞬时变化。`done` 表示处理结束，`complete` 表示覆盖是否完整，`stale` 表示时间已变化。`resync=true` 或变更超过 256 条时不要据此推断删除，请重新读取新版本并标记未知项。更换存档、回滚或游标被 AW 的共享缓存淘汰后，要重新取样。客户端停止拉取即停止采集，在下次 `pump` 或 `handle` 检测到 30 秒无成功请求或计时器倒退时释放会话。若调用方停止调度，也应主动 `close()`。
+
+### 增量时效
+
+`poll` 和 `delta` 在 `done=true` 时返回新快照的 `stale` 和 `age_ticks`。前者表示是否过期，后者为自新快照开始采集以来的游戏刻数。两次快照间的间隔与新快照自身的年龄可能不同。覆盖完整的结果仍可能已过期。界面只在 `complete == true`、`resync == false` 且 `stale == false` 时显示完整的近期样本。旧适配器缺少时效字段时按未知显示。
 
 ## 错误和限制
 

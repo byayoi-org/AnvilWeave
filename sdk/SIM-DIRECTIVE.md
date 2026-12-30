@@ -1,6 +1,6 @@
 # 单任务加急与工作订单调整
 
-适用于 AW 1.54.25、API 1。先检查 `aw.SIMULATION_API == 1`。实际写入与[其他受控操作](SIM-CONTROL.md)共用预览、校验、执行和查询收据接口，只在要塞主画面暂停时可用。当前适配 Windows x64 的 DF 53.18 与 DFHack 53.18-r1。模组应检测能力字段，旧版或未知宿主缺少能力时保留只读功能。
+适用于 AW 1.54.26、API 1。先检查 `aw.SIMULATION_API == 1`。实际写入与[其他受控操作](SIM-CONTROL.md)共用预览、校验、执行和查询收据接口，只在要塞主画面暂停时可用。当前适配 Windows x64 的 DF 53.18 与 DFHack 53.18-r1。模组应检测能力字段，旧版或未知宿主缺少能力时保留只读功能。
 
 ## 工作订单预演与可行性
 
@@ -113,7 +113,11 @@ end
 | needs_review | 停止自动化，并向玩家显示订单号与原因。missing_receipt 可能是读回旧存档，missing_journal 表示缺少安装侧记录，incomplete 表示提交中断，current_state_unconfirmed 表示当前状态已变或无法确认。 |
 | observation 为 before、after、unknown | 仅描述当前状态与原请求的关系。相似状态不足以认领未完成的写入。后续生产、其他队列变化或未暂停都可能使观察变成 unknown。 |
 | 返回 nil 和 journal_checking | 分批校验尚未完成。下一帧再用原请求号查询，不要执行或重新申请。 |
-| 返回 nil | unknown_request 表示两处均无该号证据。journal_unavailable 表示读取、完整性或写入校验失败。journal_full 时停止新增事务。禁止自动改号重发。 |
+| 返回 nil | unknown_request 表示本次查证找不到该请求的证据，不能推断从未执行。journal_unavailable 表示读取、完整性或写入校验失败。journal_full 时停止新增事务。禁止自动改号重发。 |
+
+**首次追加失败。** 若执行已经返回 `needs_review`，随后完整查证也确认安装日志和存档均无该号记录，当前客户端的 `actionStatus` 和 `workOrderReceipt` 仍可返回 `session_only=true` 的失败回执。其 `transaction='incomplete'`、`observation='unknown'` 和 `progress.state='unknown'` 表示没有持久提交证明。保留的订单号仅是当时的目标编号，日后可能被其他订单使用。不要据此认领产物。
+
+同一客户端不能重新授权该号，换参数或在创建与条件编辑间切换会报 `request_conflict`。允许查询时，同参执行重放只返回原失败状态，不触发再次写入。撤销许可后仍可查证。日志损坏、不可读或正在分批核验时，按上表处理，不用本地失败回执代替查证。清除客户端、切档或重启会丢弃会话记录。两处都没有持久证据时，重载后可能得到 `unknown_request`。调用方须保留未决请求并停止自动重试。
 
 安装根目录使用 `anvilweave-orders-v1.log` 和 `anvilweave-orders-v1.tips`，前者上限 4 MiB。仅执行时追加。摘要链与独立的末端记录相互核对，存档侧保存请求和脱离宿主对象的证据。安装侧待处理记录、存档待处理记录、原版执行与回读、存档完成回执、安装侧完成记录按此顺序执行。只有两处完成记录和当前证据均匹配才报告查证成功。中断后保留待核对状态，手工对照原版订单和备份。请将两份记录与存档一起备份。按单机单写者设计，文件刷新和回读无法保证断电落盘。两边证据一起丢失或被同步回滚、并发写入、恶意改写均超出保障范围。
 

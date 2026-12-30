@@ -6,7 +6,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (!$OutputDirectory) { $OutputDirectory = Join-Path $root 'dist' }
 $sdk = Join-Path $root 'sdk'
 . (Join-Path $sdk 'Archive.ps1')
-$version = '0.6.38'
+$version = '0.6.39'
 $playerVersion = '0.3.0'
 if ((Get-Content -LiteralPath "$sdk/README.md" -TotalCount 1) -cne "# AnvilWeave SDK $version") {
     throw 'SDK README version must match the SDK archive'
@@ -74,6 +74,20 @@ try {
         }
         & (Join-Path $stage 'aw.ps1') check ($name.Replace('-','_')) -Root $examples | Out-Null
     }
+    # The SDK and its installable Workshop example ship the same reader.
+    $board=Join-Path $examples 'aw-jobs-board'
+    $scripts=Join-Path $board 'scripts_modinstalled'
+    $internal=Join-Path $scripts 'internal/aw-jobs-board'
+    [void][IO.Directory]::CreateDirectory($internal)
+    foreach ($part in 'lua','txt','md') {
+        Assert-AnvilPath "$sdk/templates/jobs-board.$part.in" $false
+    }
+    [IO.File]::Copy("$sdk/templates/jobs-board.lua.in","$scripts/aw-jobs-board.lua")
+    [IO.File]::Copy("$sdk/templates/jobs-board.txt.in","$board/info.txt")
+    [IO.File]::Copy("$sdk/templates/jobs-board.md.in","$board/README.md")
+    [IO.File]::Copy("$stage/LICENSE","$board/LICENSE")
+    [IO.File]::Copy("$stage/simulation-example.lua","$internal/simulation-example.lua")
+    & (Join-Path $stage 'aw.ps1') check aw_jobs_board -Root $examples | Out-Null
     # Lab fixtures are intentionally outside the AW client collection. Two
     # unregistered DFHack scripts can be installed and tested independently.
     $lab = Join-Path $stage 'lab'

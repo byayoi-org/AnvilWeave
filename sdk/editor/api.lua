@@ -4130,13 +4130,28 @@ function Client:clear() end
 ---@field group_rescans? integer
 ---@field group_drift_repairs? integer
 ---@field group_cross_checks? integer
+---@field local_retries? integer
+---@field local_recovered? integer
+---@field shape_retries? integer
+---@field shape_recovered? integer
+---@field recheck_reads? integer
+---@field proof_failures? integer
+---@field suppressed_discards? integer
 ---@field drift_rounds? integer
 ---@field watchers? integer
 ---@field rebased? integer
 ---@field signals? integer
+---@field signal_replacements? integer
+---@field coalesced? integer
+---@field targeted? integer
+---@field native_created? boolean
 ---@field overflow? integer
 ---@field patches? integer
 ---@field probes? integer
+---@field avoided? integer
+---@field point_only? integer
+---@field point_updates? integer
+---@field tail_reads? integer
 ---@field invalidations? integer
 ---@field group_failures? table<string,integer>
 ---@field discard_reasons? table<string,integer>
@@ -4473,6 +4488,7 @@ function Client:planWorkOrder(request) end
 
 ---@class AW.WorkOrderReceipt
 ---@field transaction? 'committed'|'incomplete'|'missing_receipt'|'missing_journal'
+---@field session_only? boolean First journal write failed. This session can report needs_review without a durable receipt.
 ---@field progress? AW.OrderProgress
 ---@field request_id string
 ---@field order_id integer
@@ -4480,6 +4496,11 @@ function Client:planWorkOrder(request) end
 ---@field state 'applied'|'needs_review'
 ---@field observation 'before'|'after'|'unknown'
 ---@field reason? string
+
+---@class AW.WorkOrderReplay: AW.WorkOrderReceipt
+---@field replayed true
+---@field changes_world false
+---@field reversible false
 
 ---Read both records and recheck the live order. Never grants, writes or retries.
 ---@param request_id string
@@ -4905,12 +4926,12 @@ function Client:validateAction(action) end
 
 ---Dispatch a permitted operation. Reusing a matching request ID returns its prior result.
 ---@param action AW.SimRequest
----@return AW.SimActionResult? result
+---@return AW.SimActionResult|AW.WorkOrderReplay|nil result
 ---@return string? reason
 function Client:executeAction(action) end
 
 ---@param request_id string
----@return AW.SimActionResult? result
+---@return AW.SimActionResult|AW.WorkOrderReceipt|nil result A work order lookup may lack kind, changes_world and reversible.
 ---@return string? reason
 function Client:actionStatus(request_id) end
 

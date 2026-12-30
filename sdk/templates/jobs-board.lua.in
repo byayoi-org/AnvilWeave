@@ -1,0 +1,34 @@
+-- Run aw-jobs-board in a loaded fortress. Reads one window of native jobs.
+--@ module=true
+local ID = 'aw_jobs_board'
+local ok, aw = pcall(reqscript, 'anvilweave')
+if not ok or type(aw) ~= 'table' or aw.API ~= 1 or not aw.register then
+    if dfhack_flags.module then return end
+    qerror('aw-jobs-board needs AnvilWeave 1.54.24 or later in 1.x.')
+end
+
+aw.register(ID, {
+    version='1.0.0',
+    requires={anvilweave='^1.54.24'},
+})
+if dfhack_flags.module then return end
+local action, extra = ...
+if extra or action and action ~= 'cancel' then qerror('Usage: aw-jobs-board [cancel]') end
+local ready, why = aw.check(ID)
+if not ready then qerror(why or 'Run anvilweave doctor.') end
+local m, reason = aw.tryMod(ID, 1)
+if not m then qerror(reason or 'Load a fortress first.') end
+local reader = reqscript('internal/aw-jobs-board/simulation-example')
+if action == 'cancel' then
+    print(reader.cancel(m) and 'Scan cancelled.' or 'No pending scan.')
+    return
+end
+local started, err = reader.scan(m, function(sample, failure)
+    if not sample then print('Jobs unavailable: '..tostring(failure)); return end
+    if sample.stale or not sample.complete then
+        print('Job sample incomplete or stale. Run aw-jobs-board again.')
+        return
+    end
+    print(('Jobs sampled: %d (age: %d ticks)'):format(sample.job_count, sample.age_ticks))
+end)
+if not started then qerror('Cannot start job scan: '..tostring(err)) end

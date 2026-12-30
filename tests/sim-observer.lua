@@ -26,17 +26,22 @@ local function base()return root end
 g.dfhack.getDFPath=base
 g.dfhack.filesystem={getBaseDir=base,isdir=function(path) return path==root..'/dfhack-config' end,
     isfile=function(path) return files[path]~=nil end,exists=function(path)return files[path]~=nil end}
-local wire
+local wire,read_failure,write_failure
 local env=setmetatable({require=function(name)
     assert(name=='json')
     return {encode=function(reply) wire=reply;return '{}' end}
 end,io={open=function(path,mode)
     opens=opens+1
     if path==input and mode=='rb' then
-        return {read=function(_,limit) assert(limit==257);return files[path]:sub(1,limit) end,
+        return {read=function(_,limit)
+            assert(limit==257)
+            if read_failure then return nil,'fixture read failure' end
+            return files[path]:sub(1,limit)
+        end,
             close=function()return true end}
     end
     assert(path==output and mode=='ab' and not files[path])
+    if write_failure then return nil end
     files[path]=''
     return {seek=function(_,where)assert(where=='end');return #files[path] end,
         write=function(_,body) files[path]=files[path]..body;return true end,
@@ -95,15 +100,29 @@ request('delta '..key,'wrong_mode')
 units[2]={id=2,profession=123}
 assert(not request('poll '..key).done)
 assert(not request('poll '..key).done)
+g.df.global.world.frame_counter=10
 local delta=request('poll '..key)
+assert(delta.stale==true and delta.age_ticks==10 and delta.complete and not delta.resync)
 assert(delta.done and delta.previous==key and delta.revision~=key and #delta.changes==1)
 assert(delta.changes[1].id==2 and delta.changes[1].kind=='changed' and delta.may_have_missed)
 request('poll '..key,'wrong_cursor')
 assert(not request('poll '..delta.revision).done)
 assert(m:cacheMetrics().revisions==2)
 assert(request('cancel').cancelled and m:cacheMetrics().revisions==0)
+local baseline=request('snapshot citizens')
+assert(not baseline.done and not request('step '..baseline.revision).done)
+baseline=request('step '..baseline.revision)
+assert(baseline.done and baseline.age_ticks==0 and not baseline.stale)
+g.df.global.world.frame_counter=20
+assert(not request('delta '..baseline.revision).done)
+g.df.global.world.frame_counter=23
+assert(not request('delta '..baseline.revision).done)
+local final=request('delta '..baseline.revision)
+assert(final.done and final.age_ticks==3 and final.stale and final.complete and not final.resync)
+assert(request('cancel').cancelled)
 local scalar=request('snapshot time')
-assert(request('delta '..scalar.revision).done)
+local fresh=request('delta '..scalar.revision)
+assert(fresh.done and fresh.stale==false and fresh.age_ticks==0)
 local old=sid
 assert(request('hello',nil,'-').protocol==1 and sid~=old and m:cacheMetrics().revisions==0)
 request('caps','session_required',old)
@@ -129,11 +148,19 @@ files[input]=files[input]..'\n'
 files[output]='old'
 assert(select(2,o:pump())=='busy' and files[output]=='old')
 files[output]=nil
+read_failure=true
+assert(select(2,o:pump())=='read_failed' and not files[output])
+read_failure=false
 assert(o:pump() and files[output]=='{}\n' and wire.data.read_only)
 files[output]=nil
 assert(select(2,o:pump())=='idle')
 files[input]=string.rep('x',9999)
 assert(o:pump() and wire.error=='invalid_request' and #files[input]==9999)
+files[output],files[input],write_failure=nil,'AWOBS/1 2 - hello\n',true
+assert(select(2,o:pump())=='write_failed' and not files[output])
+o:close()
+assert(select(2,o:pump())=='closed')
+o=assert(sdk.open(m,{enabled=true,files=true}))
 h.leave()
 h.enter({})
 request('hello','session_changed','-')

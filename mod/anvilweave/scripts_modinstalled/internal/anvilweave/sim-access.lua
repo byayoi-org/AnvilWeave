@@ -354,6 +354,12 @@ local function inspect(row,obj,child,ctx,k,flags)
                 if not id(key) or key==k then unknown(row,'container_unknown',k);return end
                 if key==child then links=links+1 end
                 contents=contents+1
+                -- Private delta slice only. Correlate unreadable rows without
+                -- dereferencing child IDs or publishing a container listing.
+                if ctx.delta and not child then
+                    row.members=row.members or {}
+                    row.members[contents]=key
+                end
                 if ids then ids[key]=(ids[key] or 0)+1 end
             elseif denied[name] then block(row,denied[name],k)
             else unknown(row,'reference_unknown',k) end

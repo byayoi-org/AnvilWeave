@@ -83,6 +83,74 @@ local function window(generation,tick)
     return {gen=generation,tick=tick,phase='scan',offset=0,scanned=0,rows={},ids={},diff={},changed=0,
         count=0,matched=0,checked=0,absent=0,before={},saved=0,summary={},consistent=true,complete=true}
 end
+-- Keep at most one local repair budget of candidate IDs. Temporary
+-- count differences disappear as later pages arrive, but a directly
+-- observed disagreement must survive even if the counts balance again.
+local function remember_root(w,id,displaced)
+    if not w.slots then return end
+    w.disputes=w.disputes or {}
+    if w.disputes[id]==nil then
+        if (w.tracked or 0)>=8 then
+            if displaced then w.untracked=true end
+            return
+        end
+        w.tracked=(w.tracked or 0)+1
+    end
+    w.disputes[id]=displaced or w.disputes[id] or false
+end
+-- A container and its children may be sampled on different ticks, in
+-- either order. Balance the two counts per root for *all* readers. Do
+-- not let two moves in opposite directions cancel across different boxes.
+-- The scan-only index contains no host objects and needs no final walk.
+local function balance(w,id,delta)
+    w.links=w.links or {}
+    local old=get(w.links,id) or 0
+    local value=old+delta
+    if old==0 then
+        w.unmatched=(w.unmatched or 0)+1
+        remember_root(w,id,false)
+    elseif value==0 then
+        w.unmatched=w.unmatched-1
+        if w.disputes and w.disputes[id]==false then
+            w.disputes[id]=nil
+            w.tracked=w.tracked-1
+        end
+    end
+    put(w.links,id,value)
+end
+-- A reference-limit failure means neither direction of that row was
+-- observed. It already prevents a complete result. Do not compare unread
+-- links against zero or discard unrelated, verifiable local edits.
+local function account_links(w,row)
+    local id=row.id
+    local expected=w.expected and get(w.expected,id)
+    if expected then put(w.expected,id,nil) end
+    if row.contents==nil and not row.complete then
+        w.unread=w.unread or {}
+        put(w.unread,id,true)
+        local n=w.links and get(w.links,id)
+        if n and n~=0 then balance(w,id,-n) end
+        if expected then balance(w,expected,-1) end
+        return
+    end
+    if row.container_id and not (w.unread and get(w.unread,row.container_id)) then
+        balance(w,row.container_id,-1)
+    end
+    if not row.contents or row.contents==0 then return end
+    local count=row.contents
+    if row.members then
+        for _,key in ipairs(row.members) do
+            if key<id then
+                if w.unread and get(w.unread,key) then count=count-1 end
+            elseif (w.expected_count or 0)<capacity then
+                w.expected=w.expected or {}
+                put(w.expected,key,id)
+                w.expected_count=(w.expected_count or 0)+1
+            end
+        end
+    end
+    if count>0 then balance(w,id,count) end
+end
 -- Use the same ID ordering as host-items.in_play_find. A scan never chases
 -- new items indefinitely. Its upper ID is pinned by the very first slice.
 local function boundary(items,vector,i)
@@ -123,8 +191,10 @@ local function forward_count(items,w,slot,row,remaining,last)
                 later=later+1
             else
                 local child=fact(w,id)
-                if not child then return false end
+                if not child or w.unread and get(w.unread,id) then return false end
                 if parent_of(child)~=row.id then
+                    w.link_drift=true
+                    remember_root(w,row.id,true)
                     -- A contradictory backlink in this very page is not drift.
                     if not w.last or id>w.last then return false end
                     displaced=displaced or {}
@@ -157,7 +227,11 @@ local function resolve_forward(w,row,proof)
     -- An unusable link stays charged to the window's unresolved budget.
     if not row.complete or not row.quantity or row.contents~=0 then return end
     w.waiting_count=w.waiting_count-1
-    if row.container_id~=proof.root then proof[#proof+1]=row.id end
+    if row.container_id~=proof.root then
+        w.link_drift=true
+        remember_root(w,proof.root,true)
+        proof[#proof+1]=row.id
+    end
     proof.need=proof.need-1
     if proof.need==0 then
         -- Keep only previously visible displaced IDs or the numeric count.
@@ -223,6 +297,7 @@ local function scan(env,f,w,m,budget)
         end
         if data==prior then data=prior elseif old then change(w,id,prior) end
         put(w.rows,id,data)
+        account_links(w,row)
         if w.slots then
             repeat slot=slot+1 until not (p.concealed_at and p.concealed_at[slot])
             -- The live cursor may have moved back after a removal. Keep
@@ -303,11 +378,30 @@ end
 local function advance(env,f,w,m,budget)
     if w.phase=='scan' then
         local err=scan(env,f,w,m,budget)
-        if w.phase~='scan' or err then w.waiting,w.waiting_count=nil,nil end
+        if w.phase~='scan' or err then
+            if (w.unmatched or 0)>0 then w.link_drift=true end
+            if w.link_drift and w.slots then
+                local count=0
+                for id in pairs(w.disputes) do
+                    if get(w.links,id)~=0 then count=count+1 end
+                end
+                if count~=w.unmatched then w.untracked=true end
+            end
+            w.waiting,w.waiting_count,w.links=nil,nil,nil
+            w.expected,w.unread=nil,nil
+        end
         if err then return err end
     else
         local err=verify(env.items,f.latest,w,budget)
         if err then return err end
+        -- More rows may leave after the scan while we check older gaps.
+        -- Do not publish an otherwise clean diff over a shifted vector.
+        if w.consistent then
+            local vector=env.items.in_play()
+            local n=#vector
+            if n>capacity then return 'inventory_limit' end
+            if n~=w.size or n>0 and boundary(env.items,vector,n)~=w.ceiling then w.consistent=false end
+        end
     end
     w.last_tick=env.clock.tick()
     if w.phase=='verify' and (not f.latest or w.matched+w.absent==f.latest.count) then
@@ -319,7 +413,7 @@ end
 local function page(env,r,w,t)
     local age=t-w.tick
     local p={phase=w.phase,scanned=w.scanned,size=w.size,tick=w.tick,last_tick=w.last_tick,
-        age_ticks=age,stale=age<0 or age>r.options.max_age,consistent=w.consistent,
+        age_ticks=age,stale=age<0 or age>r.options.max_age,consistent=w.consistent and not w.link_drift,
         changes={},baseline=r.baseline,complete=false,done=false,sampled=true,may_have_missed=true}
     if w.phase~='changes' then return p end
     p.summary=env.copy(w.summary)
@@ -337,7 +431,7 @@ local function page(env,r,w,t)
     end
     if r.offset==n then
         p.done=true
-        p.complete=w.consistent and w.complete
+        p.complete=p.consistent and w.complete
         r.offset,r.gen,r.baseline=0,w.gen+1,false
     end
     return p
@@ -501,8 +595,11 @@ function new(env,session)
                     list[#list+1]=s
                 end
             end
+            -- Invalidating the cache revokes data, not a notification
+            -- that the shared job is unavailable or has stopped.
+            local control=event.kind=='resync' or event.kind=='stopped'
             for _,s in ipairs(list) do
-                if monitor~=g or g.epoch~=list.epoch then return end
+                if monitor~=g or not control and g.epoch~=list.epoch then return end
                 if g.subs[s.id]==s and (not s.first or event.kind~='changes' or event.done) then
                     local value=env.copy(event)
                     if s.every==1 or s.first then value.updated_ids=nil end
@@ -516,6 +613,13 @@ function new(env,session)
                 end
             end
         end
+        local function failed(reason)
+            if monitor~=g or g.closing then return end
+            g.closing=true
+            emit{kind='stopped',reason=reason,sampled=true}
+            stop()
+        end
+        g.failed=failed
         local function arm()
             cancel_timer()
             local ok,handle=pcall(env.clock.after,g.interval,'ticks',function()
@@ -524,7 +628,14 @@ function new(env,session)
                 g.cycles=g.cycles+1
                 if g.cycles>=g.every or not g.generation or g.force then g.scan=true
                 else g.probe=true end
-                if not wake() then stop();return end
+                if not wake() then
+                    if g.retry_wake then return failed('queue_full') end
+                    -- One retry at the normal interval, with no extra job.
+                    -- Revoke the displayed generation while we cannot run.
+                    g.retry_wake=true
+                    release(g)
+                    g.restart(true)
+                end
             end)
             if ok and handle then g.timer,g.previous_interval=handle,g.interval;return true end
         end
@@ -745,6 +856,14 @@ function new(env,session)
         -- recursively or use a reference as proof of presence or visibility.
         local function verify_groups(w,c,rows)
             local pending=c.pending
+            -- A hint about an unrelated item cannot certify the baseline.
+            -- Recheck its disputed roots before emitting the first estimate
+            -- from this overlay (including a retry after a discard).
+            if w.link_drift and not c.groups then
+                if w.untracked then return nil,'root_limit' end
+                pending=pending or {}
+                for id in pairs(w.disputes) do pending[id]=true end
+            end
             for _,r in ipairs(rows) do
                 local prior=c.overlay[r.id] or fact(w,r.id)
                 local prev=parent_of(prior)
@@ -1174,7 +1293,9 @@ function new(env,session)
                                 if p.age_ticks>defaults.max_age then stats.stale_age=stats.stale_age+1 end
                             end
                             if g.local_reads and w and w.slots and p.age_ticks<=defaults.max_age and w.claims==claims then
-                                g.cache=overlay(p.summary,not p.consistent or p.stale)
+                                -- Group checks can resolve a link discrepancy
+                                -- on a hint. Vector drift still needs a probe.
+                                g.cache=overlay(p.summary,not w.consistent or p.stale)
                             end
                             if g.offset>=p.size then g.offset=0 end
                         end
@@ -1184,8 +1305,7 @@ function new(env,session)
             end
             if g~=monitor then return false end
             if not g.scan and not g.probe and not g.timer and not arm() then
-                emit{kind='stopped',reason='timer_unavailable'}
-                stop()
+                failed('timer_unavailable')
                 return false
             end
             g.running=g.scan or g.queued>0 or g.welcome==true or g.probe==true
@@ -1194,15 +1314,18 @@ function new(env,session)
         wake=function()
             if g.running then return true end
             g.running=pcall(env.scheduler.add,env.scheduler,g,task,step)
+            if g.running then g.retry_wake=nil end
             return g.running
         end
+        g.wake=wake
         function g.signal(id)
             if not bounded(id,0,2147483647) then return end
             stats.signals=stats.signals+1
             enqueue(id)
             wake()
         end
-        function g.restart()
+        function g.restart(defer)
+            if g.closing then return end
             cancel_timer()
             g.epoch=(g.epoch or 0)+1
             g.dirty,g.queued,g.cache,g.overflow={},0,nil,false
@@ -1213,7 +1336,10 @@ function new(env,session)
             g.cycles,g.offset=0,0
             g.cursor,g.scan=nil,true
             for _,s in pairs(g.subs) do s.first=true end
-            if not wake() and not arm() then stop() end
+            if defer then
+                if not arm() then return failed('timer_unavailable') end
+                emit{kind='resync',reason='queue_full',sampled=true}
+            elseif not wake() and not arm() then failed('timer_unavailable') end
         end
         function g.configure()
             local budget,interval,every,local_reads=128,12000,8,false
@@ -1259,14 +1385,21 @@ function new(env,session)
             if ok and type(detach)=='function' then g.detach=detach;stats.native_created=true end
         end
         local g=monitor
+        if g.closing then return nil,'queue_full' end
+        if not g.subs[id] and stats.watchers>=16 then return nil,'inventory_busy' end
+        -- Secure the shared job before replacing an existing subscription
+        -- or changing cadence. A rejected caller must not disturb its peers.
+        if not g.wake() then
+            if stats.watchers==0 then g.stop() end
+            return nil,'queue_full'
+        end
         if not g.subs[id] then
-            if stats.watchers>=16 then return nil,'inventory_busy' end
             stats.watchers=stats.watchers+1
         end
         g.subs[id]={id=id,key=key,owner=m,label='inventory/'..key,fn=fn,budget=budget,interval=interval,
             every=every,first=true}
         if not g.scan then g.welcome=true end
-        if not g.configure() then g.stop();return nil,'queue_full' end
+        g.configure()
         return true
     end
     function api.unwatchInventory(m,key)
@@ -1276,7 +1409,8 @@ function new(env,session)
         if not g.subs[id] or g.subs[id].owner~=m then return false end
         g.subs[id]=nil
         stats.watchers=stats.watchers-1
-        if stats.watchers==0 or not g.configure() then g.stop() end
+        if stats.watchers==0 then g.stop()
+        elseif not g.closing and not g.configure() and not g.timer then g.failed('timer_unavailable') end
         return true
     end
     function api.release(m)

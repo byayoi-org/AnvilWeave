@@ -1,6 +1,6 @@
 # AnvilWeave 通用模拟数据接口
 
-AW 1.54.25 · SDK 0.6.38 · API 1 · 能力标记 `SIMULATION_API = 1`
+AW 1.54.26 · SDK 0.6.39 · API 1 · 能力标记 `SIMULATION_API = 1`
 
 1.54.25 新增跨页容器关联复核、过期原因计数和工作订单进度。读取回执可选分批校验。请先检查宿主能力，旧版可继续使用原来的查询方式。
 
@@ -21,6 +21,24 @@ if f then print(f.active_units, f.buildings, f.time and f.time.paused) end
 ```
 
 [独立示例](simulation-example.lua) 演示异步读取、翻页、增量轮询和取消。[LuaLS 声明](editor/api.lua) 列出方法、参数与返回结构。跨世界或重载后必须重新拿客户端。缓存键、修订号和本机只读观察器的请求编号均限本会话。创建工单和编辑条件的请求号需保留，重载后用 `m:workOrderReceipt(request_id)` 查证。无需原生插件、联网、外部进程或额外授权即可使用核心查询。
+
+## 工坊目录接入
+
+解压 SDK，将 `examples/aw-jobs-board` 整个复制到 `mods/`。安装 AW 后重启，进入要塞，在 DFHack 控制台运行 `aw-jobs-board`。大地图需等待几帧，输出显示采样任务数及年龄。用 `aw-jobs-board cancel` 取消尚未结束的读取。这个独立示例只读，无需其它客户端、联网、写入权限或原生插件。
+
+接入已有模组时，将 SDK 根目录的 `simulation-example.lua` 放入 `scripts_modinstalled/internal/my-mod/`。将下例的 `my-mod` 替换为自己的命令名。把这段放在模组已成功注册、要塞已加载并取得客户端 `m` 的命令处理函数内。不要在标题界面扫描模块时启动读取。
+
+```lua
+local reader = reqscript('internal/my-mod/simulation-example')
+local started, err = reader.scan(m, function(sample, why)
+    if not sample then print(why); return end
+    if sample.stale or not sample.complete then print('Refresh required'); return end
+    print(sample.job_count, sample.age_ticks)
+end)
+if not started then print(err) end
+```
+
+若文件安装在已有 Lua 搜索路径的 `my_mod/` 子目录，可沿用 `local reader = require('my_mod.simulation-example')`。两种加载方式公开同一组方法。窗口关闭时用 `reader.cancel(m)` 取消任务采样。选择库存观察时，先读[预览和失效规则](SIM-INVENTORY.md)，用 `reader.stopStock(m)` 退订。
 
 ## 按用途选择查询
 

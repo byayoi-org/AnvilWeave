@@ -1,0 +1,8 @@
+[ID:aw_jobs_board]
+[NUMERIC_VERSION:1000]
+[DISPLAYED_VERSION:1.0.0]
+[EARLIEST_COMPATIBLE_NUMERIC_VERSION:1000]
+[EARLIEST_COMPATIBLE_DISPLAYED_VERSION:1.0.0]
+[NAME:AW Jobs Board]
+[DESCRIPTION:Read-only job count example. Requires DFHack and AnvilWeave 1.54.24 or later in 1.x. Run aw-jobs-board in a fortress. 由月之神社同人社区开发维护。 https://byayoi.org/]
+[STEAM_TAG:dfhack]

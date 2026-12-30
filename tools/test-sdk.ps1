@@ -92,6 +92,14 @@ try {
     $mods = Join-Path $work 'mods'
     [void][IO.Directory]::CreateDirectory($mods)
     Copy-Item -LiteralPath $CoreDirectory -Destination (Join-Path $mods 'anvilweave') -Recurse
+    # Use the two real archives, not a module loaded from the source tree.
+    & $tool pack aw_jobs_board -Root "$sdkRoot/examples" | Out-Null
+    [IO.Compression.ZipFile]::ExtractToDirectory("$sdkRoot/examples/aw-jobs-board-1.0.0.zip",$mods)
+    $reader="$mods/aw-jobs-board/scripts_modinstalled/internal/aw-jobs-board/simulation-example.lua"
+    if ((Get-FileHash -LiteralPath $reader).Hash -ne (Get-FileHash -LiteralPath "$sdkRoot/simulation-example.lua").Hash) {
+        throw 'The installed simulation reader differs from the SDK'
+    }
+    [IO.File]::Copy("$base/tests/upgrade/run.lua","$work/host.lua")
     foreach ($id in @('../outside','a/b','anvilweave','anvilweave-demo','anvilweave_demo_fr','CON','a..b','a__b',"a'b",'9id','')) {
         Assert-StarterRejected 'unique lowercase ID' { & $tool new $id -Root $work }
     }
@@ -300,6 +308,8 @@ try {
     try {
         & $exe @prefix (Join-Path $base 'tests/sdk/types.lua')
         if ($LASTEXITCODE) { throw 'SDK declaration test failed' }
+        & $exe @prefix (Join-Path $base 'tests/sdk/jobs-board.lua')
+        if ($LASTEXITCODE) { throw 'Packaged Jobs Board test failed' }
         & $exe @prefix (Join-Path $base 'tests/sdk/center-roundtrip.lua')
         if ($LASTEXITCODE) { throw 'SDK conflict report import failed' }
         & $exe @prefix (Join-Path $base 'tests/sdk/projects.lua')

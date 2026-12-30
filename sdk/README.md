@@ -1,4 +1,4 @@
-# AnvilWeave SDK 0.6.38
+# AnvilWeave SDK 0.6.39
 
 [通用模拟数据 API 1](SIMULATION.md) · [只读示例](simulation-example.lua) · [库存增量](SIM-INVENTORY.md) · [工作订单](SIM-DIRECTIVE.md) · [本地观察器](LOCAL-OBSERVER.md)
 
@@ -111,7 +111,7 @@ SDK、示例和生成项目中的 AW 模板代码采用 [CC BY-NC-SA 4.0](LICENS
 
 **延迟查询**　AW 1.32 新增 `m:objectRef(kind, id)` 和 `m:resolveRef(ref)`。可在定时器和事件之间保留当前客户端的短期引用。用法和失效处理见[兼容性指南](COMPATIBILITY.md#delayed-object-reads-in-aw-132)。
 
-**直接试玩**　SDK 压缩包的 `examples/` 内有九个生成模板的样本，以及八个独立示例，共 17 个可运行的项目。把其中的 `river-cellar` 目录复制到 `mods/`，按下文第 2、3 步操作即可。无需运行脚本。发布自己的作品前请生成带有唯一 ID 的新项目。
+**直接试玩**　SDK 压缩包的 `examples/` 内有九个生成模板的样本和九个独立示例，共 18 个项目。把其中的 `river-cellar` 目录复制到 `mods/`，按下文第 2、3 步操作即可。也可试用[只读任务看板](SIMULATION.md#工坊目录接入)。无需运行打包脚本。发布自己的作品前请生成带有唯一 ID 的新项目。
 
 解压工具包，在 `anvilweave-sdk` 目录打开 PowerShell。用自己的唯一名称替换 `river_cellar`，执行第一行即可生成独立项目。后两行分别检查目录与版本、生成安装包。
 

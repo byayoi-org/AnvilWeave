@@ -66,8 +66,9 @@ local function mailbox()
         if not fs.isfile(input) then last=nil;return false,'idle' end
         local f=io.open(input,'rb')
         if not f then return false,'read_failed' end
-        local line=f:read(max_request+1)
+        local line,read_error=f:read(max_request+1)
         f:close()
+        if read_error then return false,'read_failed' end
         if not line or line==last then return false,'idle' end
         -- Only a complete LF-terminated request, or an oversized request to
         -- reject. Do not process twice if publication is interrupted.
@@ -134,7 +135,8 @@ function Observer.open(m, options)
         current,done=r.revision,r.done
         local s=r.sections[section]
         return {section=section,revision=current,done=done,complete=r.complete,count=r.count,
-            stale=r.stale,tick=r.tick,last_tick=r.last_tick,scanned=s.scanned,reason=token(s.reason),
+            stale=r.stale,age_ticks=r.age_ticks,tick=r.tick,last_tick=r.last_tick,
+            scanned=s.scanned,reason=token(s.reason),
             watching=watching}
     end
     local function dispatch(req,now)
@@ -205,7 +207,7 @@ function Observer.open(m, options)
         end
         return {revision=current,previous=d.previous,changes=changes,done=true,complete=d.complete,
             section=section,resync=d.resync,reason=token(d.reason),may_have_missed=true,
-            from_tick=d.from_tick,to_tick=d.to_tick}
+            stale=d.stale,age_ticks=d.age_ticks,from_tick=d.from_tick,to_tick=d.to_tick}
     end
     function service:handle(line)
         local reply={version=1}

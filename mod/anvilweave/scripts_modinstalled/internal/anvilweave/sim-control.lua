@@ -109,7 +109,7 @@ function new()
     local service={}
     function service.release(m)
         states[m]=nil
-        if tx then tx.release(m) end
+        if tx then tx.clear(m) end
         if directive then directive.release(m) end
     end
     function service.workOrderReceipt(m,id,options)
@@ -188,7 +188,7 @@ function new()
             if not prev and s.count>=64 then return nil,'request_limit' end
             local r,err=transactions().action(m,a,execute and 'execute' or 'validate',true)
             if execute and r and not prev then
-                s.requests[a.request_id]={durable=true,result=copy(r)}
+                s.requests[a.request_id]={durable=true}
                 s.count=s.count+1
             end
             return r,err

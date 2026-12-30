@@ -1,0 +1,9 @@
+# AW Jobs Board
+
+安装 DFHack 和 AW 1.54.24 或后续 1.x 版。把整个 aw-jobs-board 目录放到 mods 下，重启后加载要塞。在 DFHack 控制台执行 `aw-jobs-board`，按帧读取一次任务数量和样本年龄。执行 `aw-jobs-board cancel` 取消未完成的读取。没有写入或联网入口。
+
+Install DFHack and AW 1.54.24 or a later 1.x release. Copy this whole directory into mods and restart. In a loaded fortress run `aw-jobs-board` for one read-only job count or `aw-jobs-board cancel` to cancel a pending scan. Incomplete or stale samples are marked unavailable.
+
+用自己的 ID 创建新项目，再复制 internal 目录中的 simulation-example.lua 到自己的命令子目录，并在入口中调整 reqscript 路径。不要复制示例的注册 ID。
+
+Developed and maintained by [月之神社同人社区](https://byayoi.org/). [CC BY-NC-SA 4.0](LICENSE)

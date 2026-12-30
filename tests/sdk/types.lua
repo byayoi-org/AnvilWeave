@@ -236,6 +236,35 @@ local function verify(prefix,mod,self)
 end
 local core=verify('Core%.',aw,0)
 local methods=verify('Client:',client,1)
+-- Function coverage alone cannot detect missing fields on a returned object.
+if aw.check('anvilweave','^1.54.24') then
+    local m=aw.mod('sdk_test')
+    m:cancelInventoryChanges('never_started') -- initialize metrics without starting a scan
+    local metrics=assert(m:scanMetrics().inventory)
+    local block=assert(text:match('class AW%.InventoryScanMetrics\r?\n(.-)\r?\n\r?\n'))
+    local fields={}
+    for key,kind in block:gmatch('@field ([%w_]+)%?? ([^%s]+)') do
+        assert(not fields[key],'Duplicate inventory metric '..key)
+        fields[key]=kind
+    end
+    local count=0
+    for key,value in pairs(metrics) do
+        local kind=math.type(value) or type(value)
+        if kind=='table' then kind='table<string,integer>' end
+        assert(fields[key]==kind,('Inventory metric %s expected %s, got %s'):format(key,kind,tostring(fields[key])))
+        count=count+1
+    end
+    assert(count>0 and fields.native_created=='boolean' and fields.proof_failures=='integer')
+    local receipt=assert(text:match('class AW%.WorkOrderReceipt\r?\n(.-)\r?\n\r?\n'))
+    assert(receipt:find('@field kind? ',1,true) and receipt:find('@field session_only? boolean',1,true))
+    assert(not receipt:find('@field changes_world ',1,true) and not receipt:find('@field reversible ',1,true))
+    local function result(name)
+        return assert(text:match('@return ([^%s]+) result[^\n]*\n[^\n]*\nfunction Client:'..name..'%('))
+    end
+    assert(result('actionStatus'):find('AW.WorkOrderReceipt',1,true))
+    assert(result('executeAction'):find('AW.WorkOrderReplay',1,true))
+    print(('SDK inventory fields verified: %d metrics, receipt and replay result types.'):format(count))
+end
 for k,v in pairs(aw) do
     if k=='VERSION' or k:match('API$') then
         assert(text:find('---@field '..k..' '..(type(v)=='string' and 'string' or 'integer'),1,true),k)

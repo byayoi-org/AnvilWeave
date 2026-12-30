@@ -7,6 +7,10 @@ local clock=reqscript(lib..'host-time')
 local directive=reqscript(lib..'sim-directive')
 local copy=reqscript(lib..'queries').copySnapshot
 local tickets=setmetatable({},{__mode='k'})
+-- A failed first append can leave both stores empty. Keep a bounded record
+-- per client (sim-control limits requests to 64). A revoked grant must not
+-- erase this evidence or silently make the ID available for another write.
+local failures=setmetatable({},{__mode='k'})
 local fields={
     order_create={kind=true,request_id=true,job=true,amount=true},
     order_condition={kind=true,request_id=true,order_id=true,condition_index=true,expected_value=true,value=true},
@@ -31,6 +35,10 @@ function supported()
     return ok and active and directive.supported('order_amount')
 end
 function release(m) tickets[m]=nil end
+function clear(m)
+    release(m)
+    failures[m]=nil
+end
 local function current(t)
     if not t or t.tick~=clock.tick() then return false end
     local elapsed=clock.milliseconds()-t.ms
@@ -47,12 +55,21 @@ local function inspect(m,id,a,max_lines)
     if not supported() then return nil,'unsupported_host' end
     local key=journal.identify(m,id)
     local sig=a and journal.signature(a)
-    local r,err,p,checking=journal.lookup(key,sig,max_lines)
+    local failed=failures[m] and failures[m][id]
+    if failed and failed.key~=key then return nil,'identity_unknown' end
+    if failed and sig and failed.sig~=sig then return nil,'request_conflict' end
+    local r,err,p,checking=journal.lookup(key,sig or failed and failed.sig,max_lines)
+    -- Only a completed check of two empty records permits this fallback.
+    -- Never mask a torn journal, a pending lookup or fresh durable evidence.
+    if not r and not err and failed then
+        r={state='needs_review',observation='unknown',kind=failed.kind,
+            order_id=failed.order_id,reason=failed.reason,session_only=true}
+    end
     if r then
         r.request_id=id
         -- The two durable records describe the past. A later production step
         -- can invalidate the exact post-write snapshot, never the spent ID.
-        r.transaction=r.state=='applied' and 'committed' or r.reason
+        r.transaction=r.session_only and 'incomplete' or r.state=='applied' and 'committed' or r.reason
         if p then
             assert(accepts(p.action) and p.action.request_id==id)
             r.kind=p.action.kind
@@ -123,6 +140,9 @@ local function process(m,a,mode,on)
     else
         result.state,result.observation='needs_review','unknown'
         result.reason=ran and reason or 'journal_unavailable'
+        failures[m]=failures[m] or {}
+        failures[m][a.request_id]={key=key,sig=sig,kind=a.kind,
+            order_id=witness.order_id,reason=result.reason}
     end
     return result
 end

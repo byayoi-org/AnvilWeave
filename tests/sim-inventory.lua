@@ -1,6 +1,16 @@
 -- Offline, deterministic API 1 clients. Timers and native events are simulated.
 local h=assert(loadfile('tests/upgrade/run.lua','t'))('get_test_host')('mod/anvilweave')
 local aw=h.aw
+-- Only the two mock inventory modules use this clock. Process scheduling
+-- must not decide whether a two-item tail fits into a 2 ms slice. Keep
+-- map ticks, frame callbacks and the process-wide os library independent.
+local scan_us,step_us=0,10
+local scan_os=setmetatable({clock=function()
+    scan_us=scan_us+step_us
+    return scan_us/1000000
+end},{__index=os})
+aw.reqscript('internal/anvilweave/sim-access').os=scan_os
+aw.reqscript('internal/anvilweave/sim-inventory').os=scan_os
 local df,api,world=aw.df,aw.dfhack,aw.df.global.world
 function api.getDFHackVersion() return '53.18-r1' end
 function api.getDFVersion() return '53.18' end
@@ -643,7 +653,7 @@ local function drift_recovery()
     -- A signal can arrive before the next slice of a different part of
     -- the vector. Check the root and every visible sibling before showing
     -- a new total. A hidden, moved or duplicate sibling must fail closed.
-    for _,mode in ipairs{'join','leave','swap','new_root','parent_claim','new_claim','hidden_old','hidden_now',
+    for _,mode in ipairs{'join','leave','swap','new_root','slow_tail','parent_claim','new_claim','hidden_old','hidden_now',
             'nested','broken','moved','excess','duplicate','untracked','stale'} do
         reset(30)
         local box=raw[19]
@@ -668,9 +678,10 @@ local function drift_recovery()
             table.remove(box.general_refs,1)
             remove(21)
         end
-        if mode=='new_root' then
+        if mode=='new_root' or mode=='slow_tail' then
             local fresh=add(31)
             inside(add(32),fresh)
+            if mode=='slow_tail' then step_us=3000 end
         else
             if mode~='leave' then inside(add(31),box) end
             raw[22].qty=4
@@ -685,9 +696,20 @@ local function drift_recovery()
             advance(30)
         else slots.anvilweave(31) end
         until_ready(function() return #events==1 end,'group '..mode)
+        step_us=10
         local e=events[1]
         local safe=({join=true,leave=true,swap=true,parent_claim=true,new_claim=true,stale=true})[mode]
-        if mode=='new_root' then
+        if mode=='slow_tail' then
+            -- A partial tail must revoke the preview. Once the next probe
+            -- can afford both rows, require the same result as new_root.
+            assert(e.discard and e.reason=='tail_unverified' and not e.estimate and not next(e.changes))
+            assert(metrics().group_repairs==initial.group_repairs)
+            advance(30)
+            until_ready(function() return #events==2 end,'tail recovery')
+            e=events[2]
+            assert(metrics().shape_recovered==initial.shape_recovered+1)
+        end
+        if mode=='new_root' or mode=='slow_tail' then
             assert(e.estimate and e.estimate.available==64 and #e.changes==2)
             assert(e.changes[2].id==32 and e.changes[2].after.container_id==31)
             assert(metrics().group_repairs==initial.group_repairs+1)
@@ -1069,6 +1091,67 @@ local function drift_recovery()
         assert(patch.estimate and patch.estimate.available==47 and patch.estimate.unknown==2)
         assert(a:unwatchInventory('unknown_count') and not next(timers) and not slots.anvilweave)
     end
+    -- Four bags have 130 real forward links each. Two also sit inside
+    -- a barrel, one before and one after it in the ID order. Over-budget
+    -- rows cannot provide a count or backlink. Neither implies movement.
+    do
+        reset(527)
+        local barrel,bags=raw[265],{1,2,526,527}
+        for i,id in ipairs(bags) do
+            local bag=raw[id]
+            if i==2 or i==3 then
+                inside(bag,barrel)
+                bag.flags.container=true -- retain the outer link when adding contents
+            end
+            local start=({4,134,266,396})[i]
+            for k=start,start+129 do inside(raw[k],bag) end
+        end
+        local base,rows=finish(a,assert(a:inventoryChanges(nil,{budget=32})))
+        assert(not base.complete and base.consistent,'stationary oversized bags')
+        assert(base.summary.available==6 and base.summary.unknown==1048)
+        for _,id in ipairs(bags) do
+            local r=rows[id].after
+            assert(not r.complete and r.status=='unknown' and r.available==0 and not r.container_id)
+        end
+        for id,parent in pairs{[4]=1,[134]=2,[266]=526,[525]=527} do
+            local r=rows[id].after
+            assert(not r.complete and r.status=='unknown' and r.available==0 and r.container_id==parent)
+        end
+        assert(a:cancelInventoryChanges(base.cursor))
+        raw[525].flags.hidden=true
+        local hidden,visible=finish(a,assert(a:inventoryChanges(nil,{budget=32})))
+        assert(not visible[525] and hidden.summary.concealed==1 and not hidden.complete)
+        assert(hidden.summary.available==6 and hidden.summary.unknown==1046)
+        assert(a:cancelInventoryChanges(hidden.cursor))
+        raw[525].flags.hidden=false
+        -- Local observers gather additional forward evidence. Recheck the
+        -- same stationary layout, then move a different visible item into
+        -- a box between pages. The unknown bags must not mask this conflict.
+        for _,move in ipairs{false,true} do
+            local scanned,result=metrics().scanned
+            assert(a:watchInventory('large_bags',{interval=30,budget=32,audit_every=4},function(e)
+                if e.kind=='baseline' then result=e end
+            end))
+            until_ready(function() return metrics().scanned>=scanned+32 end,'first bag page')
+            if move then inside(raw[3],raw[264]) end
+            advance(1)
+            until_ready(function() return result end,'last bag page')
+            assert(not result.complete and result.consistent==(not move),'bag observer '..tostring(move))
+            assert(result.summary.available==6 and result.summary.unknown==1048)
+            assert(a:unwatchInventory('large_bags') and not next(timers) and not slots.anvilweave)
+        end
+        -- Manual reader, opposite order. Read the child before withdrawal,
+        -- then the now empty box. Only the next clean pass is consistent.
+        local start=assert(a:inventoryChanges(nil,{budget=32}))
+        assert(start.scanned==32)
+        outside(raw[3],raw[264])
+        advance(1)
+        local drift=finish(a,assert(a:inventoryChanges(start.cursor)))
+        assert(not drift.complete and not drift.consistent)
+        local fresh=finish(a,assert(a:inventoryChanges(drift.cursor)))
+        assert(not fresh.complete and fresh.consistent and fresh.summary.unknown==1048)
+        assert(a:cancelInventoryChanges(fresh.cursor))
+    end
     -- Retry once on the next regular probe, including changed records that
     -- are not in the rotating slice. Never revive stale or concealed data.
     for _,mode in ipairs{'restored','hidden','persistent','claimed','links','gone'} do
@@ -1395,10 +1478,127 @@ local function drift_recovery()
     assert(last.rebased-initial.rebased==12 and last.scanned-initial.scanned==480)
     assert(last.drift_rounds-initial.drift_rounds==12 and last.stale_rounds-initial.stale_rounds==12)
     assert(a:unwatchInventory('rolling') and not next(timers) and not slots.anvilweave)
+    -- A known contradiction must not be advertised as a complete baseline.
+    -- A later preview may repair the estimate, never the delivered flags.
+    for _,mode in ipairs{'regular','preview','other_hint','manual','early','opposite'} do
+        reset(8)
+        local first,box=raw[2],raw[7]
+        if mode=='early' then first,box=box,first end
+        local key='item.'..box.id
+        assert(b:claim(key))
+        if mode=='manual' or mode=='early' or mode=='opposite' then
+            local start=assert(a:inventoryChanges(nil,{budget=4}))
+            assert(not start.done and start.scanned<=4)
+            while start.scanned<4 do start=assert(a:inventoryChanges(start.cursor)) end
+            inside(first,box)
+            -- An observed child without a sampled root link cannot cancel
+            -- the opposite discrepancy in a *different* container.
+            if mode=='opposite' then inside(raw[8],raw[1]) end
+            advance(1)
+            local drift=finish(a,assert(a:inventoryChanges(start.cursor)))
+            assert(not drift.consistent and not drift.complete,mode)
+            local fresh=finish(a,assert(a:inventoryChanges(drift.cursor)))
+            assert(fresh.consistent and fresh.complete and fresh.summary.available==12,mode)
+            assert(a:cancelInventoryChanges(fresh.cursor))
+        else
+            local base,patch
+            local scanned=metrics().scanned
+            assert(a:watchInventory('mixed',{budget=4,interval=30,audit_every=mode=='regular' and 1 or 4},
+                function(e)
+                    if e.kind=='baseline' then base=e elseif e.kind=='patch' then patch=e end
+                end))
+            until_ready(function() return metrics().scanned>=scanned+4 end,'before deposit')
+            inside(first,box)
+            advance(1)
+            until_ready(function() return base end,'deposit')
+            assert(not base.complete and not base.consistent and a:inventorySummary().available==12,mode)
+            if mode=='other_hint' then
+                assert(b:claim('item.8'))
+                until_ready(function() return patch end,'unrelated reservation')
+                assert(patch.provisional and not patch.discard and not patch.complete)
+                assert(patch.estimate.available==10 and a:inventorySummary().available==10)
+                assert(b:release('item.8'))
+            elseif mode=='preview' then
+                advance(30)
+                until_ready(function() return patch end,'deposit preview')
+                assert(patch.provisional and not patch.complete and patch.estimate.available==12)
+                assert(not base.complete and not base.consistent)
+            end
+            assert(a:unwatchInventory('mixed'))
+        end
+        assert(b:release(key))
+    end
+    for _,replace in ipairs{false,true} do
+        reset(10)
+        local base=finish(a,assert(a:inventoryChanges(nil,{budget=128})))
+        remove(8)
+        local pending=assert(a:inventoryChanges(base.cursor))
+        while pending.phase=='scan' do pending=assert(a:inventoryChanges(pending.cursor)) end
+        assert(pending.phase=='verify')
+        remove(2)
+        if replace then add(11) end
+        advance(1)
+        local drift=finish(a,assert(a:inventoryChanges(pending.cursor)))
+        assert(not drift.complete and not drift.consistent)
+        local fresh=finish(a,assert(a:inventoryChanges(drift.cursor)))
+        assert(fresh.complete and fresh.consistent and fresh.summary.available==(replace and 18 or 16))
+        assert(a:cancelInventoryChanges(fresh.cursor))
+    end
+    -- A rejected newcomer and a failed replacement leave the old subscriber
+    -- intact. One failed wake drops the old generation and restarts scanning.
+    for _,persistent in ipairs{false,true} do
+        reset(10)
+        local events={}
+        assert(a:watchInventory('keep',opts,function(e) events[#events+1]=e end))
+        until_ready(function() return #events==1 end,'admit')
+        for i=1,aw.workload().max_jobs do
+            b:task('fill'..i,function() return persistent end)
+        end
+        local function wrong() error('unadmitted subscriber') end
+        fail('queue_full',b:watchInventory('new',opts,wrong))
+        fail('queue_full',a:watchInventory('keep',opts,wrong))
+        assert(metrics().watchers==1 and metrics().streams==1)
+        advance(30)
+        assert(#events==2 and events[2].kind=='resync' and events[2].reason=='queue_full')
+        assert(metrics().watchers==1 and metrics().streams==0)
+        if not persistent then b:clear() end
+        advance(30)
+        until_ready(function() return #events==3 end,'retry')
+        if persistent then
+            assert(events[3].kind=='stopped' and events[3].reason=='queue_full')
+            assert(metrics().watchers==0)
+            fail('queue_full',a:watchInventory('new',opts,wrong))
+            b:clear()
+        else
+            assert(events[3].kind=='baseline' and events[3].summary.available==20)
+            assert(a:unwatchInventory('keep'))
+        end
+        advance(60)
+        assert(#events==3 and not next(timers) and not slots.anvilweave)
+    end
+    -- Control notifications reach both original listeners even if the
+    -- first one invalidates its cache in response to the failure.
+    reset(8)
+    local seen={{},{}}
+    for i,reader in ipairs{a,aw.mod('reader_c')} do
+        assert(reader:watchInventory('busy',opts,function(e)
+            local events=seen[i]
+            events[#events+1]=e.kind
+            if e.kind=='resync' or e.kind=='stopped' then aw.invalidateCache() end
+        end))
+    end
+    until_ready(function() return #seen[1]==1 and #seen[2]==1 end,'shared queue')
+    for i=1,aw.workload().max_jobs do b:task('full'..i,function() return true end) end
+    advance(30)
+    advance(30)
+    for _,events in ipairs(seen) do assert(table.concat(events,',')=='baseline,resync,stopped') end
+    b:clear()
+    assert(not next(timers) and not slots.anvilweave)
     assert(metrics().clients==0 and metrics().watchers==0 and h.writes==writes)
     h.leave()
 end
 drift_recovery()
+print('PASS inventory consistency: cross-page deposits, verify drift, queue rejection, bounded retry and stop')
 package.loaded['plugins.eventful']=previous_plugin
 print('PASS incremental inventory: paused claims, isolated estimates, rolling probes, authoritative audit, legacy cadence and visibility')
 print('PASS incremental inventory: 12 moving windows, verified additions, removals, one retry, reserved, hidden, overflow and fallback points')

@@ -1,6 +1,6 @@
 # 观察可见库存与按游标同步
 
-AW 1.54.25 · API 1 · 只读、按需。显示库存概况时优先用自动观察。需要逐堆建立完整列表或自定义用途时使用游标。也可以使用[库存查询](SIM-ACCESS.md)或[共享快照](SIM-WINDOW.md)。
+AW 1.54.26 · API 1 · 只读、按需。显示库存概况时优先用自动观察。需要逐堆建立完整列表或自定义用途时使用游标。也可以使用[库存查询](SIM-ACCESS.md)或[共享快照](SIM-WINDOW.md)。
 
 ## 局部预览与复核频率
 
@@ -87,7 +87,9 @@ end
 | hint | 原版创建事件或 AW 物品占用变化触发点查。rows 是可见物品的当前查询结果，可能先于基线到达。仅用于标脏或更新单行，不能累计到总数 |
 | changes | 定期复核，每页至多 32 个变化，可能为空。按 generation 暂存，等 done 再提交。以最后一页的 summary 为准 |
 | resync | 读取窗口失效或资源不足。清空暂存，等自动重试和新基线 |
-| stopped | 调度计时器不可用。清空暂存，等待宿主恢复后再订阅 |
+| stopped | 调度计时器不可用或任务队列持续拥塞。清空暂存，等待宿主恢复后再订阅 |
+
+共享任务队列已满时，若新增或替换订阅需要新的任务槽，申请会返回 `nil, 'queue_full'`，已接受的订阅保持原样。已有订阅定期唤醒失败时，AW 发出 `resync`（`reason='queue_full'`）。立即撤下旧总量和预览，等待下一周期重试。恢复后会收到新基线，若重试仍无法入队则发出 `stopped` 并释放订阅。回调中失效缓存不会截断其他原订阅的这两类通知。避免逐帧重复申请。游戏暂停且队列已满时，到达的变动提示可能要等游戏刻恢复推进后才处理。
 
 暂停期间不推进定期计时。已排队的点查和扫描仍按界面帧推进。队列最多保留 256 个不同物品编号，重复提示合并，每步最多点查 8 个。隐藏或已找不到的物品不会出现在提示中。突发溢出、容器影响、无原版事件的消耗与移动都依靠定期复核。两次观测之间出现又消失的物品可能看不到。禁用 Eventful 或创建事件不可用时仍可定期复核。使用 `m:scanMetrics().inventory` 查看 watchers、native_created、signals、coalesced、targeted、overflow 和 rounds。
 
@@ -151,12 +153,16 @@ end
 | baseline、changes | 基线的每一行都作为 added。增量仅有 added、changed、removed，零变化时也会有最终页 |
 | tick、last_tick、age_ticks、stale | 窗口起点、最近一次采样或查证时刻、从起点算起的年龄以及是否过期（含信号变化） |
 | scanned、size | 实际扫描条数和起始原版列表长度。运行中两者可能不同 |
-| done、complete、consistent | 最后一页才有 done=true。存在未知量或检测到范围漂移会使 complete=false。范围漂移还会使 consistent=false |
+| done、complete、consistent | 最后一页才有 done=true。存在未知量时 complete=false。容器超过读取上限时，其关联仍为未知。仅凭未知不能认定发生搬运。检测到范围漂移或已读的容器关联数不匹配时 complete 和 consistent 均为 false |
 | summary | 交付阶段提供可见库存的 stacks、total、available、excluded、unknown、unknown_stacks、concealed、skipped。未知不作可用处理 |
 
 每个变化有 id、kind、before 和 after。新增无 before，移除无 after。比较 type、material、quality、wear、quantity、available、status、complete、pos、holder_id、container_id、forbidden、rotten、dump、in_job、in_building、trade_designated、military_equipment 和 reserved。位置、持有者和材质等在缺证时可缺省。布尔标志指本次是否观察到。若两侧存在的记录均完整，quantity_delta 与 available_delta 分别是数量和可用量的有符号变化。任一端证据不足时省略差值。不要把未知差值当作零。需逐项原因时重新调用 `m:itemAvailability(id)`。
 
 所有窗口都有 sampled=true、may_have_missed=true。某堆在其采样后被消耗，下一轮才可能看到变化。扫描按 ID 继续，开始时固定最高 ID，新增的更高编号留给下一轮。发现边界位移时重新查找上一编号的后继，标记窗口不一致。缺少旧 ID 时复查原版列表和对象，仍活动或可能隐藏时停止本轮。removed 只表示离开可见库存，无法证明消耗原因。若需可靠数量，仅在 done、complete、consistent 均为真且 stale=false 时使用总数。任何窗口都不能代替预留与写入前的即时复核。
+
+自动观察和手动读取都会按容器分别对照内容数量和可见子件中的反向关联。跨页搬运、子件不可见或证据不足可能导致数量不匹配。缺口查证期间还会复查在场列表长度和末项编号。两类检查都只用于发现矛盾，数量相等仍可能漏掉等量替换。遇到不一致时，整轮撤下旧总量，等下一份可信基线或增量窗口。后续 `patch` 可以修正临时估计，已交付的窗口仍保持原标志。
+
+开启局部预览后，首次给出估计前会一并核对本轮已知矛盾的容器，即使触发更新的是另一件物品。每轮最多保留 8 个待核对的容器编号，无法覆盖所有矛盾或无法在预算内核实关联时撤销预览。
 
 ## 错误恢复
 
